@@ -23,6 +23,7 @@
   BaseLib
   BaseMemoryLib
   PrintLib
+  TimerLib
   PcdLib
   UefiApplicationEntryPoint
 

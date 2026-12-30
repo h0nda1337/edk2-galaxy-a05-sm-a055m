@@ -1,0 +1,180 @@
+{
+  "profile": "qemu-shell",
+  "firmware_sha256": {
+    "RELEASE": "938bac4e156d91d1e19614e5b146e13e17ae9742b714749bf9dad901753f1fb0",
+    "DEBUG": "dea51681d168dbe5da6b3d68dff16e38f20d87b0b5385934bcb68aad95d26152"
+  },
+  "hardware_test": false,
+  "medium": "Anonymous RAM with injected timestamps",
+  "device_commands": 0,
+  "replay": {
+    "jsonl_sha256": "4514bbc129ba7d8d41d1b0a184e1b3c88f5130bcb0e386ea113357964c58885a",
+    "counter_hz": 13000000,
+    "calls": [
+      {
+        "size": 1048576,
+        "calls": 48,
+        "median_wall_ticks": 970355,
+        "p50_ticks": 58919,
+        "p95_ticks": 99179,
+        "separate_flush_ticks": 220,
+        "margin_ticks_per_call": {
+          "rate": 2091,
+          "p50": 1689,
+          "p95": -20983
+        },
+        "minimum_margin_ticks": -20983,
+        "limiting": "p95"
+      },
+      {
+        "size": 131072,
+        "calls": 384,
+        "median_wall_ticks": 1011073,
+        "p50_ticks": 7935,
+        "p95_ticks": 8196,
+        "separate_flush_ticks": 216,
+        "margin_ticks_per_call": {
+          "rate": 1547,
+          "p50": 89,
+          "p95": 772
+        },
+        "minimum_margin_ticks": 89,
+        "limiting": "p50"
+      },
+      {
+        "size": 4096,
+        "calls": 768,
+        "median_wall_ticks": 404945,
+        "p50_ticks": 1539,
+        "p95_ticks": 1787,
+        "separate_flush_ticks": 223,
+        "margin_ticks_per_call": {
+          "rate": -42,
+          "p50": -55,
+          "p95": 36
+        },
+        "minimum_margin_ticks": -55,
+        "limiting": "p50"
+      }
+    ],
+    "block_span_only": [
+      {
+        "size": 1048576,
+        "calls": 48,
+        "median_wall_ticks": 904866,
+        "p50_ticks": 54520,
+        "p95_ticks": 90076,
+        "separate_flush_ticks": 220,
+        "margin_ticks_per_call": {
+          "rate": 6184,
+          "p50": 6088,
+          "p95": -11880
+        },
+        "minimum_margin_ticks": -11880,
+        "limiting": "p95"
+      },
+      {
+        "size": 131072,
+        "calls": 384,
+        "median_wall_ticks": 846929,
+        "p50_ticks": 6589,
+        "p95_ticks": 6676,
+        "separate_flush_ticks": 216,
+        "margin_ticks_per_call": {
+          "rate": 2829,
+          "p50": 1435,
+          "p95": 2292
+        },
+        "minimum_margin_ticks": 1435,
+        "limiting": "p50"
+      },
+      {
+        "size": 4096,
+        "calls": 768,
+        "median_wall_ticks": 165808,
+        "p50_ticks": 608,
+        "p95_ticks": 844,
+        "separate_flush_ticks": 223,
+        "margin_ticks_per_call": {
+          "rate": 892,
+          "p50": 876,
+          "p95": 979
+        },
+        "minimum_margin_ticks": 876,
+        "limiting": "p50"
+      }
+    ],
+    "faults": [
+      "slow",
+      "fast",
+      "descending",
+      "allocation",
+      "zero",
+      "long",
+      "reverse",
+      "late",
+      "short_wall",
+      "long_wall",
+      "zero_flush",
+      "long_flush",
+      "guard",
+      "last_echo",
+      "window",
+      "release"
+    ],
+    "complete_runs": 7,
+    "expected_stops": 16,
+    "counter_reads_per_success": 2427,
+    "verified_bytes_per_success": 103809024,
+    "successful_repeat_after_faults": true
+  },
+  "diskless_shell": {
+    "levels": [
+      1,
+      2
+    ],
+    "clock_hz_by_level_per_build": {
+      "model-mblocks-timed": [
+        62500000,
+        62500000
+      ],
+      "model-mblocks-plain": [
+        null,
+        null
+      ],
+      "model-ranks-timed": [
+        62500000,
+        62500000
+      ],
+      "model-contiguous-timed": [
+        62500000,
+        62500000
+      ],
+      "board-mblocks-timed": [
+        62500000,
+        62500000
+      ],
+      "board-mblocks-plain": [
+        null,
+        null
+      ],
+      "board-ranks-timed": [
+        62500000,
+        62500000
+      ],
+      "board-contiguous-timed": [
+        62500000,
+        62500000
+      ]
+    },
+    "control_boots": 32,
+    "timed_boots": 24,
+    "untimed_boots": 8,
+    "verified_bytes": 103809024,
+    "late_error_request": 1200,
+    "timings_after_error": 0,
+    "maps_equal_to_control": true,
+    "disks": 0,
+    "window_crc32": "7DC8F87F"
+  }
+}

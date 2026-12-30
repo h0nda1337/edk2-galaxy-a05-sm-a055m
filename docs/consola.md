@@ -95,6 +95,42 @@ done
 
 Los [resultados de QEMU](results/qemu-ram-write.json) cubren DEBUG y RELEASE, el árbol sintético y el de fábrica, las tres descripciones de RAM y la entrada en EL1 y EL2. En cada combinación se inició una segunda máquina con los mismos comandos y argumentos adicionales que causan el retorno antes de reservar memoria. Los mapas de ambas máquinas coincidieron antes y después de cada prueba. En DEBUG con `ranks` o `contiguous` los dos arranques añadieron la misma página de 4 KiB a `BS_Data` de la Shell. El monitor verificó que las máquinas carecían de discos. No se calcularon tiempos de eMMC.
 
+### Contador de escrituras y vaciado en RAM
+
+En la Shell de laboratorio, `-qd1clock` ejecuta el mismo plan de 99 MiB con el contador de `TimerLib`. `-qd1clockfault` altera el último bloque como `-qd1fault`. Ambos usan únicamente la asignación privada. La [prueba de escritorio](../tests/check_ram_write.py) exige una máquina sin discos. **El firmware para el teléfono sigue sin implementar escrituras de sectores.**
+
+* El tiempo de cada operación abarca una sola llamada síncrona a `WriteBlocks`. El tiempo de fila incluye también el trabajo entre llamadas. La primera invocación de `FlushBlocks` se cronometra por separado, como [el control con `fdatasync`](../tools/a05_read_bench.c). La validación, la segunda invocación deliberadamente inválida y el ordenamiento de las muestras quedan fuera de los tres intervalos.
+* El contador debe avanzar desde 0 hasta el máximo de 64 bits a una frecuencia entre 1 MHz y 1 GHz. La aplicación comprueba el orden de las muestras aun si el contador vuelve a cero. Rechaza llamadas de cero pulsos o de más de un segundo, operaciones que terminen pasados cuatro segundos de fila y tiempos de fila o vaciado superiores a cinco segundos. También rechaza un vaciado de cero pulsos.
+* Solo después de comprobar cada byte leído, el CRC de toda la ventana, la limpieza y la liberación de la asignación se imprimen `A05 RAM HZ` y nueve líneas `A05 RAM T`. Cada una contiene el índice de fila desde 1, el tiempo de fila, p50, p95 y el tiempo del vaciado, en pulsos. Los percentiles usan los rangos 8 y 16, 64 y 122, 128 y 244. Un fallo en la última comprobación descarta todos los tiempos. Las líneas `ROW` anteriores sirven para localizar el fallo.
+
+#### Dos comprobaciones independientes
+
+En el [informe de la prueba](results/qemu-ram-clock.json), `diskless_shell` recoge la frecuencia del contador virtual de QEMU, 62,5 MHz. Se verificaron 24 arranques cronometrados con ambas compilaciones, dos árboles, EL1 y EL2 y tres formas de RAM. Otras ocho ejecuciones conservaron las órdenes sin temporizador. Cada arranque activo ejecutó un caso completo y el error tardío en la operación 1200, intercalados con la [simulación del enlace](cambio-enlace.md). Los mapas de memoria coincidieron con los de 32 controles. El informe omite las velocidades de copia de RAM.
+
+Por separado, `replay` registra los [ensayos de los objetos AArch64](../tests/check_write_replay.py) con un [contador simulado](../tests/ReplayRamClock.c) de 13 MHz. La instancia privada de Block I/O realiza las copias y lecturas de verificación. Los tiempos inyectados proceden de la [traza de escritura de One UI](results/oneui-trace-write.jsonl) o de las pruebas de límites. Cada recorrido completo consume 2427 lecturas del contador, dos por solicitud y tres por fila. El tiempo sobrante de la fila se coloca después de la última llamada. El vaciado conserva su propio intervalo.
+
+| Entrada del contador | 1 MiB | 128 KiB | 4 KiB |
+| --- | ---: | ---: | ---: |
+| Llamadas a `pwrite`, margen en pulsos por operación | −20 983 | +89 | −55 |
+| Desde el primer envío hasta la última finalización, margen en pulsos | −11 880 | +1435 | +876 |
+| Mediana de los pulsos separados de `fdatasync` por fila | 220 | 216 | 223 |
+
+Se compara cada tamaño con los [tres límites de la prueba corta](almacenamiento.md#presupuesto-de-tiempo-por-fila) usando el menor margen de caudal, p50 y p95. El segundo ensayo conserva los [intervalos de bloque](tiempos-bloque.md#cómo-interpretar-el-margen) y quita el tiempo externo a esos intervalos. En 1 MiB, el p95 del bloque excedía el objetivo en unos 914 µs. Este cálculo describe las esperas registradas en One UI. La RAM no modela la programación de las celdas ni la persistencia de los datos en la eMMC.
+
+Por compilación hubo siete recorridos completos y 16 paradas previstas. Se comprobó el límite exacto y un pulso de exceso en cada indicador. Se provocaron saltos de reloj, errores al reservar y liberar páginas y alteraciones en una página de control, la última lectura y un byte de la ventana fuera de los destinos. El entorno comprobó la puesta a cero de la asignación antes de liberarla y repitió un recorrido tras los fallos.
+
+Para repetir el informe completo, conservar ambos árboles de compilación con sus objetos y bibliotecas. Además de los requisitos de la Shell se necesitan `aarch64-linux-gnu-gcc`, las bibliotecas estáticas de Linux AArch64, `qemu-aarch64` y el DTB de fábrica. Se pueden omitir juntos `--board` y `--a05-emulator` para repetir solo la inyección de tiempos. Las huellas del FD pueden cambiar con el directorio de compilación.
+
+```sh
+ws=$(mktemp -d)
+python3 tools/build_sec_qemu.py --edk2 "$EDK2" --phone --services qemu-shell --workspace "$ws"
+python3 tools/build_sec_qemu.py --edk2 "$EDK2" --phone --services qemu-shell --workspace "$ws" --release
+base="$ws/Build/GalaxyA05-LabShell"
+python3 tests/check_write_replay.py "$base/RELEASE_GCC/FV/A05_LAB_SHELL.fd" \
+  "$base/DEBUG_GCC/FV/A05_LAB_SHELL.fd" --edk2 "$EDK2" --board "$STOCK/board.dtb" --a05-emulator "$EMU"
+python3 -m unittest discover -s tests -p 'test_write_replay.py'
+```
+
 ## Ensayar la selección de fase HS400
 
 Tras `map -r`, ejecutar `fs0:\A05Handoff.efi -hs200` para el [ensayo de CMD21](enlace-emmc.md#calibración-simulada-de-hs200). Las dos líneas `A05 SIM` indican el flanco, el centro, el ancho de la franja y las palabras de prueba, seguidas por los seis fallos simulados que se rechazaron.

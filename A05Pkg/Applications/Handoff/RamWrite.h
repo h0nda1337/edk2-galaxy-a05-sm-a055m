@@ -7,7 +7,8 @@
 EFI_STATUS
 A05CheckRamWrites (
   IN EFI_SYSTEM_TABLE  *Table,
-  IN BOOLEAN           InjectError
+  IN BOOLEAN           InjectError,
+  IN BOOLEAN           Timed
   );
 
 #endif

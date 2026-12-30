@@ -5,6 +5,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/PcdLib.h>
 #include <Library/PrintLib.h>
+#include <Library/TimerLib.h>
 #include <Protocol/BlockIo.h>
 
 #define SECTOR         512U
@@ -28,6 +29,14 @@ typedef struct {
   UINT32   Read;
   BOOLEAN  Flushed;
 } RAM_TEST;
+
+// Report raw counter ticks only. RAM copy times cannot qualify an eMMC link.
+typedef struct {
+  UINT64  Wall;
+  UINT64  P50;
+  UINT64  P95;
+  UINT64  Flush;
+} RAM_TICKS;
 
 STATIC RAM_TEST               Test;
 STATIC EFI_BLOCK_IO_PROTOCOL  Io;
@@ -199,22 +208,63 @@ RejectsInvalidCalls (
 STATIC
 EFI_STATUS
 RunRow (
-  IN BOOLEAN  InjectError
+  IN  BOOLEAN    InjectError,
+  IN  UINT64     Hz,
+  OUT RAM_TICKS  *Row OPTIONAL
   )
 {
   UINT32   I;
+  UINT32   J;
   UINT32   Size;
   EFI_LBA  Lba;
+  UINT64   Start;
+  UINT64   Begin;
+  UINT64   End;
+  UINT64   Elapsed;
+  UINT64   Ticks[256];
 
-  Size = Test.Bytes;
+  if ((Test.Count == 0) || (Test.Count > ARRAY_SIZE (Ticks))) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Size  = Test.Bytes;
+  Start = (Row != NULL) ? GetPerformanceCounter () : 0;
+  End   = Start;
   for (I = 0; I < Test.Count; I++) {
-    Lba = Test.Offset[I] / SECTOR;
+    Lba   = Test.Offset[I] / SECTOR;
+    Begin = (Row != NULL) ? GetPerformanceCounter () : 0;
     if (EFI_ERROR (Io.WriteBlocks (&Io, MEDIA_ID, Lba, Size, Test.Payload + I * Size))) {
       return EFI_DEVICE_ERROR;
     }
+    if (Row != NULL) {
+      Elapsed  = GetPerformanceCounter ();
+      Ticks[I] = Elapsed - Begin;
+      if ((Begin - Start < End - Start) || (Begin - Start > 4 * Hz) ||
+          (Ticks[I] == 0) || (Ticks[I] > Hz) || (Elapsed - Start > 4 * Hz)) {
+        return EFI_TIMEOUT;
+      }
+      End = Elapsed;
+    }
   }
-  if (EFI_ERROR (Io.FlushBlocks (&Io)) || !Test.Flushed || (Test.Written != Test.Count) ||
-      (Io.FlushBlocks (&Io) != EFI_NOT_READY)) {
+
+  // Match the Android control. Finish the row before flushing. Measure
+  // only the first flush and never charge readback or sorting to the row.
+  if (Row != NULL) {
+    Row->Wall = GetPerformanceCounter () - Start;
+    if ((Row->Wall < End - Start) || (Row->Wall > 5 * Hz)) {
+      return EFI_TIMEOUT;
+    }
+  }
+  if (EFI_ERROR (Io.FlushBlocks (&Io))) {
+    return EFI_DEVICE_ERROR;
+  }
+  if (Row != NULL) {
+    Row->Flush = GetPerformanceCounter () - Start - Row->Wall;
+    if ((Row->Flush == 0) || (Row->Flush > 5 * Hz)) {
+      return EFI_TIMEOUT;
+    }
+  }
+  if (!Test.Flushed || (Test.Written != Test.Count) || (Io.FlushBlocks (&Io) != EFI_NOT_READY)) {
     return EFI_DEVICE_ERROR;
   }
 
@@ -230,13 +280,29 @@ RunRow (
       return EFI_CRC_ERROR;
     }
   }
-  return ((Test.Read == Test.Count) && GuardsIntact ()) ? EFI_SUCCESS : EFI_COMPROMISED_DATA;
+  if ((Test.Read != Test.Count) || !GuardsIntact ()) {
+    return EFI_COMPROMISED_DATA;
+  }
+
+  if (Row != NULL) {
+    for (I = 1; I < Test.Count; I++) {
+      Elapsed = Ticks[I];
+      for (J = I; (J > 0) && (Ticks[J - 1] > Elapsed); J--) {
+        Ticks[J] = Ticks[J - 1];
+      }
+      Ticks[J] = Elapsed;
+    }
+    Row->P50 = Ticks[(Test.Count - 1) / 2];
+    Row->P95 = Ticks[(Test.Count * 95 + 99) / 100 - 1];
+  }
+  return EFI_SUCCESS;
 }
 
 EFI_STATUS
 A05CheckRamWrites (
   IN EFI_SYSTEM_TABLE  *Table,
-  IN BOOLEAN           InjectError
+  IN BOOLEAN           InjectError,
+  IN BOOLEAN           Timed
   )
 {
   STATIC CONST UINT32  Sizes[] = { SIZE_1MB, SIZE_128KB, SIZE_4KB };
@@ -249,9 +315,20 @@ A05CheckRamWrites (
   UINT32               Bytes;
   UINT32               Crc;
   UINT32               Checked;
+  UINT64               Hz;
+  UINT64               Start;
+  UINT64               End;
+  RAM_TICKS            Times[3 * ARRAY_SIZE (Sizes)];
 
   if (!FeaturePcdGet (PcdA05LabShell) || (Test.Space != NULL)) {
     return EFI_UNSUPPORTED;
+  }
+  Hz = 0;
+  if (Timed) {
+    Hz = GetPerformanceCounterProperties (&Start, &End);
+    if ((Start != 0) || (End != MAX_UINT64) || (Hz < 1000000) || (Hz > 1000000000)) {
+      return EFI_UNSUPPORTED;
+    }
   }
   Status = Table->BootServices->AllocatePages (AllocateAnyPages, EfiLoaderData,
                                               EFI_SIZE_TO_PAGES (ALLOCATION), &Base);
@@ -269,6 +346,7 @@ A05CheckRamWrites (
   SetMem (Test.Echo + SIZE_1MB, SIZE_4KB, GUARD);
   SetMem (Test.Space, SPACE, FILL);
 
+  Crc     = 0;
   Checked = 0;
   for (Turn = 1; Turn <= 3; Turn++) {
     for (Row = 0; Row < ARRAY_SIZE (Sizes); Row++) {
@@ -277,7 +355,8 @@ A05CheckRamWrites (
         Status = EFI_COMPROMISED_DATA;
         goto Exit;
       }
-      Status = RunRow (InjectError && (Turn == 3) && (Row == 2));
+      Status = RunRow (InjectError && (Turn == 3) && (Row == 2), Hz,
+                       Timed ? &Times[(Turn - 1) * ARRAY_SIZE (Sizes) + Row] : NULL);
       if (EFI_ERROR (Status)) {
         if (Status == EFI_CRC_ERROR) {
           UnicodeSPrint (Line, sizeof (Line), L"A05 RAM MISMATCH %u %u %u\r\n",
@@ -304,10 +383,19 @@ Exit:
   ZeroMem ((VOID *)(UINTN)Base, ALLOCATION);
   ZeroMem (&Test, sizeof (Test));
   Release = Table->BootServices->FreePages (Base, EFI_SIZE_TO_PAGES (ALLOCATION));
-  if (EFI_ERROR (Release)) {
-    return Release;
+  if (Release != EFI_SUCCESS) {
+    return EFI_ERROR (Release) ? Release : EFI_DEVICE_ERROR;
   }
-  if (!EFI_ERROR (Status)) {
+  if (Status == EFI_SUCCESS) {
+    if (Timed) {
+      UnicodeSPrint (Line, sizeof (Line), L"A05 RAM HZ %Lu\r\n", Hz);
+      Table->ConOut->OutputString (Table->ConOut, Line);
+      for (Row = 0; Row < ARRAY_SIZE (Times); Row++) {
+        UnicodeSPrint (Line, sizeof (Line), L"A05 RAM T %u %Lu %Lu %Lu %Lu\r\n", Row + 1,
+                       Times[Row].Wall, Times[Row].P50, Times[Row].P95, Times[Row].Flush);
+        Table->ConOut->OutputString (Table->ConOut, Line);
+      }
+    }
     UnicodeSPrint (Line, sizeof (Line), L"A05 RAM VERIFIED %u BYTES %08X\r\n", Checked, Crc);
     Table->ConOut->OutputString (Table->ConOut, Line);
   }

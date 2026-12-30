@@ -175,9 +175,13 @@ UefiMain (
     } else if (StrCmp (Args->Argv[1], L"-ramtest") == 0) {
       TestRam = TRUE;
     } else if (StrCmp (Args->Argv[1], L"-qd1ram") == 0) {
-      return A05CheckRamWrites (SystemTable, FALSE);
+      return A05CheckRamWrites (SystemTable, FALSE, FALSE);
     } else if (StrCmp (Args->Argv[1], L"-qd1fault") == 0) {
-      return A05CheckRamWrites (SystemTable, TRUE);
+      return A05CheckRamWrites (SystemTable, TRUE, FALSE);
+    } else if (StrCmp (Args->Argv[1], L"-qd1clock") == 0) {
+      return A05CheckRamWrites (SystemTable, FALSE, TRUE);
+    } else if (StrCmp (Args->Argv[1], L"-qd1clockfault") == 0) {
+      return A05CheckRamWrites (SystemTable, TRUE, TRUE);
     } else if (StrCmp (Args->Argv[1], L"-strobe") == 0) {
       return A05StrobeTest (SystemTable);
     } else if (StrCmp (Args->Argv[1], L"-hs200") == 0) {
