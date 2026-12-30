@@ -1,6 +1,6 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). La [plataforma propia](A05Pkg/GalaxyA05.dsc) arranca desde la entrada ARM64 hasta el controlador DXE en QEMU. El arranque de EDK II en el teléfono sigue sin confirmarse.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). La [plataforma propia](A05Pkg/GalaxyA05.dsc) arranca desde la entrada ARM64 hasta el controlador DXE en QEMU. Los [perfiles de servicios](docs/servicios.md) con el controlador de interrupciones virtual llegan a BDS y ejecutan una aplicación EFI propia en EL1 y EL2. El arranque de EDK II en el teléfono sigue sin confirmarse.
 
 > **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Los registros muestran después un borrado completo desde el menú de Recovery y, en otra sesión, un reinicio normal. ADB confirmó que Android volvió a arrancar. Restaurar solo `boot` no garantiza conservar los datos.
 

@@ -1,0 +1,40 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05Bds
+  FILE_GUID = AFDE6019-0CD6-4CBE-B600-496B90148939
+  MODULE_TYPE = DXE_DRIVER
+  ENTRY_POINT = A05InstallBds
+
+[Sources]
+  Bds.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  ArmLib
+  DxeServicesLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiSecurityArchProtocolGuid
+  gEfiCpuArchProtocolGuid
+  gEfiMetronomeArchProtocolGuid
+  gEfiTimerArchProtocolGuid
+  gEfiBdsArchProtocolGuid
+  gEfiWatchdogTimerArchProtocolGuid
+  gEfiRuntimeArchProtocolGuid
+  gEfiVariableArchProtocolGuid
+  gEfiVariableWriteArchProtocolGuid
+  gEfiCapsuleArchProtocolGuid
+  gEfiMonotonicCounterArchProtocolGuid
+  gEfiResetArchProtocolGuid
+  gEfiRealTimeClockArchProtocolGuid
+
+[Guids]
+  gA05SelfTestFileGuid
+
+[Depex]
+  TRUE

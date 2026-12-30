@@ -1,0 +1,82 @@
+"""Decode A05 firmware progress and errors from a QEMU instruction trace."""
+
+import re
+import time
+
+SEC_WORDS = (0xd2940a7f, 0xf2abd83f)
+MMU_WORDS = (0xd2940a9f, 0xf2abd85f)
+
+
+def signature(first, second):
+    return re.compile(
+        rb"^(0x[0-9a-f]+):\s+%08x\b[^\n]*\n0x[0-9a-f]+:\s+%08x\b" % (first, second),
+        re.I | re.M,
+    )
+
+
+SEC = signature(*SEC_WORDS)
+MMU = signature(*MMU_WORDS)
+DXE = signature(0xd2940bbf, 0xf2ba1c3f)
+DONE = signature(0xd2940bdf, 0xf2ba1c5f)
+REJECT = signature(0xd2940a3f, 0xf2bbc03f)
+
+
+BDS = signature(0xd2940abf, 0xf2b7aa3f)
+ARCH_PROTOCOLS = signature(0xd2940adf, 0xf2b7aa5f)
+LOAD = signature(0xd2940aff, 0xf2b7aa7f)
+APPLICATION = signature(0xd2940b5f, 0xf2bdf43f)
+MEMORY = signature(0xd2940b7f, 0xf2bdf45f)
+VARIABLE_AND_CLOCK = signature(0xd2940b9f, 0xf2bdf47f)
+TIMER = signature(0xd2940bff, 0xf2bdf49f)
+SUCCESS = signature(0xd2940b1f, 0xf2b7aa9f)
+FAILURE = signature(0xd2940b3f, 0xf2b75a1f)
+
+DIAGNOSTIC = (SEC, MMU, DXE, DONE)
+SERVICES = DIAGNOSTIC + (BDS, ARCH_PROTOCOLS, LOAD, APPLICATION, MEMORY,
+                         VARIABLE_AND_CLOCK, TIMER, SUCCESS)
+ALL = SERVICES + (REJECT, FAILURE)
+MAX_TRACE = 32 * 1024 * 1024
+IRQ = b"Taking exception 5 [IRQ] on CPU 0"
+
+
+def read_trace(trace, allow_irq):
+    if trace.stat().st_size > MAX_TRACE:
+        raise RuntimeError("Excessive trace before firmware completion")
+    with trace.open("rb") as file:
+        log = file.read(MAX_TRACE)
+    for event in re.findall(rb"Taking exception [^\n]+\n", log):
+        if not allow_irq or event.strip() != IRQ:
+            raise RuntimeError(f"Unexpected CPU exception: {event.decode().strip()}")
+    if FAILURE.search(log):
+        raise RuntimeError("The BDS diagnostic reported an EFI error")
+    return log
+
+
+def wait_for_marker(qemu, trace, expected, deadline):
+    while True:
+        if trace.exists():
+            log = read_trace(trace, SUCCESS in expected)
+            if expected[-1].search(log) or REJECT.search(log):
+                return
+            if REJECT in expected and SEC.search(log):
+                raise RuntimeError("SEC accepted an unsupported handoff")
+        if qemu.poll() is not None or time.monotonic() >= deadline:
+            raise RuntimeError("Firmware did not reach the expected stage")
+        time.sleep(0.05)
+
+
+def verify_trace(trace, expected, pool_end=None):
+    log = read_trace(trace, SUCCESS in expected)
+    found = [(match.start(), tag) for tag in ALL if (match := tag.search(log))]
+    if tuple(tag for _, tag in sorted(found)) != expected:
+        raise RuntimeError("Unexpected order or missing firmware progress markers")
+    if SUCCESS in expected:
+        timer_test = log[VARIABLE_AND_CLOCK.search(log).end():TIMER.search(log).start()]
+        if IRQ not in timer_test:
+            raise RuntimeError("The EFI timer test did not observe an interrupt")
+    if pool_end is not None:
+        for tag in (DXE, DONE, BDS, APPLICATION, SUCCESS):
+            if tag in expected:
+                pc = int(tag.search(log)[1], 16)
+                if not pool_end - 0x4000000 <= pc < pool_end:
+                    raise RuntimeError(f"Instruction at {pc:#x} outside the selected RAM pool")

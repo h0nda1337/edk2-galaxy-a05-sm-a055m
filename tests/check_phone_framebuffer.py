@@ -11,6 +11,9 @@ import subprocess
 import tempfile
 import time
 
+from qemu_signals import (DIAGNOSTIC, MMU_WORDS, REJECT, SEC_WORDS, SERVICES,
+                          verify_trace, wait_for_marker)
+
 BASE = 0x75e50000
 SIZE = 0xfb0000
 RESERVATION = "/reserved-memory/mblock-16-framebuffer"
@@ -28,22 +31,6 @@ TAG_CASES = ("bad-tag", "short-tag", "oversize-tag", "wrong-endian",
 REJECT_CASES = ("wrong-board", "no-low-bank", "reserved-pool", "bad-magic", "oversize-dtb",
                 "gic-in-pool", "overlap-banks", "wrapping-bank", "unaligned-bank")
 PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu")
-SEC_WORDS = (0xd2940a7f, 0xf2abd83f)
-MMU_WORDS = (0xd2940a9f, 0xf2abd85f)
-
-
-def signature(first, second):
-    return re.compile(
-        rb"^(0x[0-9a-f]+):\s+%08x\b[^\n]*\n0x[0-9a-f]+:\s+%08x\b" % (first, second),
-        re.I | re.M,
-    )
-
-
-SEC = signature(*SEC_WORDS)
-MMU = signature(*MMU_WORDS)
-DXE = signature(0xd2940bbf, 0xf2ba1c3f)
-DONE = signature(0xd2940bdf, 0xf2ba1c5f)
-REJECT = signature(0xd2940a3f, 0xf2bbc03f)
 
 
 def hold_location(firmware, case):
@@ -58,8 +45,9 @@ def hold_location(firmware, case):
     return KERNEL_ADDRESS + image.index(marker) + len(marker)
 
 
-def expected_pixels(case):
-    stages = {"hold-sec": 1, "hold-mmu": 2}.get(case, 3 if case in PAINT_CASES else 0)
+def expected_pixels(case, services=False):
+    stages = 4 if services else 3
+    stages = {"hold-sec": 1, "hold-mmu": 2}.get(case, stages if case in PAINT_CASES else 0)
     # The last word of the unused application region doubles as an inner guard.
     data = bytearray(END)
     struct.pack_into("<I", data, END - 4, CANARY)
@@ -116,7 +104,7 @@ def write_entry(path, hold=None):
     path.write_bytes(struct.pack(f"<{len(code)}I", *code))
 
 
-def check_pixels(qemu, endpoint, level, trace, case, fixture):
+def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject):
     deadline = time.monotonic() + TIMEOUT
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         while True:
@@ -152,36 +140,15 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture):
                 return int(word[1], 16)
 
             command("qmp_capabilities")
-            # An unexplained stop must never make a negative test pass.
-            while True:
-                if trace.exists():
-                    if trace.stat().st_size > 32 * 1024 * 1024:
-                        raise RuntimeError("Excessive trace before the diagnostic marker")
-                    log = trace.read_bytes()
-                    if b"Taking exception" in log:
-                        raise RuntimeError("Unexpected CPU exception during the phone diagnostic")
-                    stop = {"hold-sec": SEC, "hold-mmu": MMU}.get(case, DONE)
-                    if stop.search(log) or REJECT.search(log):
-                        break
-                if qemu.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError(f"{case}: missing both DXE and SEC rejection markers")
-                time.sleep(0.05)
+            expected = SERVICES if services else DIAGNOSTIC
+            if reject:
+                expected = (REJECT,)
+            else:
+                expected = expected[:{"hold-sec": 1, "hold-mmu": 2}.get(case, len(expected))]
+            wait_for_marker(qemu, trace, expected, deadline)
             command("stop")
-            log = trace.read_bytes()
-            if b"Taking exception" in log:
-                raise RuntimeError("Unexpected CPU exception during the phone diagnostic")
-            expected = (REJECT,) if case in REJECT_CASES else (SEC, MMU, DXE, DONE)
-            expected = expected[:{"hold-sec": 1, "hold-mmu": 2}.get(case, len(expected))]
-            found = [(match.start(), tag) for tag in (SEC, MMU, DXE, DONE, REJECT)
-                     if (match := tag.search(log))]
-            if tuple(tag for _, tag in sorted(found)) != expected:
-                raise RuntimeError(f"{case}: unexpected diagnostic sequence")
-            done = DONE.search(log)
-            if done:
-                pc = int(done[1], 16)
-                pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
-                if not pool_end - 0x4000000 <= pc < pool_end:
-                    raise RuntimeError(f"DXE at {pc:#x} is outside the selected low RAM pool")
+            pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
+            verify_trace(trace, expected, pool_end)
             observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
             if observed != level << 2:
                 raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
@@ -192,7 +159,7 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture):
                 raise RuntimeError(f"{case}: firmware changed LK's DTB")
             dump = endpoint.with_suffix(".pixels")
             command("pmemsave", {"val": BASE - 4, "size": END + 8, "filename": str(dump)})
-            expected = expected_pixels(case)
+            expected = expected_pixels(case, services)
             actual = dump.read_bytes()
             if actual != expected:
                 mismatch = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b),
@@ -282,7 +249,9 @@ def configure_case(path, case):
         raise ValueError(case)
 
 
-def run_case(directory, firmware, fixture, machine_dtb, entry, case, level):
+def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
+             services=False, reject=False):
+    reject = reject or case in REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
     virtualization = "on" if level == 2 else "off"
@@ -299,11 +268,13 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level):
         "-device", f"loader,addr={BASE + END:#x},data={CANARY:#x},data-len=4",
     ]) as qemu:
         try:
-            check_pixels(qemu, endpoint, level, trace, case, fixture)
+            check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject)
         finally:
             qemu.terminate()
     trace.unlink()
-    stage = "SEC rejected input" if case in REJECT_CASES else "DXE complete"
+    stage = "EFI app returned success" if services else "DXE complete"
+    if reject:
+        stage = "SEC rejected input"
     if case.startswith("hold-"):
         stage = "simulated stop"
     result = "stage pattern" if case in PAINT_CASES else "untouched framebuffer"

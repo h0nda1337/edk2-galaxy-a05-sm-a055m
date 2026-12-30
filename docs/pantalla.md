@@ -29,7 +29,7 @@ La idea de dejar una señal por etapa parte de las [pruebas nativas del CPH2205]
 | `0x00000–0x3ffff` | 1 ancha | SEC validó el DTB y eligió el área de trabajo, aún con la pila temporal |
 | `0x40000–0x7ffff` | 2 medianas | La nueva pila, los HOB y la activación de la MMU funcionaron |
 | `0x80000–0xbffff` | 4 finas | DXE Core ejecutó el controlador de la placa |
-| `0xc0000–0xfffff` | Ninguna en este perfil | El diagnóstico conserva esta zona para pruebas de aplicación |
+| `0xc0000–0xfffff` | 8 más finas | [Aplicación EFI](servicios.md) tras superar las pruebas. El perfil mínimo conserva esta zona intacta |
 
 La barrera de sincronización termina las escrituras de una etapa antes de continuar. La geometría y el formato del barrido todavía pueden afectar la apariencia en el panel real.
 

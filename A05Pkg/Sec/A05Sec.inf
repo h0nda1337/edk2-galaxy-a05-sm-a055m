@@ -8,6 +8,8 @@
 [Sources]
   AArch64/Entry.S
   Sec.c
+  Services.c
+  Services.h
   Memory.c
   Memory.h
 
@@ -39,6 +41,10 @@
   StackCheckLib
 
 [FixedPcd]
+  gA05TokenSpaceGuid.PcdA05VirtualEl
+  gArmTokenSpaceGuid.PcdGicDistributorBase
+  gArmTokenSpaceGuid.PcdGicRedistributorsBase
+  gArmTokenSpaceGuid.PcdMonitorConduitHvc
   gArmTokenSpaceGuid.PcdFdSize
   gArmTokenSpaceGuid.PcdFvSize
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize
@@ -47,6 +53,7 @@
 
 [FeaturePcd]
   gA05TokenSpaceGuid.PcdA05UartEnabled
+  gA05TokenSpaceGuid.PcdA05BootServices
 
 [Guids]
   gA05DiagnosticFramebufferGuid

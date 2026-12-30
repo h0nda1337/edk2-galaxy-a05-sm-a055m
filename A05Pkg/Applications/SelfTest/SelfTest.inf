@@ -1,0 +1,24 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05SelfTest
+  FILE_GUID = 4BE23F64-5504-42B3-8DD6-6490B42EFCA5
+  MODULE_TYPE = UEFI_APPLICATION
+  ENTRY_POINT = UefiMain
+
+[Sources]
+  SelfTest.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  A05DiagnosticLib
+  BaseMemoryLib
+  UefiApplicationEntryPoint
+
+[Guids]
+  gA05SelfTestFileGuid
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid

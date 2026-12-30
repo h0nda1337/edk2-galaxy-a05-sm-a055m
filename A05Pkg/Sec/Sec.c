@@ -16,6 +16,7 @@
 #include <Library/PrePiLib.h>
 #include <Library/SerialPortLib.h>
 #include "Memory.h"
+#include "Services.h"
 
 // EDK II AutoGen provides the SEC constructor list with no arguments.
 VOID EFIAPI ProcessLibraryConstructorList (VOID);
@@ -116,6 +117,10 @@ A05SelectPool (
   // Reject conflicting MMIO before selecting a stack, even if that
   // particular address won't be used by a driver in this image.
   if (RETURN_ERROR (A05ReadPlatformMmio (Fdt, &Mmio))) {
+    return 0;
+  }
+
+  if (FeaturePcdGet (PcdA05BootServices) && !A05CheckServices (Fdt, &Mmio)) {
     return 0;
   }
 

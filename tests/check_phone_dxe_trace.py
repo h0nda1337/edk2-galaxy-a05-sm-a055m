@@ -2,14 +2,11 @@
 
 import argparse
 from pathlib import Path
-import re
 import subprocess
 import tempfile
+import time
 
-MARKER = re.compile(
-    r"^0x[0-9a-f]+:\s+d2940bbf\b[^\n]*\n"
-    r"0x[0-9a-f]+:\s+f2ba1c3f\b", re.I | re.M,
-)
+from qemu_signals import DIAGNOSTIC, verify_trace, wait_for_marker
 
 
 def main():
@@ -26,14 +23,12 @@ def main():
             "-dtb", str(args.dtb.resolve(strict=True)),
             "-d", "int,in_asm", "-D", str(trace),
         ]
-        try:
-            subprocess.run(qemu, check=True, timeout=15)
-        except subprocess.TimeoutExpired:
-            pass  # The diagnostic intentionally parks after its UART marker.
-        log = trace.read_text(encoding="utf-8")
-    marker = MARKER.search(log)
-    if marker is None or "Taking exception" in log:
-        raise SystemExit("The QEMU trace did not reach the DXE diagnostic without exceptions.")
+        with subprocess.Popen(qemu) as process:
+            try:
+                wait_for_marker(process, trace, DIAGNOSTIC, time.monotonic() + 15)
+            finally:
+                process.terminate()
+        verify_trace(trace, DIAGNOSTIC)
     print("The Galaxy A05 DXE diagnostic executed in QEMU with the factory DTB.")
 
 

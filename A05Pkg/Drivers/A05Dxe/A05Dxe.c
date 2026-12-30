@@ -2,6 +2,7 @@
 #include <Library/BaseLib.h>
 #include <Library/A05DiagnosticLib.h>
 #include <Library/ArmLib.h>
+#include <Library/PcdLib.h>
 #include <Library/SerialPortLib.h>
 
 EFI_STATUS
@@ -21,7 +22,11 @@ A05DxeEntry (
   SerialPortWrite (Message, sizeof (Message) - 1);
   // Also observable when a missing or inconsistent display suppresses output.
   __asm__ __volatile__ ("movz xzr, #0xa05e\n\tmovk xzr, #0xd0e2, lsl #16" ::: "memory");
-  // The diagnostic volume intentionally has no BDS architectural protocol.
+  if (FeaturePcdGet (PcdA05BootServices)) {
+    return EFI_SUCCESS;
+  }
+
+  // The minimal diagnostic intentionally stops before any interrupt setup.
   for (;;) {
     ArmCallWFE ();
   }

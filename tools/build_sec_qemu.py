@@ -132,11 +132,17 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--release", action="store_true", help="Select the RELEASE build target.")
     parser.add_argument("--phone", action="store_true", help="Build the Galaxy A05 SEC-to-DXE diagnostic image.")
+    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2"),
+                        help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
     if args.phone_uart and not args.phone:
         parser.error("--phone-uart requires --phone.")
+    if args.services and not args.phone:
+        parser.error("--services requires --phone.")
+    if args.services and args.services != "board" and args.phone_uart:
+        parser.error("The QEMU services profiles have no physical UART.")
     edk2 = args.edk2.resolve(strict=True)
     lock = json.loads((ROOT / "sources.lock.json").read_text(encoding="utf-8"))["edk2"]
 
@@ -151,6 +157,8 @@ def main():
         parser.error("--jobs must be positive.")
 
     variant = "sec-phone-uart" if args.phone_uart else "sec-phone" if args.phone else "sec-qemu"
+    if args.services:
+        variant += "-services-" + args.services
     workspace = (args.workspace or ROOT / "build" / variant).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     target = "RELEASE" if args.release else "DEBUG"
@@ -161,6 +169,11 @@ def main():
         image = "GALAXY_A05.fd"
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
+        if args.services:
+            level = {"board": 0, "qemu-el1": 1, "qemu-el2": 2}[args.services]
+            output = f"GalaxyA05-Services-{level}"
+            image = f"A05_LAB_EL{level}.fd" if level else "GALAXY_A05_SERVICES.fd"
+            options += ["-D", "A05_SERVICES=TRUE", "-D", f"A05_VIRTUAL_EL={level}"]
     else:
         prepare_qemu(workspace, edk2)
         platform = "ArmVirtPkg/ArmVirtQemuKernel.dsc"
@@ -168,6 +181,8 @@ def main():
         image = "QEMU_EFI.fd"
 
     env = os.environ.copy()
+    # Also sets the base time of TianoCore's RAM-backed virtual clock.
+    env.setdefault("SOURCE_DATE_EPOCH", "1788134400")
     env["WORKSPACE"] = str(workspace)
     env["EDK_TOOLS_PATH"] = str(edk2 / "BaseTools")
     env["PACKAGES_PATH"] = os.pathsep.join((str(edk2), str(ROOT)))

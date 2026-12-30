@@ -15,8 +15,12 @@
 [LibraryClasses]
   A05DiagnosticLib
   ArmLib
+  PcdLib
   SerialPortLib
   UefiDriverEntryPoint
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05BootServices
 
 [Protocols]
   gEfiCpuArchProtocolGuid

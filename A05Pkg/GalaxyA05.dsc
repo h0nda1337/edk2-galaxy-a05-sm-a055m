@@ -6,7 +6,13 @@
   PLATFORM_GUID           = 2ABDB302-2CD1-461E-A9EA-84EE5493A6F0
   PLATFORM_VERSION        = 0.1
   DSC_SPECIFICATION       = 0x0001001B
+  DEFINE A05_SERVICES     = FALSE
+  DEFINE A05_VIRTUAL_EL   = 0
+!if $(A05_SERVICES) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-Services-$(A05_VIRTUAL_EL)
+!else
   OUTPUT_DIRECTORY        = Build/GalaxyA05
+!endif
   SUPPORTED_ARCHITECTURES = AARCH64
   BUILD_TARGETS           = DEBUG|RELEASE
   SKUID_IDENTIFIER        = DEFAULT
@@ -23,6 +29,9 @@
 
 [BuildOptions.common.EDKII.DXE_CORE, BuildOptions.common.EDKII.DXE_DRIVER, BuildOptions.common.EDKII.UEFI_APPLICATION]
   GCC:*_GCC_AARCH64_DLINK_FLAGS = -z common-page-size=0x1000
+
+[BuildOptions.common.EDKII.DXE_RUNTIME_DRIVER]
+  GCC:*_GCC_AARCH64_DLINK_FLAGS = -z common-page-size=0x10000
 
 [LibraryClasses]
   A05DiagnosticLib|A05Pkg/Library/A05DiagnosticLib/A05DiagnosticLib.inf
@@ -82,8 +91,10 @@
 
 [PcdsFeatureFlag]
   gA05TokenSpaceGuid.PcdA05UartEnabled|$(A05_UART)
+  gA05TokenSpaceGuid.PcdA05BootServices|$(A05_SERVICES)
 
 [PcdsFixedAtBuild]
+  gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x10000
   gArmPlatformTokenSpaceGuid.PcdSystemMemoryUefiRegionSize|0x04000000
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"SM-A055M laboratory"
@@ -105,3 +116,7 @@
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
   A05Pkg/Drivers/A05Dxe/A05Dxe.inf
+
+!if $(A05_SERVICES) == TRUE
+!include A05Pkg/Services.dsc.inc
+!endif

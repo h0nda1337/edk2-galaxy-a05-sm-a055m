@@ -2,7 +2,15 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
+!if $(A05_SERVICES) == FALSE
 [FD.GALAXY_A05]
+!elseif $(A05_VIRTUAL_EL) == 0
+[FD.GALAXY_A05_SERVICES]
+!elseif $(A05_VIRTUAL_EL) == 1
+[FD.A05_LAB_EL1]
+!else
+[FD.A05_LAB_EL2]
+!endif
 BaseAddress   = 0x00000000|gArmTokenSpaceGuid.PcdFdBaseAddress
 Size          = 0x00300000|gArmTokenSpaceGuid.PcdFdSize
 ErasePolarity = 1
@@ -59,6 +67,20 @@ LOCK_STATUS = TRUE
   INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
   INF A05Pkg/Drivers/A05Dxe/A05Dxe.inf
+!if $(A05_SERVICES) == TRUE
+  INF MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
+  INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
+  INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
+  INF MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
+  INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
+  INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
+  INF MdeModulePkg/Universal/Metronome/Metronome.inf
+  INF ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf
+  INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
+  INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
+  INF A05Pkg/Drivers/A05Bds/A05Bds.inf
+  INF A05Pkg/Applications/SelfTest/SelfTest.inf
+!endif
 
 # Reuse only the official file-format rules, with no virtual board drivers.
 !include ArmVirtPkg/ArmVirtRules.fdf.inc
