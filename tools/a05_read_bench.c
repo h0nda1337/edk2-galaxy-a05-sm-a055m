@@ -61,7 +61,7 @@ static uint32_t pattern(uint32_t word)
     return (word * UINT32_C(2654435761)) ^ UINT32_C(0xa055a055);
 }
 
-static int prepare(void)
+static int prepare(int write_test)
 {
     struct statvfs space;
     if (statvfs(".", &space))
@@ -75,7 +75,7 @@ static int prepare(void)
     int writer = mkostemp(name, O_CLOEXEC);
     if (writer < 0)
         die("mkostemp");
-    int fd = open(name, O_RDONLY | O_DIRECT | O_NOFOLLOW | O_CLOEXEC);
+    int fd = open(name, (write_test ? O_RDWR : O_RDONLY) | O_DIRECT | O_NOFOLLOW | O_CLOEXEC);
     int saved = errno;
     if (unlink(name))
         die("unlink");
@@ -164,15 +164,83 @@ static void run(int fd, unsigned round, unsigned size, int random, int candidate
     fflush(stdout);
 }
 
+// Match the short read workload. Keep all writes inside the new, unlinked
+// file. The payload is prepared before the timer, distinct for every row.
+static void write_row(int fd, unsigned round, unsigned size, int random)
+{
+    static uint32_t payload[16U * MIB / 4] __attribute__((aligned(4096)));
+    unsigned n = random ? 256U : 16U * MIB / size;
+    uint32_t offsets[256], page = 8191U;
+    if (n > 256U || n * size > sizeof(payload) || size > sizeof(data))
+        exit(1);
+    uint32_t state = UINT32_C(0xA055C2D7) ^ (round << 24) ^ size;
+    for (unsigned i = 0; i < n * size / 4; ++i) {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        payload[i] = state;
+    }
+    for (unsigned i = 0; i < n; ++i) {
+        page = (page * 1664525U + 1013904223U) & (LENGTH / PAGE - 1);
+        offsets[i] = random ? page * PAGE : i * size;
+        if (offsets[i] > LENGTH - size)
+            exit(1);
+    }
+    check_cache(fd);
+    uint64_t sum = 0;
+    uint64_t start = clock_ns();
+    for (unsigned i = 0; i < n; ++i) {
+        uint64_t t0 = clock_ns();
+        ssize_t bytes = pwrite(fd, payload + i * (size / 4), size, offsets[i]);
+        uint64_t t1 = clock_ns();
+        if (bytes != (ssize_t)size || t1 <= t0) {
+            fprintf(stderr, "Invalid direct write (%zd, errno %d) or timer\n", bytes, errno);
+            exit(1);
+        }
+        samples[i] = t1 - t0;
+        sum += samples[i];
+    }
+    uint64_t end = clock_ns();
+    if (fdatasync(fd))
+        die("fdatasync after writes");
+    uint64_t sync_ns = clock_ns() - end;
+    check_cache(fd);
+    for (unsigned i = 0; i < n; ++i) {
+        if (pread(fd, data, size, offsets[i]) != (ssize_t)size ||
+            memcmp(data, payload + i * (size / 4), size)) {
+            fprintf(stderr, "Direct write readback mismatch\n");
+            exit(1);
+        }
+    }
+    check_cache(fd);
+    qsort(samples, n, sizeof(*samples), compare);
+    printf("{\"round\":%u,\"pattern\":\"%s\",\"size\":%u,\"count\":%u,"
+           "\"wall_ns\":%" PRIu64 ",\"write_ns\":%" PRIu64 ",\"min_ns\":%" PRIu64
+           ",\"p50_ns\":%" PRIu64 ",\"p95_ns\":%" PRIu64 ",\"p99_ns\":%" PRIu64
+           ",\"max_ns\":%" PRIu64 ",\"fdatasync_ns\":%" PRIu64
+           ",\"verified_bytes\":%u,\"resident_pages_before_after\":[0,0]}\n",
+           round, random ? "random" : "sequential", size, n, end - start, sum,
+           samples[0], percentile(n, 50), percentile(n, 95), percentile(n, 99),
+           samples[n - 1], sync_ns, size * n);
+    fflush(stdout);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2 || geteuid() == 0)
         return 2;
     int candidate = strcmp(argv[1], "--candidate-read-test") == 0;
-    if (!candidate && strcmp(argv[1], "--temporary-read-test") != 0)
+    int write_test = strcmp(argv[1], "--candidate-write-test") == 0;
+    if (!candidate && !write_test && strcmp(argv[1], "--temporary-read-test") != 0)
         return 2;
-    int fd = prepare();
+    int fd = prepare(write_test);
     for (unsigned pass = 1; pass <= ROUNDS; ++pass) {
+        if (write_test) {
+            write_row(fd, pass, MIB, 0);
+            write_row(fd, pass, 128U * 1024U, 0);
+            write_row(fd, pass, PAGE, 1);
+            continue;
+        }
         // Match the diagnostic's untimed reference page and short read plan.
         if (candidate && (pread(fd, data, PAGE, 0) != PAGE || data[0] != pattern(0) ||
                           data[PAGE / 4 - 1] != pattern(PAGE / 4 - 1))) {
@@ -184,6 +252,6 @@ int main(int argc, char **argv)
         run(fd, pass, PAGE, 1, candidate);
     }
     if (close(fd))
-        die("close reader");
+        die("close benchmark");
     return 0;
 }

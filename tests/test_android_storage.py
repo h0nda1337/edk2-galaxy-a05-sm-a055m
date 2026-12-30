@@ -44,3 +44,24 @@ class StorageReference(unittest.TestCase):
             summarize(saved["samples"])
         with self.assertRaises(ValueError):
             summarize(self.data["samples"], candidate=True)
+
+    def test_candidate_writes(self):
+        data = json.loads((ROOT / "docs/results/android-emmc-write.json").read_text(encoding="utf-8"))
+        samples = data["samples"]
+        results = summarize(samples, candidate=True, writes=True)
+        self.assertEqual(results, data["median_of_rounds"])
+        self.assertEqual([row["MB_s"] for row in results], [217.273, 180.378, 34.568])
+        self.assertEqual([row["MB_s_with_sync"] for row in results], [217.227, 180.35, 34.552])
+        self.assertEqual([row["p95_ns"] for row in results], [6015077, 689923, 140231])
+        self.assertEqual(sum(s["verified_bytes"] for s in samples), data["verified_bytes"])
+        self.assertEqual(data["verified_bytes"], 99 * 1024**2)
+        with self.assertRaises(ValueError):
+            summarize(samples, candidate=True)
+        with self.assertRaises(ValueError):
+            summarize(samples, writes=True)
+        for change in ({"verified_bytes": 1}, {"fdatasync_ns": 0}, {"write_ns": 1},
+                       {"resident_pages_before_after": [False, 0]},
+                       {"p95_ns": samples[0]["p95_ns"] - 1}, {"read_ns": samples[0]["write_ns"]},
+                       {"write_ns": samples[0]["min_ns"] * samples[0]["count"]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                summarize([dict(samples[0], **change), *samples[1:]], candidate=True, writes=True)

@@ -30,6 +30,24 @@ Cada ronda hace una lectura de referencia de 4 KiB fuera de la medición. Luego 
 
 Las tablas son referencias de Android. La prueba corta mantiene tamaños, posiciones relativas, orden y profundidad de cola. F2FS, el cifrado, la zona física y el controlador dedicado de Android pueden cambiar el resultado respecto a una lectura de bloques desde UEFI. Para comparar el rendimiento interesa tanto el caudal sostenido como la distribución de los tiempos, en particular el p95 de 4 KiB.
 
+## Escritura corta desde One UI
+
+El 30 de diciembre de 2026, tras restaurar `A055MUBUGDZB2`, el mismo teléfono ejecutó por ADB la variante de escritura. El objetivo para EDK II es alcanzar al menos los MB/s de la prueba corta de cada operación y como máximo su p50 y p95, con las tres métricas calculadas como medianas de tres rondas a QD1. [Nueve muestras y cálculos de escritura](results/android-emmc-write.json).
+
+| Escritura | Solicitudes por ronda | MB/s | Mediana en µs | p95 en µs | MB/s con sincronización |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Secuencial de 1 MiB | 16 | 217,273 | 4662,154 | 6015,077 | 217,227 |
+| Secuencial de 128 KiB | 128 | 180,378 | 617,307 | 689,923 | 180,350 |
+| Aleatoria de 4 KiB | 256 | 34,568 | 114,154 | 140,231 | 34,552 |
+
+El ejecutable creó y desvinculó un archivo regular de 256 MiB, lo llenó y sincronizó antes de la medición. Preparó en RAM los patrones de datos de cada fila antes de iniciar el reloj. Midió las llamadas a `pwrite` con [`O_DIRECT`](https://man7.org/linux/man-pages/man2/open.2.html) en las mismas posiciones relativas que las lecturas cortas. Al terminar cada fila cronometró una llamada a [`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) por separado. Luego leyó y comparó cada byte escrito, en total 99 MiB en las tres rondas. El archivo desapareció al cerrar el último descriptor y se verificó la eliminación del ejecutable y su directorio.
+
+La última columna incluye el coste de sincronizar cada fila. Los percentiles reflejan la terminación de cada llamada de escritura y no demuestran persistencia ante un corte de energía. La caché del dispositivo y el estado de F2FS influyen especialmente en las ráfagas cortas. El p95 aleatorio varió de 130,538 a 717,923 µs entre rondas. Estas cifras no permiten estimar escritura sostenida.
+
+En una consulta independiente, `dumpsys diskstats` indicó **13 ms** para la operación de 512 bytes y **14 434 kB/s** de velocidad reciente de escritura. [Android distingue la apertura, escritura y cierre del archivo del indicador de velocidad reciente](https://android.googlesource.com/platform/frameworks/proto_logging/+/4bda532bf15d1d2ac32dddd6becc438823a12e81/stats/atoms.proto). No se usa ninguno de esos dos campos para comparar las 400 solicitudes.
+
+Los ensayos físicos de EDK II mantienen la tarjeta en solo lectura. Medir escritura allí requiere reservar y comprobar primero un destino temporal aislado y contar con autorización explícita. La prueba de One UI opera sobre un archivo propio a través del sistema de archivos.
+
 ## Repetir la medición en Android
 
 Este paso escribe temporalmente el ejecutable y los datos de prueba en `/data/local/tmp`. Requiere ADB autorizado como usuario shell, un sistema de archivos que admita lecturas directas, páginas de 4096 bytes y al menos 1 GiB libre. El lector no acepta rutas de dispositivo. El comando usa un directorio propio y no modifica el estado del cargador.
@@ -51,7 +69,7 @@ phone shell "cd $slot && chmod 700 bench && ./bench --temporary-read-test" > loc
 python3 tools/android_read_report.py local/oneui.jsonl
 ```
 
-Para repetir la prueba corta, cambia el argumento del ejecutable a `--candidate-read-test` y agrega `--candidate` al comando de Python. El analizador rechaza rondas incompletas y mezclas de ambas pruebas.
+Para repetir la prueba corta, cambia el argumento del ejecutable a `--candidate-read-test` y agrega `--candidate` al comando de Python. Para medir escritura corta, usa `--candidate-write-test` y `--candidate-write`, respectivamente. Esta última opción escribe otros 99 MiB dentro del mismo archivo temporal. El analizador exige tres rondas completas, rangos de percentiles coherentes y, para la escritura, la cantidad exacta de bytes verificados por fila.
 
 ## Qué se sabe del almacenamiento
 
