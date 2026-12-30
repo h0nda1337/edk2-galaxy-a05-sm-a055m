@@ -8,7 +8,7 @@ import time
 
 
 @contextmanager
-def monitor(qemu, endpoint, deadline):
+def monitor(qemu, endpoint, deadline, events=None):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         while True:
             try:
@@ -30,6 +30,8 @@ def monitor(qemu, endpoint, deadline):
                 stream.flush()
                 while True:
                     result = json.loads(stream.readline())
+                    if events is not None and "event" in result:
+                        events.append((result["event"], result.get("data", {})))
                     if "return" in result:
                         return result["return"]
                     if "error" in result:

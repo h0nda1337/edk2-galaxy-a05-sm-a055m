@@ -35,7 +35,7 @@ python3 tests/check_phone_services.py --profile board --a05-emulator "$EMU" "$FD
 python3 tests/check_phone_services.py --profile board --a05-emulator "$EMU" "$FD" local/board.dtb
 ```
 
-El comprobador obtiene primero el DTB propio del emulador y comprueba sus dos ventanas, los números de interrupción del temporizador y el método PSCI. El árbol que entrega a SEC se conserva por separado. Los identificadores de interrupción utilizados coinciden. La polaridad descrita y el número de celdas de los dos árboles difieren. La prueba tampoco invoca un reinicio por PSCI.
+El comprobador obtiene primero el DTB propio del emulador y comprueba sus dos ventanas, los números de interrupción del temporizador y el método PSCI. El árbol que entrega a SEC se conserva por separado. Los identificadores de interrupción utilizados coinciden. La polaridad descrita y el número de celdas de los dos árboles difieren. El ensayo de la placa deja la CPU en espera. El [perfil de Shell](consola.md#apagado-y-reinicio-en-el-emulador) permite comprobar por separado las llamadas PSCI de apagado y reinicio.
 
 El [cargador genérico](https://www.qemu.org/docs/master/system/generic-loader.html) coloca el FD en `0x40080000` y el DTB en `0x4bc80000`. Para conservar SMC en ambas pruebas, QEMU arranca con virtualización activa. Para EL1 se añade un [preámbulo del arnés](../tests/fixtures/el2-to-el1.S) que configura el acceso al temporizador y al GIC, enmascara las excepciones y realiza `eret` a EL1h siguiendo el [protocolo AArch64](https://docs.kernel.org/arch/arm64/booting.html). El arnés registra `CurrentEL` antes de entrar en el FD. El preámbulo nunca forma parte de la imagen.
 

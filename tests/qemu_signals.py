@@ -53,6 +53,9 @@ RAM_WAIT = HANDOFF[:-1] + (RAM_READY,)
 RAM_FILL = RAM_WAIT + (RAM_WRITTEN,)
 RAM_VERIFIED = RAM_FILL + (HANDOFF_OK,)
 RAM_MISMATCH = RAM_FILL + (HANDOFF_ERROR,)
+RESET_CALL = signature(0xd2940e5f, 0xf2b8045f)
+SHELL_POWER = SHELL[:-2]
+RUNTIME_POWER = HANDOFF[:-1] + (RESET_CALL,)
 RETRY = SHELL[:-2] + (LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK)
 LINUX_LOAD = signature(0xd2940d7f, 0xf2b8037f)
 LINUX_START = signature(0xd2940d9f, 0xf2b8039f)
@@ -61,9 +64,12 @@ LINUX = SHELL[:-3] + (LINUX_LOAD, LINUX_START, LINUX_EXIT)
 INITRD_COPIED = signature(0xd2940ddf, 0xf2b803df)
 RAM_BOOT = LINUX[:-1] + (INITRD_COPIED, LINUX_EXIT)
 ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR,
-               LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED, RAM_READY, RAM_WRITTEN)
+               LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED, RAM_READY, RAM_WRITTEN, RESET_CALL)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
+PSCI = re.compile(rb"^Taking exception 13 \[Secure Monitor Call\] on CPU 0\n"
+                  rb"\.\.\.from EL([12]) to EL3\n\.\.\.with ESR 0x17/0x[0-9a-f]+\n"
+                  rb"\.\.\.handled as PSCI call\n", re.M)
 RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
 
 
@@ -81,7 +87,7 @@ def decode_block(match):
                     for i, (word,) in enumerate(struct.iter_unpack("<I", code)))
 
 
-def read_trace(trace, allow_irq, until=None, expect_mismatch=False):
+def read_trace(trace, allow_irq, until=None, expect_mismatch=False, power=None):
     if trace.stat().st_size > MAX_TRACE:
         raise RuntimeError("Excessive trace before firmware completion")
     with trace.open("rb") as file:
@@ -97,6 +103,14 @@ def read_trace(trace, allow_irq, until=None, expect_mismatch=False):
         log = log[:end.end()]
     if re.search(rb"Invalid (?:read|write) at addr", log):
         raise RuntimeError("Firmware accessed an unmapped emulated device")
+    if power:
+        level, count, stage = power
+        smcs = list(PSCI.finditer(log))
+        marker = stage.search(log)
+        if (not marker or count not in (1, 2) or len(smcs) != count or
+                any(call.start() < marker.end() or int(call[1]) != level for call in smcs)):
+            raise RuntimeError("Unexpected PSCI call count, order or exception level")
+        log = PSCI.sub(b"", log)
     for event in re.findall(rb"Taking exception [^\n]+\n", log):
         if not allow_irq or event.strip() != IRQ:
             raise RuntimeError(f"Unexpected CPU exception: {event.decode().strip()}")
@@ -120,9 +134,12 @@ def wait_for_marker(qemu, trace, expected, deadline):
         time.sleep(0.05)
 
 
-def verify_trace(trace, expected, pool_end=None):
+def verify_trace(trace, expected, pool_end=None, *, psci=None):
+    if psci and expected not in (SHELL_POWER, RUNTIME_POWER):
+        raise ValueError("Only explicit power tests may issue PSCI calls")
     log = read_trace(trace, TIMER in expected, LINUX_EXIT if LINUX_EXIT in expected else None,
-                     expect_mismatch=expected == RAM_MISMATCH)
+                     expect_mismatch=expected == RAM_MISMATCH,
+                     power=(*psci, expected[-1]) if psci else None)
     found = [(match.start(), tag) for tag in ALL if (match := tag.search(log))]
     if tuple(tag for _, tag in sorted(found)) != expected:
         raise RuntimeError("Unexpected order or missing firmware progress markers")
@@ -132,7 +149,7 @@ def verify_trace(trace, expected, pool_end=None):
             raise RuntimeError("The EFI timer test did not observe an interrupt")
     stages = (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
               LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, LINUX_LOAD, LINUX_START, LINUX_EXIT,
-              INITRD_COPIED, RAM_READY, RAM_WRITTEN, HANDOFF_ERROR)
+              INITRD_COPIED, RAM_READY, RAM_WRITTEN, HANDOFF_ERROR, RESET_CALL)
     pcs = {tag: int(tag.search(log)[1], 16) for tag in stages if tag in expected}
     if pool_end is not None:
         for pc in pcs.values():

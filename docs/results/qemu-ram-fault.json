@@ -1,6 +1,6 @@
 {
   "profile": "qemu-shell",
-  "firmware_sha256": "2a5c46993ef21e1e99f22d41ec8ca019bb1595e6afc0d3cdf18e102c7308ac46",
+  "firmware_sha256": "7508946f2a1373bfcb0ee0127509a68168a1b7677a085c4a46b507e58a08a3df",
   "ram_shape": "ranks",
   "injected_error": true,
   "hardware_test": false,

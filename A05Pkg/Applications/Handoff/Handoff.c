@@ -152,6 +152,7 @@ UefiMain (
   EFI_TIME                       Now;
   BOOLEAN                        Retry;
   BOOLEAN                        TestRam;
+  EFI_RESET_TYPE                 ResetType;
 
   if (!FeaturePcdGet (PcdA05LabShell)) {
     return EFI_UNSUPPORTED;
@@ -163,9 +164,24 @@ UefiMain (
     return Status;
   }
 
-  Retry   = (Args->Argc == 2) && (StrCmp (Args->Argv[1], L"-retry") == 0);
-  TestRam = (Args->Argc == 2) && (StrCmp (Args->Argv[1], L"-ramtest") == 0);
-  if ((Args->Argc != 1) && !Retry && !TestRam) {
+  Retry     = FALSE;
+  TestRam   = FALSE;
+  ResetType = EfiResetPlatformSpecific;
+  if (Args->Argc == 2) {
+    if (StrCmp (Args->Argv[1], L"-retry") == 0) {
+      Retry = TRUE;
+    } else if (StrCmp (Args->Argv[1], L"-ramtest") == 0) {
+      TestRam = TRUE;
+    } else if (StrCmp (Args->Argv[1], L"-shutdown") == 0) {
+      ResetType = EfiResetShutdown;
+    } else if (StrCmp (Args->Argv[1], L"-cold") == 0) {
+      ResetType = EfiResetCold;
+    } else if (StrCmp (Args->Argv[1], L"-warm") == 0) {
+      ResetType = EfiResetWarm;
+    } else {
+      return EFI_INVALID_PARAMETER;
+    }
+  } else if (Args->Argc != 1) {
     return EFI_INVALID_PARAMETER;
   }
 
@@ -258,6 +274,13 @@ UefiMain (
 
   if ((Status == EFI_SUCCESS) && TestRam) {
     Status = A05TestFreeRam (Report, Map, Report->MapBytes, Report->DescriptorBytes);
+  }
+
+  // Explicit virtual power tests only. No reset on normal exit or error.
+  if ((Status == EFI_SUCCESS) && (ResetType != EfiResetPlatformSpecific)) {
+    __asm__ __volatile__ ("movz xzr, #0xa072\n\tmovk xzr, #0xc022, lsl #16" ::: "memory");
+    SystemTable->RuntimeServices->ResetSystem (ResetType, EFI_SUCCESS, 0, NULL);
+    Status = EFI_DEVICE_ERROR;
   }
 
   Finish (Report, Status);

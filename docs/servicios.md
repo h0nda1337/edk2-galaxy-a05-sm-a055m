@@ -9,7 +9,7 @@ El perfil mínimo se detiene en DXE. Los perfiles de servicios dejan que DXE Cor
 3. BDS llama a [`LoadImage` y `StartImage`](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) para ejecutar [A05SelfTest](../A05Pkg/Applications/SelfTest/SelfTest.c). La aplicación comprueba su protocolo de imagen cargada, asigna una página, verifica que aparezca en el mapa y la libera. Crea una variable volátil propia, verifica su valor, la elimina y comprueba que desapareció. También lee el reloj virtual y espera un evento de temporizador de 30 ms.
 4. Una vez superadas esas comprobaciones, la aplicación añade ocho franjas finas si existe una pantalla válida. Devuelve `EFI_SUCCESS` al BDS. La traza distingue el inicio de la aplicación, la ejecución de las pruebas y el retorno satisfactorio. El monitor comprueba además que llegó una interrupción durante la prueba de temporizador.
 
-Las variables se guardan en RAM y el reloj se inicializa a partir de `SOURCE_DATE_EPOCH`. La prueba no mide el reloj físico de Samsung, no ejecuta una actualización por cápsula y no solicita un reinicio. El perfil carece de controladores de almacenamiento del teléfono.
+Las variables se guardan en RAM y el reloj se inicializa a partir de `SOURCE_DATE_EPOCH`. La prueba no mide el reloj físico de Samsung, no ejecuta una actualización por cápsula y no solicita un reinicio. Una [prueba aparte de la Shell](consola.md#apagado-y-reinicio-en-el-emulador) verifica las peticiones de apagado y reinicio exclusivamente en QEMU. El perfil carece de controladores de almacenamiento del teléfono.
 
 ## Perfiles y límites de la evidencia
 

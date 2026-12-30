@@ -1,0 +1,104 @@
+{
+  "profile": "qemu-shell",
+  "firmware_sha256": "7508946f2a1373bfcb0ee0127509a68168a1b7677a085c4a46b507e58a08a3df",
+  "ram_shape": "ranks",
+  "hardware_test": false,
+  "tests": [
+    {
+      "entry_el": 1,
+      "stage": "shell",
+      "request": "shutdown",
+      "psci_calls": 1,
+      "final_function": "0x84000008",
+      "qmp_reason": "guest-shutdown"
+    },
+    {
+      "entry_el": 1,
+      "stage": "shell",
+      "request": "cold",
+      "psci_calls": 1,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 1,
+      "stage": "shell",
+      "request": "warm",
+      "psci_calls": 2,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 1,
+      "stage": "runtime",
+      "request": "shutdown",
+      "psci_calls": 1,
+      "final_function": "0x84000008",
+      "qmp_reason": "guest-shutdown"
+    },
+    {
+      "entry_el": 1,
+      "stage": "runtime",
+      "request": "cold",
+      "psci_calls": 1,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 1,
+      "stage": "runtime",
+      "request": "warm",
+      "psci_calls": 2,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 2,
+      "stage": "shell",
+      "request": "shutdown",
+      "psci_calls": 1,
+      "final_function": "0x84000008",
+      "qmp_reason": "guest-shutdown"
+    },
+    {
+      "entry_el": 2,
+      "stage": "shell",
+      "request": "cold",
+      "psci_calls": 1,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 2,
+      "stage": "shell",
+      "request": "warm",
+      "psci_calls": 2,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 2,
+      "stage": "runtime",
+      "request": "shutdown",
+      "psci_calls": 1,
+      "final_function": "0x84000008",
+      "qmp_reason": "guest-shutdown"
+    },
+    {
+      "entry_el": 2,
+      "stage": "runtime",
+      "request": "cold",
+      "psci_calls": 1,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    },
+    {
+      "entry_el": 2,
+      "stage": "runtime",
+      "request": "warm",
+      "psci_calls": 2,
+      "final_function": "0x84000009",
+      "qmp_reason": "guest-reset"
+    }
+  ]
+}

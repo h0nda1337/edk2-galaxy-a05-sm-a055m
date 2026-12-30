@@ -92,3 +92,22 @@ python3 tests/check_phone_ram.py --a05-emulator "$EMU" --ram-shape ranks "$FD" \
 3. En cada patrón, [un segundo programa](../tests/fixtures/read-guest-ram.c) contrasta de forma independiente todas las palabras usando el [archivo de memoria de QEMU](https://www.qemu.org/docs/master/system/invocation.html). Se comprueban 1 064 886 272 bytes situados a partir de `0x100000000` en el caso DEBUG con dos rangos. La RAM empieza en `0x40000000`, por lo que el último GiB de la máquina utiliza direcciones de más de 32 bits.
 4. El anfitrión compara también las reservas y los huecos fuera de los bancos. Se verifica aparte la reserva de pantalla de 16 449 536 bytes y la única franja permitida tras el éxito. La palabra situada justo debajo de la pantalla pertenece a la memoria libre y recibe ambos patrones.
 5. Con `--inject` el anfitrión cambia un único bit de la última palabra libre después de comprobar el primer patrón, con QEMU detenido. Se exige que el cargador indique la dirección exacta, el valor esperado, el valor leído y `EFI_DEVICE_ERROR`. [En el control DEBUG](results/qemu-ram-fault.json) se detectó el cambio en `0x13f8a7ff8` desde ambos niveles de excepción.
+
+## Apagado y reinicio en el emulador
+
+[El ensayo de energía](../tests/check_phone_power.py) comprueba la llamada UEFI [ResetSystem](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html) desde la Shell y desde el cargador de prueba tras `ExitBootServices`. Se usa el mismo FD de Shell que en las pruebas anteriores. El [resumen de una ejecución DEBUG](results/qemu-power.json) recoge las llamadas de EL1 y EL2. **Este comando solo controla QEMU.** El A05 en modo Download permanece fuera del alcance de la prueba.
+
+```sh
+python3 tests/check_phone_power.py --a05-emulator "$EMU" --ram-shape ranks "$FD" \
+  --report build/a05-power.json
+```
+
+| Petición desde la [Shell de TianoCore](https://github.com/tianocore/edk2/blob/2970e5699ba6267f3384ffab20f96647578aebc8/ShellPkg/Library/UefiShellLevel2CommandsLib/Reset.c) | Opción de A05Handoff.efi | Última función PSCI en `x0` | Motivo en QMP |
+| --- | --- | --- | --- |
+| `reset -s` | `-shutdown` | `SYSTEM_OFF` (`0x84000008`) | `guest-shutdown` |
+| `reset -c` | `-cold` | `SYSTEM_RESET` (`0x84000009`) | `guest-reset` |
+| `reset -w` | `-warm` | `SYSTEM_RESET` (`0x84000009`) | `guest-reset` |
+
+La biblioteca oficial [ArmPsciResetSystemLib](https://github.com/tianocore/edk2/blob/2970e5699ba6267f3384ffab20f96647578aebc8/ArmPkg/Library/ArmPsciResetSystemLib/ArmPsciResetSystemLib.c) consulta primero si se admite `SYSTEM_RESET2` para el reinicio en caliente. Con este modelo se observan dos llamadas SMC y la última es un reinicio normal. Queda sin probar un reinicio en caliente que conserve el estado.
+
+El arnés pide a QEMU que mantenga la máquina detenida al recibir ambas clases de petición (`-no-reboot -no-shutdown`). Comprueba el [evento del invitado](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#event-SHUTDOWN), la instrucción `SMC #0` en una región de código de tiempo de ejecución, el valor de `x0` y la traza del nivel de excepción correspondiente. Para la segunda ruta exige además la salida satisfactoria de los servicios de arranque antes de la primera llamada PSCI. En total se verificaron 144 peticiones en DEBUG y RELEASE con ambos niveles de excepción, los dos árboles de prueba y las tres descripciones de RAM. El caso normal de A05Handoff.efi sigue terminando en espera.
