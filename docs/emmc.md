@@ -63,6 +63,14 @@ En un fallo de la primera fila, la tercera muestra el valor inicial de `CFG` en 
 
 Los identificadores 28 y 76 del proveedor de infraestructura corresponden a `ifr_msdc0` e `ifr_msdc0_clk` en la tabla `ifr_clks` del módulo de fábrica. La tabla `rn` de `clkchk-mt6768.ko` confirma bases y desplazamientos. Véanse las [huellas de los módulos de fábrica](../sources.lock.json), el [orden de los registros de estado](https://github.com/torvalds/linux/blob/v6.6/drivers/clk/mediatek/clk-gate.h) y las [operaciones de compuerta en Linux](https://github.com/torvalds/linux/blob/v6.6/drivers/clk/mediatek/clk-gate.c). La pantalla no determina el estado interno del chip con certeza a partir de estos bits.
 
+[El lector de tablas](../tools/check_msdc_clock_sources.py) permite reconstruir el [mapa de selectores](results/msdc-clock-map.json) con los módulos locales y pyelftools 0.32. Primero exige que ambos archivos tengan las huellas del firmware de referencia. Después compara los nombres, posiciones, campos y direcciones de los módulos con el controlador de DXE. No carga los módulos en el kernel.
+
+```sh
+python3 tools/check_msdc_clock_sources.py --modules "$RAMDISK/lib/modules"
+```
+
+Para interpretar una parada previa a CMD8 de la marca 8, guardar las cuatro líneas del panel en `local/parada.txt` y ejecutar `python3 tools/check_msdc_clock_sources.py --panel local/parada.txt`. Esta opción solo necesita el mapa público y Python. Comprueba la coherencia entre `CFG` y sus cuatro bits y devuelve los nombres de las entradas seleccionadas. Un reloj puede estar seleccionado sin estar activo.
+
 ## Repetir en la PC
 
 Se necesitan los [prerrequisitos de compilación](../README.md) y las [dependencias del emulador](emulacion.md). El modelo usa estructuras sintéticas en RAM y comprueba la secuencia de comandos, las direcciones y las longitudes. El paquete de QEMU se valida antes de extraerlo. Los comandos no interactúan con un teléfono.

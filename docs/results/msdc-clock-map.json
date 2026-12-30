@@ -1,0 +1,43 @@
+{
+  "build": "A055MUBUGDZB2",
+  "top": "0x10000070",
+  "mask": "0x8783",
+  "gates": [
+    {
+      "gate": "ifr_msdc0",
+      "id": 28,
+      "status": "0x10001094",
+      "bit": 2,
+      "mux": "msdc5hclk",
+      "shift": 0,
+      "width": 2,
+      "gate_bit": 7,
+      "parents": [
+        "clk26m",
+        "syspll1_d2",
+        "univpll1_d4",
+        "syspll2_d2"
+      ]
+    },
+    {
+      "gate": "ifr_msdc0_clk",
+      "id": 76,
+      "status": "0x100010c8",
+      "bit": 9,
+      "mux": "msdc50_0_sel",
+      "shift": 8,
+      "width": 3,
+      "gate_bit": 15,
+      "parents": [
+        "clk26m",
+        "msdcpll_ck",
+        "syspll2_d2",
+        "syspll4_d2",
+        "univpll1_d2",
+        "syspll1_d2",
+        "univpll_d5",
+        "univpll1_d4"
+      ]
+    }
+  ]
+}

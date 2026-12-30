@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from compare_emmc_read import compare, parse_panel
+from check_msdc_clock_sources import SOURCE, check_source, decode_stop, stock_file
 from read_emmc_photo import decode_cells, panel_font
 
 
@@ -23,6 +24,36 @@ EXAMPLE = ["A05 EMMC 122142720 SECTORS 58.2 GIB HS400 DMA QD1",
 
 
 class Panel(unittest.TestCase):
+    def test_clock_selectors_from_stock(self):
+        report = load("msdc-clock-map")
+        source = SOURCE.read_text(encoding="utf-8")
+        check_source(report, source)
+        for before, after in [("0x94", "0x90"), ("0xC8", "0xC4"), ("0x8783", "0xFFFF"), (">> 9", ">> 8")]:
+            with self.assertRaises(ValueError):
+                check_source(report, source.replace(before, after))
+        with self.assertRaisesRegex(ValueError, "Unexpected vendor module"):
+            stock_file(SOURCE.parent, "HostClock.c")
+        selectors = report["gates"]
+        self.assertEqual([g["id"] for g in selectors], [28, 76])
+        for item in selectors:
+            self.assertEqual(len(item["parents"]), 1 << item["width"])
+
+    def test_read_clock_snapshot(self):
+        report = load("msdc-clock-map")
+        # This is the virtual pre-command stop in gated-busy.
+        lines = ["A05 EMMC  READ ONLY  CHECKING HOST", "STOP  HOST BUSY",
+                 "CFG 00300081  MODE 1 CKPDN 0 RST 0 CKSTB 1", "LAST 00300081 TOP 0602 GATES 01 SET 0 BACK 0"]
+        selection = decode_stop(lines, report)
+        self.assertEqual([g["input"] for g in selection["selectors"]], ["univpll1_d4", "univpll_d5"])
+        self.assertEqual([g["infra_gate_bit"] for g in selection["selectors"]], [0, 1])
+        self.assertFalse(selection["output_requested"])
+        self.assertFalse(selection["restore_confirmed"])
+        for wrong in (lines[:-1], load("a05-emmc-panel")["lines"], EXAMPLE,
+                      [*lines[:3], lines[3].replace("0602", "FFFF")],
+                      [s.replace("CKSTB 1", "CKSTB 0") for s in lines]):
+            with self.assertRaises(ValueError):
+                decode_stop(wrong, report)
+
     def test_hardware_provenance(self):
         trace = load("a05-emmc-hardware")
         model = load("qemu-storage-dma")
