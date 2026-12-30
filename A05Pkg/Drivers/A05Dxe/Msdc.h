@@ -71,6 +71,13 @@ A05DmaPull (
   IN UINT64        Begin
   );
 
+#ifdef A05_MSDC_OVERLAP
+VOID
+A05FinishPair (
+  IN OUT A05_CARD  *Card
+  );
+#endif
+
 VOID
 A05DmaClose (
   IN OUT A05_CARD  *Card

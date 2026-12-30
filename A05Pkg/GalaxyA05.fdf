@@ -2,7 +2,9 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
-!if $(A05_EMMC_SYSTEM) == TRUE
+!if $(A05_EMMC_OVERLAP) == TRUE
+[FD.GALAXY_A05_EMMC_OVERLAP]
+!elseif $(A05_EMMC_SYSTEM) == TRUE
 [FD.GALAXY_A05_EMMC_SYSTEM]
 !elseif $(A05_EMMC_CRC) == TRUE
 [FD.GALAXY_A05_EMMC_CRC]
@@ -51,7 +53,9 @@ DATA = {
   0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00,
   # A05P v1 after the 64-byte Image header. Host-side profile checks only.
   0x41, 0x30, 0x35, 0x50, 0x01,
-!if $(A05_EMMC_SYSTEM) == TRUE
+!if $(A05_EMMC_OVERLAP) == TRUE
+  0x0D,
+!elseif $(A05_EMMC_SYSTEM) == TRUE
   0x0C,
 !elseif $(A05_EMMC_CRC) == TRUE
   0x0B,
@@ -129,7 +133,9 @@ LOCK_STATUS = TRUE
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_SYSTEM) == TRUE
+!if $(A05_EMMC_OVERLAP) == TRUE
+  INF A05Pkg/Drivers/A05Dxe/A05EmmcOverlapDxe.inf
+!elseif $(A05_EMMC_SYSTEM) == TRUE
   INF A05Pkg/Drivers/A05Dxe/A05EmmcSystemDxe.inf
 !elseif $(A05_EMMC_CRC) == TRUE
   INF A05Pkg/Drivers/A05Dxe/A05EmmcCrcDxe.inf

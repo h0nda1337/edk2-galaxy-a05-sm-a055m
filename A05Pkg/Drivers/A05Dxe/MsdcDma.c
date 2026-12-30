@@ -84,6 +84,23 @@ PrepareTemplates (
   VOID
   );
 
+STATIC inline __attribute__((always_inline))
+VOID
+InvalidateFour (
+  IN UINTN  Line
+  )
+{
+  __asm__ __volatile__ (
+    "dc ivac, %0\n\t"
+    "dc ivac, %1\n\t"
+    "dc ivac, %2\n\t"
+    "dc ivac, %3"
+    :
+    : "r" (Line), "r" (Line + 64), "r" (Line + 128), "r" (Line + 192)
+    : "memory"
+    );
+}
+
 STATIC
 VOID
 InvalidatePayload (
@@ -104,19 +121,55 @@ InvalidatePayload (
   }
 
   End = Line + Bytes;
+#ifdef A05_MSDC_OVERLAP
+  // Process sixteen lines per branch for the common KiB-aligned case.
+  // A deferred interior also needs a 768-byte tail, still before the DSB.
+  while (End - Line >= SIZE_1KB) {
+    InvalidateFour (Line);
+    InvalidateFour (Line + 256);
+    InvalidateFour (Line + 512);
+    InvalidateFour (Line + 768);
+    Line += SIZE_1KB;
+  }
+  while (Line < End) {
+    InvalidateFour (Line);
+    Line += 256;
+  }
+#else
   do {
-    __asm__ __volatile__ (
-      "dc ivac, %0\n\t"
-      "dc ivac, %1\n\t"
-      "dc ivac, %2\n\t"
-      "dc ivac, %3"
-      :
-      : "r" (Line), "r" (Line + 64), "r" (Line + 128), "r" (Line + 192)
-      : "memory"
-      );
+    InvalidateFour (Line);
     Line += 256;
   } while (Line < End);
+#endif
   ArmDataSynchronizationBarrier ();
+}
+#endif
+
+#ifdef A05_MSDC_OVERLAP
+// QEMU-only experiment. Pair slots are distinct within one 1 MiB call.
+// Both edge regions are checked immediately after the first DMA halt.
+// The untouched middle remains exclusively owned by the first half.
+#define CHECK_EDGE  128U
+
+STATIC
+BOOLEAN
+CanPair (
+  IN CONST A05_CARD  *Card,
+  IN UINT32          Bytes
+  )
+{
+  return Card->Staging && (Bytes == MAX_REQUEST) && (ArmDataCacheLineLength () == 64);
+}
+
+VOID
+A05FinishPair (
+  IN OUT A05_CARD  *Card
+  )
+{
+  if ((Card->PreviousHalf != NULL) && !Card->Quarantine) {
+    InvalidatePayload (Card->PreviousHalf + CHECK_EDGE, MAX_REQUEST - 2 * CHECK_EDGE);
+    Card->PreviousHalf = NULL;
+  }
 }
 #endif
 
@@ -134,11 +187,25 @@ Guards (
   Right = Receive + RECEIVE_BYTES;
   InvalidateDataCacheRange (Left, Length);
   InvalidateDataCacheRange (Right, Length);
+#ifdef A05_MSDC_OVERLAP
+  // The arena starts on a page boundary. Both checked sizes (128 bytes
+  // per transfer, 4096 at close) cover complete, aligned 64-bit words.
+  if ((((UINTN)Left | (UINTN)Right | Length) & 7) != 0) {
+    return FALSE;
+  }
+  for (I = 0; I < Length / sizeof (UINT64); I++) {
+    if ((((CONST UINT64 *)Left)[I] != 0xA5A5A5A5A5A5A5A5ULL) ||
+        (((CONST UINT64 *)Right)[I] != 0x5A5A5A5A5A5A5A5AULL)) {
+      return FALSE;
+    }
+  }
+#else
   for (I = 0; I < Length; I++) {
     if ((Left[I] != 0xA5) || (Right[I] != 0x5A)) {
       return FALSE;
     }
   }
+#endif
   return TRUE;
 }
 
@@ -312,6 +379,15 @@ A05DmaPrepare (
       ((Offset & (Bytes - 1)) != 0) || ((Bytes == SIZE_4KB) && (Offset >= SIZE_1MB))) {
     return Fail (Card, "DMA SLOT");
   }
+#ifdef A05_MSDC_OVERLAP
+  if (CanPair (Card, Bytes) && ((Offset & MAX_REQUEST) != 0)) {
+    if (Card->PreviousHalf != Receive + Offset - MAX_REQUEST) {
+      return Fail (Card, "DMA PAIR");
+    }
+  } else if (Card->PreviousHalf != NULL) {
+    return Fail (Card, "DMA PENDING");
+  }
+#endif
   Index = (Bytes == SIZE_4KB) ? Offset / SIZE_4KB :
           (Bytes == SIZE_128KB) ? SMALL_SLOTS + Offset / SIZE_128KB :
           SMALL_SLOTS + MEDIUM_SLOTS + Offset / MAX_REQUEST;
@@ -397,6 +473,13 @@ A05DmaPull (
       Done = TRUE;
       break;
     }
+#ifdef A05_MSDC_OVERLAP
+    // Only do deferred work on the first poll without completion or error.
+    // The controller has already released this disjoint previous payload.
+    if ((Polls == 0) && (Card->PreviousHalf != NULL)) {
+      A05FinishPair (Card);
+    }
+#endif
     if (GetPerformanceCounter () - Begin >= Card->Frequency / 2) {
       break;
     }
@@ -422,7 +505,15 @@ A05DmaPull (
   if ((List->Head.Transfer.Flags & BIT0) != 0) {
     return Fail (Card, "DMA OWNER");
   }
-#ifdef A05_MSDC_VERIFY
+#ifdef A05_MSDC_OVERLAP
+  if (CanPair (Card, Bytes) && ((((UINTN)Buffer - (UINTN)Receive) & MAX_REQUEST) == 0)) {
+    InvalidateDataCacheRange (Buffer, CHECK_EDGE);
+    InvalidateDataCacheRange ((UINT8 *)Buffer + Bytes - CHECK_EDGE, CHECK_EDGE);
+    Card->PreviousHalf = Buffer;
+  } else {
+    InvalidatePayload (Buffer, Bytes);
+  }
+#elif defined (A05_MSDC_VERIFY)
   InvalidatePayload (Buffer, Bytes);
 #else
   InvalidateDataCacheRange (Buffer, Bytes);
@@ -448,6 +539,13 @@ A05DmaClose (
     Card->Failure    = "DMA STOP";
     return;
   }
+#ifdef A05_MSDC_OVERLAP
+  if (Card->PreviousHalf != NULL) {
+    Card->Quarantine = TRUE;
+    Card->Failure    = "DMA PENDING";
+    return;
+  }
+#endif
   if (!Guards (GUARD_BYTES)) {
     Card->Quarantine = TRUE;
     Card->Failure    = "DMA GUARD";

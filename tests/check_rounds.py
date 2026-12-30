@@ -19,7 +19,8 @@ from qd1_limits import COUNTER, NS, counter_hz, limits
 
 BEGIN, COUNTER_READ, BLOCK, END, PREPARE, COMPARE = range(6)
 PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"),
-            "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99")}
+            "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99"),
+            "qemu-overlap": ("Overlap", " S99")}
 FAILURES = {"bad-frequency": "READ PLAN", "high-frequency": "READ PLAN",
             "reference": "DMA MISMATCH", "unstable": "UNSTABLE READ", "io": "IO",
             "zero": "TIMING LIMIT", "request": "TIMING LIMIT", "row": "TIMING LIMIT",
@@ -41,8 +42,8 @@ def link(edk2, fd, exe):
     code = inspect_code(fd.read_bytes(), info.profile)["text_sections"][driver]
     if code != text_info((out / (driver + ".efi")).read_bytes()):
         raise ValueError("Driver executable differs from the FD")
-    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM")
-    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6}[version]
+    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM", "OVERLAP")
+    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6, "Overlap": 7}[version]
     flags = ["-DA05_MSDC_" + name for name in defines[:enabled]]
     subprocess.run(["aarch64-linux-gnu-gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-fshort-wchar", "-std=gnu11", "-ffunction-sections", "-fdata-sections", *flags,
@@ -83,7 +84,7 @@ def trace(profile, hz, target=None, fault=None):
     # Include a 64-bit wrap inside the first timed transfer.
     start = 2**64 - 20
     now = start
-    staged = profile == "emmc-system"
+    staged = profile in ("emmc-system", "qemu-overlap")
 
     def event(kind, arg=0, size=0, error=0):
         data.extend(struct.pack("<4Q", kind, arg % 2**64, size, error))

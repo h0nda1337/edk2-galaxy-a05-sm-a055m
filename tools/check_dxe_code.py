@@ -44,8 +44,8 @@ def text_info(image, te=False):
 
 def inspect_code(data, profile="minimal"):
     firmware = inspect_fd(data)
-    require(profile in ("minimal", "emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system") and firmware.profile == profile,
-            "Expected the selected native diagnostic without UART")
+    require(profile in ("minimal", "emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system", "qemu-overlap") and firmware.profile == profile,
+            "Expected the selected diagnostic without UART")
     sec, dxe = list(files(data[FV_OFFSET:]))
     result = {"A05Sec": text_info(sec[2][1][2], te=True)}
     for _, _, sections in files(unpack_dxe(dxe[2]), inner=True):
@@ -64,7 +64,7 @@ def compare(measured, reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
-    parser.add_argument("--profile", choices=("minimal", "emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system"), default="minimal")
+    parser.add_argument("--profile", choices=("minimal", "emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system", "qemu-overlap"), default="minimal")
     parser.add_argument("--reference", type=Path, help="Previously measured JSON report")
     args = parser.parse_args()
     try:

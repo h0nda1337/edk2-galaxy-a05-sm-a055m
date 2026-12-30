@@ -21,7 +21,9 @@ def transfers(buffer, system=False):
                 yield buffer + slot * size, size
 
 
-def expected_spans(arena, system=False):
+def expected_spans(arena, system=False, overlap=False, delayed=False):
+    if (overlap or delayed) and not system:
+        raise ValueError("Paired staging requires 16 MiB")
     capacity = 16 * MIB if system else MIB
     buffer = arena + 2 * PAGE
     # The PIO comparison page must not share a cache line with DMA.
@@ -34,19 +36,31 @@ def expected_spans(arena, system=False):
         yield b"C", arena, 5
         yield b"C", target, 1
         yield b"C", target + size - LINE, 1
+        pair = overlap and index >= 417 and 1 <= index % 417 <= 32
+        second = pair and index % 417 % 2 == 0
+        # First half was halted before exposing any of its lines.
+        # Defer exactly the 8188 interior lines, never its sentinels.
+        if second and delayed:
+            yield b"I", target - size + 128, size // LINE - 4
         yield b"I", arena, 5
-        yield b"I", target, size // LINE
+        if pair and not second:
+            yield b"I", target, 2
+            yield b"I", target + size - 128, 2
+        else:
+            yield b"I", target, size // LINE
         yield b"I", buffer - 128, 2
         yield b"I", buffer + capacity, 2
+        if second and not delayed:
+            yield b"I", target - size + 128, size // LINE - 4
     yield b"I", buffer - PAGE, PAGE // LINE
     yield b"I", buffer + capacity, PAGE // LINE
 
 
-def verify_cache(trace, arena, system=False):
+def verify_cache(trace, arena, system=False, overlap=False, delayed=False):
     capacity = 16 * MIB if system else MIB
     if arena % PAGE or not 0x6a000000 <= arena <= 0x6e000000 - capacity - 4 * PAGE:
         raise ValueError("Invalid descriptor allocation reported by synthetic MSDC0")
-    expected = list(expected_spans(arena, system))
+    expected = list(expected_spans(arena, system, overlap, delayed))
     spans = []
     for line in trace.splitlines():
         if b"A05-CACHE" not in line:

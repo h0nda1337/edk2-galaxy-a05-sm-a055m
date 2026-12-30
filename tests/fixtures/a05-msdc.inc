@@ -4,6 +4,7 @@
  * GPL-2.0-or-later, for inclusion in the isolated QEMU build only.
  */
 #include "exec/cpu-common.h"
+#include "qemu/timer.h"
 
 typedef struct {
     MemoryRegion io;
@@ -23,6 +24,10 @@ typedef struct {
     uint64_t table, mair;
     uint32_t tcr, sctlr, el;
     uint32_t dma_cfg, dma_ctrl, dma_addr, arena, starts, stops;
+    /* Optional virtual completion latency for the second half only. */
+    bool hold_completion;
+    int64_t begin;
+    uint32_t delay, pairs, polls, poll_count, second_min, second_max;
 } A05Card;
 
 #define A05_SUPER 1490944U
@@ -259,7 +264,8 @@ static void a05_dma_begin(A05Card *s)
     }
     if (a05_case(s, "dma-bd") || a05_case(s, "dma-protect") ||
         a05_case(s, "dma-timeout") || a05_case(s, "dma-crc") ||
-        (a05_case(s, "dma-second") && s->starts == 3)) {
+        (a05_case(s, "dma-second") && s->starts == 3) ||
+        (a05_case(s, "paired-second-crc") && s->starts == 420)) {
         s->irq |= a05_case(s, "dma-timeout") ? 1 << 14 :
                   a05_case(s, "dma-protect") ? 1 << 19 :
                   a05_case(s, "dma-bd") ? 1 << 17 : 1 << 15;
@@ -306,6 +312,10 @@ static void a05_dma_begin(A05Card *s)
              * would pass a comparison without poisoning the full row. */
             !(s->system_test && s->starts == 451 && s->remain == midpoint &&
               a05_case(s, "timed-hole")) &&
+            !(s->starts == 419 && first && a05_case(s, "paired-first-short")) &&
+            !(s->starts == 419 && s->remain == sizeof(buf) && a05_case(s, "paired-first-tail")) &&
+            !(s->starts == 420 && s->remain == midpoint && a05_case(s, "paired-second-hole")) &&
+            !(s->starts == 420 && s->remain == sizeof(buf) && a05_case(s, "paired-second-tail")) &&
             !(s->starts == 3 && a05_case(s, "dma-missing-half"))) {
             cpu_physical_memory_write(target, buf, sizeof(buf));
         }
@@ -315,7 +325,7 @@ static void a05_dma_begin(A05Card *s)
         target += sizeof(buf);
         s->words += sizeof(buf) / 4;
     }
-    if (!a05_case(s, "dma-owner")) {
+    if (!a05_case(s, "dma-owner") && !(s->starts == 420 && a05_case(s, "paired-owner"))) {
         cpu_physical_memory_write(s->dma_addr, &owner, 1);
     }
     if (a05_case(s, "dma-left")) {
@@ -323,6 +333,24 @@ static void a05_dma_begin(A05Card *s)
     }
     if (a05_case(s, "dma-right")) {
         cpu_physical_memory_write(s->dma_addr + 8192 + s->capacity, &wrong, 1);
+    }
+    if (s->starts == 419 && a05_case(s, "paired-left")) {
+        cpu_physical_memory_write(s->dma_addr + 8192 - 128, &wrong, 1);
+    }
+    if (s->starts == 420 && a05_case(s, "paired-right")) {
+        cpu_physical_memory_write(s->dma_addr + 8192 + s->capacity + 127, &wrong, 1);
+    }
+    if (s->starts == 420 && a05_case(s, "paired-far")) {
+        cpu_physical_memory_write(s->dma_addr + 8192 + s->capacity + 4095, &wrong, 1);
+    }
+    if (s->system_test && s->starts > 417 && request >= 4 && request <= 34 &&
+        !(request & 1) && s->delay) {
+        /* Memory is already copied. Only the completion notification is
+         * delayed. This is not a cache, clock or physical bus model. */
+        s->hold_completion = true;
+        s->pairs++;
+        s->poll_count = 0;
+        s->begin = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
     }
     s->irq |= 0x3040;
     s->active = false;
@@ -336,12 +364,15 @@ static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
     }
     if (off == 0x98 && value == 0x6102 && s->dma_running) {
         s->stops++;
-        if (!a05_case(s, "dma-no-stop")) {
+        if (s->hold_completion) {
+            a05_bad(s, off, value);
+        }
+        if (!a05_case(s, "dma-no-stop") && !(s->starts == 420 && a05_case(s, "paired-stuck"))) {
             s->dma_running = false;
             s->active = false;
             s->remain = 0;
         }
-        if (a05_case(s, "dma-late")) {
+        if (a05_case(s, "dma-late") || (s->starts == 420 && a05_case(s, "paired-late"))) {
             s->irq |= 1 << 15;
         }
         return;
@@ -431,7 +462,21 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
         }
         return s->cfg;
     case 0x08: return a05_case(s, "dat0-low") ? 0x01fe0000 : 0x01ff0000;
-    case 0x0c: return s->irq;
+    case 0x0c:
+        if (s->hold_completion) {
+            int64_t elapsed = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->begin;
+            ++s->polls;
+            ++s->poll_count;
+            if (s->poll_count == 2) {
+                s->second_min = MIN(s->second_min, elapsed);
+                s->second_max = MAX(s->second_max, elapsed);
+            }
+            if (elapsed < s->delay) {
+                return s->irq & ~0x3040U;
+            }
+            s->hold_completion = false;
+        }
+        return s->irq;
     case 0x10: return a05_case(s, "queue-on") ? 1 << 28 : 0;
     case 0x14:
         if (a05_case(s, "dirty")) {
@@ -452,7 +497,8 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0x80: return a05_case(s, "auto-error") ? 0x80000900 :
                       a05_case(s, "auto-zero") ? 0 : 0x900;
     case 0x8c: return a05_case(s, "dma-high") ? 1 : 0;
-    case 0x90: return a05_case(s, "dma-address") && s->dma_addr != 0x51234560 ?
+    case 0x90: return (a05_case(s, "dma-address") || (s->starts == 419 &&
+                       a05_case(s, "paired-address"))) && s->dma_addr != 0x51234560 ?
                       0 : s->dma_addr;
     case 0x98: return a05_case(s, "dma-ctrl") ? 2 : s->dma_ctrl;
     case 0x9c: return s->dma_cfg | (a05_case(s, "dma") || s->dma_running);
@@ -485,6 +531,12 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf64: return (uint32_t)s->mair;
     case 0xf68: return s->mair >> 32;
     case 0xf6c: return s->arena;
+    case 0xf70: return s->delay;
+    case 0xf74: return s->pairs;
+    case 0xf78: return s->polls;
+    case 0xf7c: return s->hold_completion;
+    case 0xf80: return s->second_min;
+    case 0xf84: return s->second_max;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -583,7 +635,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         s->irq = 0x200;
         return;
     }
-    if (a05_case(s, "cmd-crc")) {
+    if (a05_case(s, "cmd-crc") || (s->starts == 419 && a05_case(s, "paired-command"))) {
         s->irq |= 0x400;
         return;
     }
@@ -641,6 +693,17 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
+    const char *delay = getenv("A05_TEST_PAIR_DELAY");
+    if (delay) {
+        char *end;
+        uint64_t value = g_ascii_strtoull(delay, &end, 10);
+        if (!s->system_test || strcmp(s->fault, "ok") || *end || !value || value > 2000000) {
+            error_report("A05: invalid virtual completion interval");
+            exit(1);
+        }
+        s->delay = value;
+        s->second_min = UINT32_MAX;
+    }
     s->window = s->system_test ? 7563264U : A05_SUPER + 2048;
     s->capacity = s->system_test ? 16 * MiB : MiB;
     const char *sample = getenv("A05_TEST_SAMPLE");

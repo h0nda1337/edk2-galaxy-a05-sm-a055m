@@ -4,6 +4,8 @@ En el SM-A055M con `A055MUBUGDZB2`, **las 144 llamadas de 1 MiB tuvieron dos sol
 
 El [controlador actual de EDK II](../A05Pkg/Drivers/A05Dxe/Msdc.c) espera la finalización de una mitad antes de preparar la siguiente. La traza permite estudiar ese intervalo. Dos solicitudes pendientes en Linux no prueban que la tarjeta transfiera ambas en paralelo ni que use CMDQ. El [controlador MediaTek de Linux 6.6](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L2792-L2801) limita cada solicitud a 512 KiB.
 
+El [ensayo de caché en QEMU](dma-solapada.md) mide cuánto trabajo de la CPU puede coincidir con la espera de la segunda mitad manteniendo un solo comando de datos activo.
+
 ## Resultados con rastreo
 
 Las latencias están en µs. La columna de llamada cubre `pread` o `pwrite`. La columna de bloque abarca desde el primer `block_rq_issue` hasta el último `block_rq_complete` de esa llamada, incluidos los períodos de espera. Cada par muestra p50 y p95. Se tomó la mediana de cada indicador de las tres rondas. El caudal usa la duración de la fila completa. El lector comprueba por separado los 99 MiB escritos y deja `fdatasync` fuera del tiempo de escritura.

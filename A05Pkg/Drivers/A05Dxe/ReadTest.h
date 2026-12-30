@@ -32,6 +32,9 @@ typedef struct {
   BOOLEAN      Verified;
 #ifdef A05_MSDC_SYSTEM
   BOOLEAN      Staging;
+#ifdef A05_MSDC_OVERLAP
+  UINT8        *PreviousHalf;
+#endif
 #endif
 #ifdef A05_MSDC_GPT
   UINT32       DeviceType;

@@ -319,8 +319,19 @@ A05ReadSectors (
       return Stop (Card, "DMA RANGE");
     }
     if (Blocks == MAX_READ_SECTORS) {
+#ifdef A05_MSDC_OVERLAP
+      BOOLEAN  Complete;
+
+      Complete = Fetch (Card, Start, 1024, Data, FALSE) &&
+                 Fetch (Card, Start + 1024, 1024, (UINT8 *)Data + SIZE_512KB, FALSE);
+      // Also cover an already finished second transfer, a failed command
+      // before START, or a transport error before the first status poll.
+      A05FinishPair (Card);
+      return Complete;
+#else
       return Fetch (Card, Start, 1024, Data, FALSE) &&
              Fetch (Card, Start + 1024, 1024, (UINT8 *)Data + SIZE_512KB, FALSE);
+#endif
     }
   }
 #endif

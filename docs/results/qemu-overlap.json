@@ -1,0 +1,173 @@
+{
+  "hardware_test": false,
+  "profile": "qemu-overlap",
+  "packaging_rejected": true,
+  "firmware_sha256": {
+    "RELEASE": "3fdf202de7d7a3a6f053c1704859b09c305f05350ec27fff2a334a39dc8b2b1e",
+    "DEBUG": "d9ddc1b43f5b24e73787283448e6bbe376a4dacb2626c731f291cc0d045db825"
+  },
+  "fixture_sha256": "d32f5cd65f795f05feea8564dcd7039dbd17db1049758b9c46a274cb51261f0f",
+  "factory_snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "trees": [
+    "synthetic",
+    "factory"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "runs_verified": 1608,
+  "outcomes": {
+    "read": 120,
+    "stop": 1256,
+    "reject": 232
+  },
+  "nominal_per_run": {
+    "ext_csd": 1,
+    "reads": 2057,
+    "window_requests": 2053,
+    "bytes": 156276736,
+    "config_after": 3145859,
+    "blocks_after": 7,
+    "dma_starts": 1668,
+    "dma_stops": 1668,
+    "cfg_before": 3145859,
+    "host_mmio_writes": 14912,
+    "ckpdn_set": 0,
+    "ckpdn_clear": 0,
+    "gate_reads": 0
+  },
+  "paired_faults": {
+    "paired-first-short": {
+      "result": "stop",
+      "reads": 808,
+      "window_requests": 804,
+      "dma_starts": 419,
+      "dma_stops": 419,
+      "blocks_after": 7
+    },
+    "paired-first-tail": {
+      "result": "stop",
+      "reads": 808,
+      "window_requests": 804,
+      "dma_starts": 419,
+      "dma_stops": 419,
+      "blocks_after": 7
+    },
+    "paired-command": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 419,
+      "dma_stops": 419,
+      "blocks_after": 7
+    },
+    "paired-second-crc": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 7
+    },
+    "paired-second-hole": {
+      "result": "stop",
+      "reads": 839,
+      "window_requests": 835,
+      "dma_starts": 450,
+      "dma_stops": 450,
+      "blocks_after": 7
+    },
+    "paired-second-tail": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 7
+    },
+    "paired-owner": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 7
+    },
+    "paired-late": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 7
+    },
+    "paired-stuck": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 1024
+    },
+    "paired-address": {
+      "result": "stop",
+      "reads": 808,
+      "window_requests": 804,
+      "dma_starts": 419,
+      "dma_stops": 419,
+      "blocks_after": 7
+    },
+    "paired-left": {
+      "result": "stop",
+      "reads": 808,
+      "window_requests": 804,
+      "dma_starts": 419,
+      "dma_stops": 419,
+      "blocks_after": 1024
+    },
+    "paired-right": {
+      "result": "stop",
+      "reads": 809,
+      "window_requests": 805,
+      "dma_starts": 420,
+      "dma_stops": 420,
+      "blocks_after": 1024
+    },
+    "paired-far": {
+      "result": "stop",
+      "reads": 2057,
+      "window_requests": 2053,
+      "dma_starts": 1668,
+      "dma_stops": 1668,
+      "blocks_after": 8
+    }
+  },
+  "quarantine": [
+    "paired-far",
+    "paired-left",
+    "paired-right",
+    "paired-stuck"
+  ],
+  "cache_runs": 32,
+  "cache_trace": {
+    "qemu-overlap": {
+      "line_bytes": 64,
+      "ranges_ending_in_dsb_sy": 11784,
+      "payload_ranges": 1764,
+      "payload_ivac_lines": 2162944,
+      "ivac_lines": 2178084,
+      "civac_lines": 1896028
+    },
+    "emmc-system": {
+      "line_bytes": 64,
+      "ranges_ending_in_dsb_sy": 11688,
+      "payload_ranges": 1668,
+      "payload_ivac_lines": 2162944,
+      "ivac_lines": 2178084,
+      "civac_lines": 1896028
+    }
+  },
+  "timer_replays": 24,
+  "compared_bytes_per_timed_run": 103809024
+}

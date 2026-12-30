@@ -1,0 +1,393 @@
+{
+  "hardware_test": false,
+  "method": "QEMU TCG icount shift=0, guest instruction estimates only",
+  "profiles": {
+    "emmc-system": "97faedb9ef37696e0e886e9a61d95cffa362378b192c9bd2d885f591e9dcb9a9",
+    "qemu-overlap": "3fdf202de7d7a3a6f053c1704859b09c305f05350ec27fff2a334a39dc8b2b1e"
+  },
+  "factory_snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "trees": [
+    "synthetic",
+    "factory"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "runs_verified": 56,
+  "rows": [
+    {
+      "interval": 0,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 45472,
+            "p95": 45472
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": null
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 39616,
+            "p95": 39616
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": null
+      }
+    },
+    {
+      "interval": 256,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 45712,
+            "p95": 45728
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 256,
+          "pairs": 48,
+          "polls": 720,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 39648,
+            "p95": 39648
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 256,
+          "pairs": 48,
+          "polls": 96,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    },
+    {
+      "interval": 1024,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 46496,
+            "p95": 46496
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 1024,
+          "pairs": 48,
+          "polls": 2784,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 39648,
+            "p95": 39648
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 1024,
+          "pairs": 48,
+          "polls": 96,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    },
+    {
+      "interval": 4096,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 49568,
+            "p95": 49584
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 4096,
+          "pairs": 48,
+          "polls": 10992,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 39648,
+            "p95": 39648
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 4096,
+          "pairs": 48,
+          "polls": 96,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    },
+    {
+      "interval": 16384,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 61840,
+            "p95": 61856
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 16384,
+          "pairs": 48,
+          "polls": 43728,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 39648,
+            "p95": 39648
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 16384,
+          "pairs": 48,
+          "polls": 96,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    },
+    {
+      "interval": 32768,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 78240,
+            "p95": 78256
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 32768,
+          "pairs": 48,
+          "polls": 87456,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 53904,
+            "p95": 53920
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 32768,
+          "pairs": 48,
+          "polls": 34320,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    },
+    {
+      "interval": 131072,
+      "emmc-system": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 176544,
+            "p95": 176544
+          },
+          {
+            "size": 131072,
+            "p50": 7424,
+            "p95": 7424
+          },
+          {
+            "size": 4096,
+            "p50": 2448,
+            "p95": 2464
+          }
+        ],
+        "completion": {
+          "interval": 131072,
+          "pairs": 48,
+          "polls": 349584,
+          "second_poll_min": 25,
+          "second_poll_max": 25
+        }
+      },
+      "qemu-overlap": {
+        "work": [
+          {
+            "size": 1048576,
+            "p50": 152208,
+            "p95": 152208
+          },
+          {
+            "size": 131072,
+            "p50": 5936,
+            "p95": 5936
+          },
+          {
+            "size": 4096,
+            "p50": 1472,
+            "p95": 1472
+          }
+        ],
+        "completion": {
+          "interval": 131072,
+          "pairs": 48,
+          "polls": 270240,
+          "second_poll_min": 18514,
+          "second_poll_max": 18514
+        }
+      }
+    }
+  ]
+}

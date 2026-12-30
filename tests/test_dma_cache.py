@@ -70,6 +70,43 @@ class CacheTrace(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_cache(trace, arena)
 
+    def test_paired_handoff_does_not_touch_the_next_dma_buffer(self):
+        arena = 0x6b000000
+        buffer = arena + 8192
+        half = 512 * 1024
+        for delayed in (False, True):
+            spans = list(expected_spans(arena, system=True, overlap=True, delayed=delayed))
+            rows = [b"A05-CACHE %s %x %d dsb\n" % span for span in spans]
+            trace = b"".join(rows)
+            result = verify_cache(trace, arena, True, True, delayed)
+            self.assertEqual(result["payload_ivac_lines"], (132 * 2**20 + 4 * 4096) // 64)
+            self.assertEqual(result["ranges_ending_in_dsb_sy"], 11688 + 2 * 48)
+            # One interior per pair. An immediate completion must place
+            # this after both guards. A delayed one drains before HWO.
+            interiors = [i for i, (op, a, n) in enumerate(spans) if op == b"I" and n == 8188]
+            self.assertEqual(len(interiors), 48)
+            for pair, i in enumerate(interiors):
+                start = buffer + (pair % 16) * 2 * half
+                self.assertEqual(spans[i], (b"I", start + 128, 8188))
+                if delayed:
+                    self.assertEqual(spans[i-1], (b"C", start + 2 * half - 64, 1))
+                    self.assertEqual(spans[i+1], (b"I", arena, 5))
+                else:
+                    self.assertEqual(spans[i-1], (b"I", buffer + 16 * 2**20, 2))
+            for wrong in ((False, False), (True, not delayed)):
+                with self.assertRaises(ValueError):
+                    verify_cache(trace, arena, True, *wrong)
+            for i in (interiors[0], interiors[-1]):
+                addr = spans[i][1]
+                for replacement in (b"", b"A05-CACHE I %x 8188 dsb\n" % (addr + half),
+                                    b"A05-CACHE I %x 8189 dsb\n" % addr,
+                                    b"A05-CACHE I %x 8188 split\n" % addr):
+                    with self.assertRaises(ValueError):
+                        verify_cache(b"".join(rows[:i] + [replacement] + rows[i+1:]),
+                                     arena, True, True, delayed)
+        with self.assertRaises(ValueError):
+            list(expected_spans(self.arena, overlap=True))
+
     def test_trace_requires_synthetic_controller_and_real_operand_records(self):
         for address in (0, self.arena - 4096, self.arena + 1, 0x6dfff000):
             with self.assertRaises(ValueError):

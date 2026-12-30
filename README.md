@@ -20,6 +20,8 @@ El perfil [`emmc-system`](docs/control-sistema.md#comparación-desde-edk-ii) rep
 
 El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. La [calibración de HS200 y del estrobo de HS400](docs/enlace-emmc.md#calibración-simulada-de-hs200) se prueba en QEMU con respuestas simuladas. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. Sigue pendiente la medición física de rendimiento.
 
+En [las trazas de One UI](docs/tiempos-bloque.md), cada operación de 1 MiB produjo dos solicitudes de 512 KiB. El [experimento de caché en QEMU](docs/dma-solapada.md) aprovecha la espera de la segunda mitad para procesar la primera. Con respuesta inmediata redujo entre 12,88 % y 39,87 % la mediana de instrucciones estimadas por llamada. Este perfil solo funciona en el laboratorio.
+
 ## Resultados en el emulador
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.

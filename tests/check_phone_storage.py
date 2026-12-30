@@ -108,7 +108,25 @@ TIMED_STOP = {
 }
 
 
+# Last permitted DMA start in the first timed pair. The second CMD18
+# can fail before its engine starts, or its engine can fail to stop.
+PAIR_STOP = {
+    "paired-first-short": ("DMA SHORT", 419), "paired-first-tail": ("DMA SHORT", 419),
+    "paired-command": ("CRC OR HOST", 419), "paired-second-crc": ("DMA ERROR", 420),
+    "paired-second-hole": ("TIMED 1M", 450), "paired-second-tail": ("DMA SHORT", 420),
+    "paired-owner": ("DMA OWNER", 420), "paired-late": ("DMA LATE", 420),
+    "paired-stuck": ("DMA STOP", 420), "paired-address": ("DMA ADDRESS", 419),
+    "paired-left": ("DMA GUARD", 419), "paired-right": ("DMA GUARD", 420),
+    "paired-far": ("DMA GUARD", 1668),
+}
+PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 1024, "paired-far": 8}
+
+
 def matrix(profile):
+    if profile == "qemu-overlap":
+        passed, stopped, rejected = matrix("emmc-system")
+        stopped.update({key: value[0] for key, value in PAIR_STOP.items()})
+        return passed, stopped, rejected
     if profile == "emmc-system":
         passed, stopped, rejected = matrix("emmc-crc")
         stopped.update({key: value[0] for key, value in TIMED_STOP.items()})
@@ -325,8 +343,9 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
     if case in CLOCK_BLOCK and config != (initial & ~0x80 if case == "gated-lost" else initial):
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
-def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False, system=False):
-    profile = ("emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
+def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False,
+               system=False, overlap=False):
+    profile = ("qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
                "emmc-gpt" if gpt9 else
                "emmc-clock" if clock is not None else
                "emmc-dma" if dma is not None else "emmc-read")
@@ -345,6 +364,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         starts, stops, ctrl, cfg, addr, active = dma
         if case in passed or case == "gated-undo" or case in RESTORE_STOP:
             expected_starts = 1668 if verify else 1251 if gpt9 else 417
+        elif overlap and case in PAIR_STOP:
+            expected_starts = PAIR_STOP[case][1]
         elif system and case in TIMED_STOP:
             expected_starts = TIMED_STOP[case][1]
         elif crc and case in SAMPLE_STOP:
@@ -362,7 +383,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             expected_starts = 1
         else:
             expected_starts = 0
-        if (starts, stops, active) != (expected_starts, expected_starts, int(base == "dma-no-stop")):
+        if (starts, stops, active) != (expected_starts, expected_starts, int(base in ("dma-no-stop", "paired-stuck"))):
             raise ValueError(f"{case}: wrong DMA lifetime: {dma} {counters} {lines}")
         if case in RESTORE_STOP:
             expected = (0x6100 if case == "restore-ctrl" else 0x3400,
@@ -371,6 +392,9 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             if (ctrl, cfg, addr) != expected or (case == "restore-addr" and
                    (not 0x6a000000 <= addr < 0x6e000000 or addr % 4096)):
                 raise ValueError(f"{case}: wrong state after blocked restoration: {dma}")
+        elif case in PAIR_QUARANTINE:
+            if (ctrl, cfg) != (0x6100, 0x2002) or not 0x6a000000 <= addr < 0x6e000000 or addr % 4096:
+                raise ValueError(f"{case}: invalid quarantine: {dma}")
         elif base not in ("dma-early", "dma-no-stop", "dma-left", "dma-right"):
             if (ctrl, cfg, addr) != (0x3400, 0x2000, 0x51234560):
                 raise ValueError(f"{case}: DMA settings not restored: {dma} {lines}")
@@ -391,6 +415,14 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
                 or not lines[3].endswith("BACK 1") or " X3" in lines[0]
                 or words * 4 != 36 * 512 + 4096 + 17 * 2**20):
             raise ValueError(f"{case}: factory check did not stop before DMA: {lines} {counters}")
+    elif overlap and case in PAIR_STOP:
+        requested = 385 + starts + int(case == "paired-command")
+        stuck = case in PAIR_QUARANTINE
+        if ((ext, reads, requests) != (1, 4 + requested, requested)
+                or (config, blocks) != (clock[0], PAIR_QUARANTINE.get(case, 7))
+                or not lines[0].endswith(" S99 X3") or not lines[3].endswith(f"BACK {int(not stuck)}")
+                or any("MB/S" in line for line in lines)):
+            raise ValueError(f"{case}: wrong stop after partial pair: {lines} {counters} {dma}")
     elif system and case in TIMED_STOP:
         if ((ext, reads, requests, config, blocks) != (1, 389 + starts, 385 + starts, clock[0], 7)
                 or not lines[0].endswith(" S99 X3") or not lines[3].endswith("BACK 1")
@@ -520,6 +552,9 @@ def run(folder, args, machine, entry, case, level):
     env.pop("A05_TEST_SYSTEM", None)
     if args.system:
         env["A05_TEST_SYSTEM"] = "1"
+    env.pop("A05_TEST_PAIR_DELAY", None)
+    if args.pair_delay:
+        env["A05_TEST_PAIR_DELAY"] = str(args.pair_delay)
     env.pop("A05_TEST_SAMPLE", None)
     if args.crc and case != "sample-absent":
         env["A05_TEST_SAMPLE"] = str(folder / "sample.bin")
@@ -556,7 +591,7 @@ def run(folder, args, machine, entry, case, level):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
-                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system)
+                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system, args.overlap)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -568,7 +603,14 @@ def run(folder, args, machine, entry, case, level):
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {}
                 if args.cache_plugin:
-                    work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c), args.system)
+                    work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c), args.system,
+                                                     args.overlap, bool(args.pair_delay))
+                if args.pair_delay:
+                    delay, pairs, polls, pending, low, high = [read_word(DEVICE + 0xf70 + 4*i) for i in range(6)]
+                    if ((delay, pairs, pending) != (args.pair_delay, 48, 0) or polls < 96 or not 0 < low <= high):
+                        raise ValueError(f"Missing virtual completion intervals: {delay, pairs, polls, pending, low, high}")
+                    work["completion_model"] = dict(interval=delay, pairs=pairs, polls=polls,
+                                                    second_poll_min=low, second_poll_max=high)
                 if args.icount:
                     # At shift=0 one virtual ns corresponds to one TCG guest
                     # instruction. The counter resolution still limits precision.
@@ -595,17 +637,19 @@ def main():
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
                                     CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
-                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP)))
+                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP) + tuple(PAIR_STOP)))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
     parser.add_argument("--icount", action="store_true",
                         help="Estimate guest instructions for --case ok, not I/O or wall time")
+    parser.add_argument("--pair-delay", type=int, default=0,
+                        help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 12")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 13")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system")
+    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system", "qemu-overlap")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -617,17 +661,21 @@ def main():
         parser.error("The firmware does not match --profile")
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
-    args.system = info.profile == "emmc-system"
+    args.overlap = info.profile == "qemu-overlap"
+    args.system = info.profile == "emmc-system" or args.overlap
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system, except for --case sample-absent")
-    if args.cache_plugin and (not args.verify or args.case != "ok" or args.icount or args.capture or
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap, except for --case sample-absent")
+    if args.pair_delay and (not args.system or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
+        parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
+    if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)
+                              or args.capture or
                               "," in str(args.cache_plugin.resolve())):
-        parser.error("Use --cache-plugin on profile 10/11/12 --case ok alone, with a comma-free path")
+        parser.error("Use --cache-plugin with a verified DMA profile and --case ok, with a comma-free path")
     args.gpt9 = info.profile == "emmc-gpt" or args.verify
     if args.icount and (not args.gpt9 or args.case != "ok" or not args.report or args.capture):
-        parser.error("--icount needs --case ok and --report with profile 9/10/11/12, without --capture")
+        parser.error("--icount needs --case ok and --report with a three-round profile, without --capture")
     args.clock = info.profile == "emmc-clock" or args.gpt9
     args.dma = info.profile != "emmc-read"
     args.passed, args.stopped, args.rejected = matrix(info.profile)
