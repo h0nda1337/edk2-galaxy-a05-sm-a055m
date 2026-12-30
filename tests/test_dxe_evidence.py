@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from check_dxe_code import compare, text_info
 from check_dxe_photo import check_column, summary, white_runs
+from check_lk_pitch import analyze, predict
 from inspect_fd import MINIMAL
 
 
@@ -18,6 +19,18 @@ def load(name):
 
 
 class BandTests(unittest.TestCase):
+    def test_lk_pitch(self):
+        saved = json.loads(
+            (ROOT / "docs/results/a05-lk-pitch.json").read_text(encoding="utf-8"))
+        self.assertEqual(analyze(saved["observed_x_px"]), saved)
+        self.assertEqual(saved["best"]["pitch_pixels"], 736)
+        self.assertEqual(saved["best"]["within_20px"], 11)
+        with self.assertRaises(ValueError):
+            analyze([1100] * 11)
+        with self.assertRaises(ValueError):
+            analyze(saved["observed_x_px"][:-1])
+        self.assertEqual(predict(1, 736), 1102)
+
     def test_runs(self):
         light, dark = (255, 230, 200), (255, 250, 199)
         self.assertEqual(white_runs([light] * 3 + [dark] + [light] * 5, 20), [[24, 29]])

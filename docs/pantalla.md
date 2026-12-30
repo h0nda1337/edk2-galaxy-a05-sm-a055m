@@ -29,7 +29,22 @@ aarch64-linux-gnu-objdump -d --disassemble=mtk_crtc_fill_fb_para "$DRM"
 
 En esta versión el símbolo `default_mode` está en `.rodata+0x5a0`. Los primeros campos de [drm_display_mode](https://github.com/torvalds/linux/blob/v6.6/include/drm/drm_modes.h) son el reloj y las temporizaciones horizontales y verticales en little endian. En el módulo de pantalla, `mtk_crtc_fill_fb_para` lee la etiqueta de LK y redondea cada dimensión a múltiplos de 32. Con cuatro bytes por píxel, 736 píxeles por fila dan 2944 bytes. La cuenta de tres superficies de 1600 filas da 14 131 200 bytes y cabe en la reserva de 16 449 536.
 
-Esto justifica probar en [QEMU](consola.md) tanto 2880 como 2944 bytes por fila. Los tres grupos visibles corresponden a los primeros 768 KiB de la reserva de LK. La señal en blanco y negro deja por confirmar el paso exacto de fila y el orden de los canales de color.
+Esto justifica probar en [QEMU](consola.md) tanto 2880 como 2944 bytes por fila. Los tres grupos visibles corresponden a los primeros 768 KiB de la reserva de LK. El orden de los canales de color sigue abierto.
+
+## Paso de fila observado
+
+En el primer arranque físico, la foto respalda **736 píxeles por fila, 2944 bytes**, incluidos 16 píxeles fuera del ancho visible. Es una estimación geométrica para este arranque. El controlador de pantalla no se consultó directamente.
+
+La [rutina de dibujo](../A05Pkg/Library/A05DiagnosticLib/Diagnostic.c) alterna palabras de 32 bits en memoria lineal. Si el cambio cae en medio de una fila, el borde de la franja da un salto de una fila en la columna `índice_de_palabra % paso_en_píxeles`. Ese salto mide unos dos píxeles en la fotografía. Se excluyeron el primer borde cerca del recorte de la cámara y el último cerca del bisel.
+
+El [medidor](../tools/check_lk_pitch.py) busca el salto descendente más marcado en cada uno de los once bordes restantes, compensando la inclinación de la foto. Convierte la posición predicha en pantalla a coordenadas de la foto mediante una aproximación de los bordes del panel. Entre los 81 pasos enteros de 720 a 800, solo 736 explica los once saltos con un margen de 20 píxeles de la foto. El error mediano es 3 y el máximo es 11. Con 720, el error mediano es 299. [Coordenadas y resultados](results/a05-lk-pitch.json).
+
+Para volver a medir se necesita la [foto privada original](hardware.md) y Pillow. El segundo comando vuelve a comparar las coordenadas públicas sin usar la imagen.
+
+```sh
+python3 tools/check_lk_pitch.py "$FOTO_LOCAL"
+python3 -m unittest discover -s tests -p 'test_dxe_evidence.py'
+```
 
 ## Qué permite una escritura
 

@@ -43,7 +43,7 @@ python3 tests/check_phone_linux.py --a05-emulator "$EMU" "$FD" local/boot-images
   --report local/a05.json
 ```
 
-Ambas pruebas aceptan como tercer argumento el DTB de fábrica combinado con el overlay 0. Sin ese argumento utilizan la base sintética. Con `--padded` el paso de fila es de 2944 bytes en lugar de 2880. Con `--boot-only` se omiten los casos negativos. Los dos pasos se prueban en el emulador y el valor del panel físico sigue pendiente.
+Ambas pruebas aceptan como tercer argumento el DTB de fábrica combinado con el overlay 0. Sin ese argumento utilizan la base sintética. Con `--padded` el paso de fila es de 2944 bytes en lugar de 2880. Con `--boot-only` se omiten los casos negativos. Los dos pasos se prueban en el emulador. La [estimación en el panel físico](pantalla.md#paso-de-fila-observado) favorece 2944 bytes.
 
 **Qué significa que la prueba pase.** En el caso de Samsung se exige el primer proceso y los cuatro módulos indicados. Se registra por separado el desenlace posterior en `later_state`. En las pruebas publicadas hay una advertencia de `vmap` durante la carga de `sec_debug` y un pánico posterior de `aee_hangdet`. Un fallo previo, una firma ausente, un fallo posterior desconocido o una discrepancia en el mapa hacen fallar el ensayo. El caso Debian requiere completar la prueba de memoria sin pánico. En ambas variantes el stub informó de la ausencia de `EFI_RNG_PROTOCOL` en esta compilación.
 

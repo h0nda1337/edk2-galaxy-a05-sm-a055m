@@ -1,0 +1,50 @@
+{
+  "word_boundaries": [
+    65536,
+    81920,
+    98304,
+    114688,
+    131072,
+    139264,
+    147456,
+    155648,
+    163840,
+    172032,
+    180224
+  ],
+  "observed_x_px": [
+    702,
+    1107,
+    1503,
+    1902,
+    765,
+    969,
+    1164,
+    1380,
+    1572,
+    1773,
+    1971
+  ],
+  "candidates_px": [
+    720,
+    800
+  ],
+  "best": {
+    "pitch_pixels": 736,
+    "within_20px": 11,
+    "median_error_px": 3,
+    "max_error_px": 11
+  },
+  "runner_up": {
+    "pitch_pixels": 723,
+    "within_20px": 2,
+    "median_error_px": 323,
+    "max_error_px": 926
+  },
+  "unpadded": {
+    "pitch_pixels": 720,
+    "within_20px": 0,
+    "median_error_px": 299,
+    "max_error_px": 870
+  }
+}
