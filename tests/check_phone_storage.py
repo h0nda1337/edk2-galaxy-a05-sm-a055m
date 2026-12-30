@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from a05_gpt_report import decode as decode_gpt
 from check_emmc_sample import load_sample, report as sample_report
+from system_read_report import system_sample, SNAPSHOT_SHA256 as SYSTEM_SHA256
 from compare_emmc_read import compare
 from inspect_fd import inspect_fd
 from read_emmc_photo import panel_font
@@ -99,7 +100,19 @@ VERIFY_STOP = {
 }
 
 
+TIMED_STOP = {
+    "unstable": ("TIMED 1M", 450), "timed-1m": ("TIMED 1M", 450),
+    "timed-last-1m": ("TIMED 1M", 450), "timed-last-128k": ("TIMED 128K", 578),
+    "timed-hole": ("TIMED 128K", 578), "timed-last-4k": ("TIMED 4K", 834),
+    "timed-second": ("TIMED 128K", 995), "timed-final": ("TIMED 4K", 1668),
+}
+
+
 def matrix(profile):
+    if profile == "emmc-system":
+        passed, stopped, rejected = matrix("emmc-crc")
+        stopped.update({key: value[0] for key, value in TIMED_STOP.items()})
+        return passed, stopped, rejected
     if profile == "emmc-crc":
         passed, stopped, rejected = matrix("emmc-verify")
         stopped.update(SAMPLE_STOP)
@@ -312,12 +325,13 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
     if case in CLOCK_BLOCK and config != (initial & ~0x80 if case == "gated-lost" else initial):
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
-def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False):
-    profile = ("emmc-crc" if crc else "emmc-verify" if verify else "emmc-gpt" if gpt9 else
+def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False, system=False):
+    profile = ("emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
+               "emmc-gpt" if gpt9 else
                "emmc-clock" if clock is not None else
                "emmc-dma" if dma is not None else "emmc-read")
     passed, stopped, rejected = matrix(profile)
-    checked = " F33" if crc else " C33" if verify else ""
+    checked = " S99" if system else " F33" if crc else " C33" if verify else ""
     pio = 385 if verify else 1
     if case not in (*passed, *stopped, *rejected):
         raise ValueError("Unexpected case for selected profile")
@@ -331,6 +345,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         starts, stops, ctrl, cfg, addr, active = dma
         if case in passed or case == "gated-undo" or case in RESTORE_STOP:
             expected_starts = 1668 if verify else 1251 if gpt9 else 417
+        elif system and case in TIMED_STOP:
+            expected_starts = TIMED_STOP[case][1]
         elif crc and case in SAMPLE_STOP:
             expected_starts = 0
         elif case in VERIFY_STOP:
@@ -375,6 +391,11 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
                 or not lines[3].endswith("BACK 1") or " X3" in lines[0]
                 or words * 4 != 36 * 512 + 4096 + 17 * 2**20):
             raise ValueError(f"{case}: factory check did not stop before DMA: {lines} {counters}")
+    elif system and case in TIMED_STOP:
+        if ((ext, reads, requests, config, blocks) != (1, 389 + starts, 385 + starts, clock[0], 7)
+                or not lines[0].endswith(" S99 X3") or not lines[3].endswith("BACK 1")
+                or any("MB/S" in line for line in lines)):
+            raise ValueError(f"{case}: timed verification did not discard the complete run")
     elif gpt9 and case in ("round2", "round3", *VERIFY_STOP):
         if (ext, reads, requests) != (1, starts + pio + 4, starts + pio) or clock[0] != config or blocks != 7:
             raise ValueError(f"{case}: missing stop at changed reference")
@@ -420,6 +441,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             # against hardware performance targets.
             report = compare(lines)
             if (report["rounds"] != 3 or report["factory_crc_checked"] != crc or
+                    report.get("timed_bytes_compared") != (99 * 2**20 if system else None) or
                     report["payload_compared_bytes"] != (33 * 2**20 if verify else None)):
                 raise ValueError(f"{case}: missing rounds in the panel")
             extra += 834
@@ -495,6 +517,9 @@ def run(folder, args, machine, entry, case, level):
     env.pop("A05_TEST_VERIFY", None)
     if args.verify:
         env["A05_TEST_VERIFY"] = "1"
+    env.pop("A05_TEST_SYSTEM", None)
+    if args.system:
+        env["A05_TEST_SYSTEM"] = "1"
     env.pop("A05_TEST_SAMPLE", None)
     if args.crc and case != "sample-absent":
         env["A05_TEST_SAMPLE"] = str(folder / "sample.bin")
@@ -531,7 +556,7 @@ def run(folder, args, machine, entry, case, level):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
-                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc)
+                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -543,7 +568,7 @@ def run(folder, args, machine, entry, case, level):
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {}
                 if args.cache_plugin:
-                    work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c))
+                    work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c), args.system)
                 if args.icount:
                     # At shift=0 one virtual ns corresponds to one TCG guest
                     # instruction. The counter resolution still limits precision.
@@ -570,17 +595,17 @@ def main():
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
                                     CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
-                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP)))
+                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP)))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super or ZIP for emmc-crc only")
+    parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
     parser.add_argument("--icount", action="store_true",
                         help="Estimate guest instructions for --case ok, not I/O or wall time")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on emmc-verify or emmc-crc")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 12")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc")
+    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -592,16 +617,17 @@ def main():
         parser.error("The firmware does not match --profile")
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
-    args.crc = info.profile == "emmc-crc"
+    args.system = info.profile == "emmc-system"
+    args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc, except for --case sample-absent")
+        parser.error("Provide --super-image only for emmc-crc/emmc-system, except for --case sample-absent")
     if args.cache_plugin and (not args.verify or args.case != "ok" or args.icount or args.capture or
                               "," in str(args.cache_plugin.resolve())):
-        parser.error("Use --cache-plugin on profile 10/11 --case ok alone, with a comma-free path")
+        parser.error("Use --cache-plugin on profile 10/11/12 --case ok alone, with a comma-free path")
     args.gpt9 = info.profile == "emmc-gpt" or args.verify
     if args.icount and (not args.gpt9 or args.case != "ok" or not args.report or args.capture):
-        parser.error("--icount needs --case ok and --report with profile 9/10/11, without --capture")
+        parser.error("--icount needs --case ok and --report with profile 9/10/11/12, without --capture")
     args.clock = info.profile == "emmc-clock" or args.gpt9
     args.dma = info.profile != "emmc-read"
     args.passed, args.stopped, args.rejected = matrix(info.profile)
@@ -619,8 +645,12 @@ def main():
         args.firmware.write_bytes(binary)
         sample = {}
         if args.super_image:
-            data = load_sample(args.super_image)
-            sample["factory_snapshot_sha256"] = sample_report(data)["snapshot_sha256"]
+            if args.system:
+                data = system_sample(args.super_image)
+                sample["factory_snapshot_sha256"] = SYSTEM_SHA256
+            else:
+                data = load_sample(args.super_image)
+                sample["factory_snapshot_sha256"] = sample_report(data)["snapshot_sha256"]
             (folder / "sample.bin").write_bytes(data)
             del data
         machine, entry = folder / "base.dtb", folder / "entry.bin"

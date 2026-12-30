@@ -30,7 +30,7 @@ Cada ronda hace una lectura de referencia de 4 KiB fuera de la medición. Luego 
 
 Las tablas son referencias de Android. La prueba corta mantiene tamaños, posiciones relativas, orden y profundidad de cola. F2FS, el cifrado, la zona física y el controlador dedicado de Android pueden cambiar el resultado respecto a una lectura de bloques desde UEFI. Para comparar el rendimiento interesa tanto el caudal sostenido como la distribución de los tiempos, en particular el p95 de 4 KiB.
 
-El [control adicional en EROFS](control-sistema.md) conserva tamaños, semilla y rondas. Verifica los bytes contra el firmware de fábrica y registra el tráfico de `super`. La meta de rendimiento sigue usando la tabla F2FS de esta sección.
+El [control adicional en EROFS](control-sistema.md) conserva tamaños, semilla y rondas. Verifica los bytes contra el firmware de fábrica y registra el tráfico de `super`. El [perfil de EDK II para esa misma ventana](control-sistema.md#comparación-desde-edk-ii) añade la comprobación de cada byte de las tres rondas. La meta de rendimiento sigue usando la tabla F2FS de esta sección.
 
 ## Escritura corta desde One UI
 
@@ -74,7 +74,7 @@ python3 -m unittest discover -s tests -p 'test_qd1_limits.py'
 python3 tests/check_rounds.py "$fd" --edk2 "$EDK2"
 ```
 
-La primera orden recalcula los 18 límites desde los informes de One UI. La segunda ilustra otra frecuencia. La [prueba de límites](../tests/test_qd1_limits.py) verifica con fracciones exactas la igualdad admisible y el primer pulso que la excede. La última orden requiere el árbol de compilación RELEASE de [emmc-gpt](gpt.md), [emmc-verify](verificacion-emmc.md) o [emmc-crc](muestra-emmc.md), el compilador cruzado de la compilación y `qemu-aarch64` en Linux. Usar la ruta del FD dentro de `RELEASE_GCC/FV`. El [ensayo de tiempos](../tests/check_rounds.py) comprueba la sección ejecutable del controlador dentro del FD y vuelve a enlazar `Rounds.obj`, `AutoGen.obj` y las bibliotecas de EDK II con [un reloj y un protocolo de lectura simulados](../tests/ReplayRounds.c).
+La primera orden recalcula los 18 límites desde los informes de One UI. La segunda ilustra otra frecuencia. La [prueba de límites](../tests/test_qd1_limits.py) verifica con fracciones exactas la igualdad admisible y el primer pulso que la excede. La última orden requiere el árbol de compilación RELEASE de [emmc-gpt](gpt.md), [emmc-verify](verificacion-emmc.md), [emmc-crc](muestra-emmc.md) o [emmc-system](control-sistema.md#comparación-desde-edk-ii), el compilador cruzado de la compilación y `qemu-aarch64` en Linux. Usar la ruta del FD dentro de `RELEASE_GCC/FV`. El [ensayo de tiempos](../tests/check_rounds.py) comprueba la sección ejecutable del controlador dentro del FD y vuelve a enlazar `Rounds.obj`, `AutoGen.obj` y las bibliotecas de EDK II con [un reloj y un protocolo de lectura simulados](../tests/ReplayRounds.c).
 
 Pasaron 24 casos por perfil. Cinco usan distintas frecuencias, nueve exceden un solo límite de lectura en un pulso a 13 MHz y diez comprueban errores de datos, tiempo o E/S. En las ejecuciones completas se comprueban el orden de las 1200 lecturas, los desplazamientos, la semilla y el texto del panel. Para la marca 9 se usó una recompilación `e7e4b748` con las mismas [secciones ejecutables](results/emmc-gpt-code.json) que `6f578009`. Para las marcas 10 y 11 se usaron las compilaciones `57fcdba3` y `50a68691`. Los tiempos de estas pruebas son entradas sintéticas. Ningún caso mide el caudal de la eMMC.
 

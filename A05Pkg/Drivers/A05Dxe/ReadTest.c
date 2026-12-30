@@ -296,7 +296,9 @@ ShowCard (
   // There are 2^21 sectors of 512 bytes per GiB.
   Tenths = ((UINT64)Card.SectorCount * 10 + (1U << 20)) >> 21;
 #ifdef A05_MSDC_GPT
-#ifdef A05_MSDC_CRC
+#ifdef A05_MSDC_SYSTEM
+  Suffix = " S99 X3";
+#elif defined (A05_MSDC_CRC)
   Suffix = " F33 X3";
 #elif defined (A05_MSDC_VERIFY)
   Suffix = " C33 X3";

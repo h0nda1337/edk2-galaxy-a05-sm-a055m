@@ -17,8 +17,9 @@ from compare_emmc_read import LABELS, compare
 from inspect_fd import inspect_fd
 from qd1_limits import COUNTER, NS, counter_hz, limits
 
-BEGIN, COUNTER_READ, BLOCK, END = range(4)
-PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"), "emmc-crc": ("Crc", " F33")}
+BEGIN, COUNTER_READ, BLOCK, END, PREPARE, COMPARE = range(6)
+PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"),
+            "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99")}
 FAILURES = {"bad-frequency": "READ PLAN", "high-frequency": "READ PLAN",
             "reference": "DMA MISMATCH", "unstable": "UNSTABLE READ", "io": "IO",
             "zero": "TIMING LIMIT", "request": "TIMING LIMIT", "row": "TIMING LIMIT",
@@ -28,7 +29,7 @@ FAILURES = {"bad-frequency": "READ PLAN", "high-frequency": "READ PLAN",
 def link(edk2, fd, exe):
     info = inspect_fd(fd.read_bytes())
     if info.profile not in PROFILES or fd.parent.parent.name != "RELEASE_GCC":
-        raise ValueError("Use a built emmc-gpt, emmc-verify or emmc-crc RELEASE_GCC FD")
+        raise ValueError("Use a RELEASE_GCC FD for " + ", ".join(PROFILES))
     version, _ = PROFILES[info.profile]
     arch = fd.parent.parent / "AARCH64"
     dxe = "A05Pkg/Drivers/A05Dxe"
@@ -40,8 +41,8 @@ def link(edk2, fd, exe):
     code = inspect_code(fd.read_bytes(), info.profile)["text_sections"][driver]
     if code != text_info((out / (driver + ".efi")).read_bytes()):
         raise ValueError("Driver executable differs from the FD")
-    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC")
-    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5}[version]
+    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM")
+    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6}[version]
     flags = ["-DA05_MSDC_" + name for name in defines[:enabled]]
     subprocess.run(["aarch64-linux-gnu-gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-fshort-wchar", "-std=gnu11", "-ffunction-sections", "-fdata-sections", *flags,
@@ -82,6 +83,7 @@ def trace(profile, hz, target=None, fault=None):
     # Include a 64-bit wrap inside the first timed transfer.
     start = 2**64 - 20
     now = start
+    staged = profile == "emmc-system"
 
     def event(kind, arg=0, size=0, error=0):
         data.extend(struct.pack("<4Q", kind, arg % 2**64, size, error))
@@ -89,7 +91,8 @@ def trace(profile, hz, target=None, fault=None):
     def finish():
         event(END)
         if fault:
-            output.append("STOP " + FAILURES[fault])
+            reason = "TIMED 128K" if staged and fault == "unstable" else FAILURES[fault]
+            output.append("STOP " + reason)
         return data, output + ["END"]
 
     rows = limits(hz)[:3]
@@ -109,6 +112,8 @@ def trace(profile, hz, target=None, fault=None):
             times, wall = observations(row, i, target, turn, rng)
             samples[i].append((times, wall))
             tick = now
+            if staged:
+                event(PREPARE, row["count"], row["size"])
             event(COUNTER_READ, tick)
             page = 8191
             for j, delta in enumerate(times):
@@ -125,12 +130,16 @@ def trace(profile, hz, target=None, fault=None):
                 if fault in ("zero", "request"):
                     return finish()
                 event(COUNTER_READ, now + 4 * hz + 1 if fault == "row" else tick)
-                if fault == "row" or corrupt:
+                if fault == "row" or (corrupt and not staged):
                     return finish()
             now += 5 * hz + 1 if fault == "end" else wall
             event(COUNTER_READ, now)
             if fault == "end":
                 return finish()
+            if staged:
+                event(COMPARE, row["count"], row["size"])
+                if fault == "unstable" and (turn, i) == (2, 1):
+                    return finish()
             event(COUNTER_READ, start + 12 * hz + 1 if fault == "rounds" else now)
             if fault == "rounds":
                 return finish()

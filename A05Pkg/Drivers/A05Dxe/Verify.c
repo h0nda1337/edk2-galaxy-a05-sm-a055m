@@ -5,6 +5,14 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/TimerLib.h>
+#ifdef A05_MSDC_SYSTEM
+#include <Library/CacheMaintenanceLib.h>
+#define SEQ_CRC  0xCDF9AB85U
+#define RND_CRC  0xD9C49855U
+#else
+#define SEQ_CRC  0xC2C13FE2U
+#define RND_CRC  0x5EB6AE1FU
+#endif
 
 #define LINEAR_BYTES  SIZE_16MB
 #define PROBE_BYTES   (LINEAR_BYTES + SIZE_1MB)
@@ -103,11 +111,11 @@ A05CheckPayload (
     // A055MUBUGDZB2, including page order and overlap. Never use these
     // checksums as a substitute for image authentication.
     A05Show (1, "CHECK FACTORY SAMPLE");
-    if (CalculateCrc32 (Snapshot, LINEAR_BYTES) != 0xC2C13FE2U) {
+    if (CalculateCrc32 (Snapshot, LINEAR_BYTES) != SEQ_CRC) {
       Card->Failure = "FACTORY SEQ CRC";
       return FALSE;
     }
-    if (CalculateCrc32 (Snapshot + LINEAR_BYTES, SIZE_1MB) != 0x5EB6AE1FU) {
+    if (CalculateCrc32 (Snapshot + LINEAR_BYTES, SIZE_1MB) != RND_CRC) {
       Card->Failure = "FACTORY RND CRC";
       return FALSE;
     }
@@ -120,6 +128,55 @@ A05CheckPayload (
          CheckRow (Card, Window, Buffer, SIZE_128KB, Begin) &&
          CheckRow (Card, Window, Buffer, SIZE_4KB, Begin);
 }
+
+#ifdef A05_MSDC_SYSTEM
+// Only the fixed A05P12 plan can enter this path. Prepare before starting
+// a row, and compare the entire row after its last timestamp. The two
+// sequential rows read identical data so stale contents are dangerous.
+BOOLEAN
+A05StageRow (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer,
+  IN UINT32        Size,
+  IN UINT32        Count,
+  IN BOOLEAN       Begin
+  )
+{
+  CONST UINT64  *Expected;
+  UINT64        *Target;
+  UINTN         Words;
+  UINTN         I;
+
+  if (!Card->Fast || !Card->Verified || Card->Quarantine || (Card->Failure != NULL) ||
+      (Card->Staging == Begin) || (Buffer == NULL) || (((UINTN)Buffer & EFI_PAGE_MASK) != 0) ||
+      (Snapshot == NULL) ||
+      !(((Size == SIZE_1MB) && (Count == 16)) ||
+        ((Size == SIZE_128KB) && (Count == 128)) ||
+        ((Size == SIZE_4KB) && (Count == 256)))) {
+    Card->Failure = "STAGE STATE";
+    return FALSE;
+  }
+
+  Target   = (UINT64 *)Buffer;
+  Expected = (CONST UINT64 *)(Snapshot + ((Size == SIZE_4KB) ? LINEAR_BYTES : 0));
+  Words    = Size * Count / sizeof (*Target);
+  if (Begin) {
+    for (I = 0; I < Words; I++) {
+      Target[I] = ~Expected[I];
+    }
+    WriteBackInvalidateDataCacheRange (Target, Size * Count);
+    Card->Staging = TRUE;
+    return TRUE;
+  }
+
+  Card->Staging = FALSE;
+  if (CompareMem (Target, Expected, Size * Count) != 0) {
+    Card->Failure = (Size == SIZE_4KB) ? "TIMED 4K" : (Size == SIZE_128KB) ? "TIMED 128K" : "TIMED 1M";
+    return FALSE;
+  }
+  return TRUE;
+}
+#endif
 
 VOID
 A05ReleasePayload (

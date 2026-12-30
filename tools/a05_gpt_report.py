@@ -1,4 +1,4 @@
-"""Decode a four-line SM-A055M A05P9/P10/P11 status panel, without opening any disk."""
+"""Decode a four-line SM-A055M A05P9/P10/P11/P12 status panel, without opening any disk."""
 
 import argparse
 import json
@@ -15,22 +15,23 @@ HEX = r"([0-9A-F]{8})"
 
 def identity(line):
     header = re.fullmatch(r"A05 EMMC ([0-9]{8,10}) ([0-9]{1,4}\.[0-9]) GIB "
-                          r"(LEGACY|HS|HS200|HS400) (PIO|DMA) QD1 T([0-9A-F]{2}) V(0[0-7])((?: [CF]33)? X3)?", line)
+                          r"(LEGACY|HS|HS200|HS400) (PIO|DMA) QD1 T([0-9A-F]{2}) V(0[0-7])((?: [CF]33| S99)? X3)?", line)
     if not header:
-        raise ValueError("Expected an A05P9/P10/P11 eMMC header")
+        raise ValueError("Expected an A05P9/P10/P11/P12 eMMC header")
     sectors, gib, mode, method, kind, variant, rounds = header.groups()
     sectors = int(sectors)
     tenths = (sectors * 10 + 2**20) >> 21
     if not 21979136 + 34 <= sectors <= 0xffffffff or gib != f"{tenths // 10}.{tenths % 10}":
-        raise ValueError("Invalid A05P9/P10/P11 sector count or capacity")
+        raise ValueError("Invalid A05P9/P10/P11/P12 sector count or capacity")
     if (method == "DMA") != bool(rounds) or (method == "PIO" and variant != "00"):
-        raise ValueError("Invalid A05P9/P10/P11 phase")
+        raise ValueError("Invalid A05P9/P10/P11/P12 phase")
     device = int(kind, 16)
     return dict(method=method, timing=mode, sectors=sectors, bytes=sectors * 512, device_type=kind,
                 hs200_advertised=bool(device & 0x30), hs400_advertised=bool(device & 0xc0),
                 hs200_1v8_advertised=bool(device & 0x10), hs400_1v8_advertised=bool(device & 0x40),
-                payload_compared_bytes=33 * 2**20 if rounds in (" C33 X3", " F33 X3") else None,
-                factory_crc_checked=rounds == " F33 X3",
+                payload_compared_bytes=33 * 2**20 if rounds in (" C33 X3", " F33 X3", " S99 X3") else None,
+                factory_crc_checked=rounds in (" F33 X3", " S99 X3"),
+                **({"paired_system": True} if rounds == " S99 X3" else {}),
                 variant=int(variant, 16) if rounds else None)
 
 
@@ -44,7 +45,7 @@ def decode(lines):
     head = re.fullmatch(f"REV {HEX} SIZE {HEX} MY {HEX} ALT {HEX}", lines[2])
     body = re.fullmatch(f"U {HEX} {HEX} A {HEX} N {HEX} E {HEX}", lines[3])
     if not (stop and head and body) or card["method"] != "PIO":
-        raise ValueError("Expected an A05P9/P10/P11 GPT stop after CMD17")
+        raise ValueError("Expected an A05P9/P10/P11/P12 GPT stop after CMD17")
     reason, mask, item, clock, restored = stop.groups()
     flags, index = int(mask, 16), int(item)
     rev, size, my, alt, first, last, start, count, stride = (

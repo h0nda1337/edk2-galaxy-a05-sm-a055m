@@ -8,9 +8,17 @@
 #define SUPER_LBA          1490944U
 #define SUPER_SECTORS      18022400U
 #define USERDATA_LBA       21979136U
+#ifdef A05_MSDC_SYSTEM
+// System offset 2964 MiB, identical to the unprivileged EROFS control.
+#define WINDOW_LBA         (SUPER_LBA + 2048U + 2964U * 2048U)
+#define RECEIVE_BYTES      SIZE_16MB
+#else
 #define WINDOW_LBA         (SUPER_LBA + 2048U)
+#define RECEIVE_BYTES      SIZE_1MB
+#endif
 #define WINDOW_SECTORS     (SIZE_256MB / SECTOR_BYTES)
 #define MAX_READ_SECTORS   (SIZE_1MB / SECTOR_BYTES)
+STATIC_ASSERT (WINDOW_LBA + WINDOW_SECTORS <= SUPER_LBA + SUPER_SECTORS, "Read past super");
 
 typedef struct {
   UINT64       Frequency;
@@ -22,6 +30,9 @@ typedef struct {
   BOOLEAN      Open;
   BOOLEAN      GptVerified;
   BOOLEAN      Verified;
+#ifdef A05_MSDC_SYSTEM
+  BOOLEAN      Staging;
+#endif
 #ifdef A05_MSDC_GPT
   UINT32       DeviceType;
   UINT32       LayoutVariant;
@@ -46,6 +57,17 @@ typedef struct {
 #include <Protocol/BlockIo.h>
 
 #ifdef A05_MSDC_VERIFY
+#ifdef A05_MSDC_SYSTEM
+BOOLEAN
+A05StageRow (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer,
+  IN UINT32        Size,
+  IN UINT32        Count,
+  IN BOOLEAN       Begin
+  );
+#endif
+
 BOOLEAN
 A05CheckPayload (
   IN OUT A05_CARD           *Card,
@@ -94,7 +116,7 @@ A05ReportHost (
 
 #ifdef A05_MSDC_DMA
 // Descriptor page, leading guard, payload, trailing guard, PIO reference.
-#define TEST_BYTES   (SIZE_1MB + 4 * SIZE_4KB)
+#define TEST_BYTES   (RECEIVE_BYTES + 4 * SIZE_4KB)
 #define DATA_OFFSET  (2 * SIZE_4KB)
 BOOLEAN
 A05DmaOpen (

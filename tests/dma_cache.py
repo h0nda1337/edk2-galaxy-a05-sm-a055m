@@ -8,41 +8,45 @@ PAGE = 4096
 MIB = 1024 * 1024
 
 
-def transfers(buffer):
+def transfers(buffer, system=False):
     # Independent of the data model. Each pass checks a fixed page before
     # reading the logical 1 MiB, 128 KiB and 4 KiB rows. A05P10 has one
     # untimed pass followed by the three benchmark passes.
-    for _ in range(4):
+    for sweep in range(4):
+        stage = system and sweep != 0
         yield buffer, PAGE
-        for _ in range(16):
-            yield buffer, MIB // 2
-            yield buffer + MIB // 2, MIB // 2
-        for _ in range(128):
-            yield buffer, MIB // 8
-        for _ in range(256):
-            yield buffer, PAGE
+        for n, size in ((32, MIB // 2), (128, MIB // 8), (256, PAGE)):
+            for i in range(n):
+                slot = i if stage else (i % 2 if size == MIB // 2 else 0)
+                yield buffer + slot * size, size
 
 
-def expected_spans(arena):
+def expected_spans(arena, system=False):
+    capacity = 16 * MIB if system else MIB
     buffer = arena + 2 * PAGE
     # The PIO comparison page must not share a cache line with DMA.
-    yield b"C", arena, (MIB + 3 * PAGE) // LINE
-    for target, size in transfers(buffer):
+    yield b"C", arena, (capacity + 3 * PAGE) // LINE
+    for index, (target, size) in enumerate(transfers(buffer, system)):
+        # One whole poisoned row must reach memory before each timed set.
+        if system and index >= 417 and index % 417 in (1, 33, 161):
+            length = MIB if index % 417 == 161 else 16 * MIB
+            yield b"C", buffer, length // LINE
         yield b"C", arena, 5
         yield b"C", target, 1
         yield b"C", target + size - LINE, 1
         yield b"I", arena, 5
         yield b"I", target, size // LINE
         yield b"I", buffer - 128, 2
-        yield b"I", buffer + MIB, 2
+        yield b"I", buffer + capacity, 2
     yield b"I", buffer - PAGE, PAGE // LINE
-    yield b"I", buffer + MIB, PAGE // LINE
+    yield b"I", buffer + capacity, PAGE // LINE
 
 
-def verify_cache(trace, arena):
-    if arena % PAGE or not 0x6a000000 <= arena <= 0x6e000000 - MIB - 4 * PAGE:
+def verify_cache(trace, arena, system=False):
+    capacity = 16 * MIB if system else MIB
+    if arena % PAGE or not 0x6a000000 <= arena <= 0x6e000000 - capacity - 4 * PAGE:
         raise ValueError("Invalid descriptor allocation reported by synthetic MSDC0")
-    expected = list(expected_spans(arena))
+    expected = list(expected_spans(arena, system))
     spans = []
     for line in trace.splitlines():
         if b"A05-CACHE" not in line:
@@ -55,7 +59,7 @@ def verify_cache(trace, arena):
             raise ValueError("Invalid cache line range")
         # Early DXE also performs maintenance outside the allocation.
         # From the first overlap until the stop marker, check every run.
-        if not spans and (address >= arena + MIB + 4 * PAGE or address + count * LINE <= arena):
+        if not spans and (address >= arena + capacity + 4 * PAGE or address + count * LINE <= arena):
             continue
         if address % LINE or m[4] != b"dsb":
             raise ValueError("Unaligned operand or missing DSB SY in the DMA trace")
@@ -65,7 +69,8 @@ def verify_cache(trace, arena):
     for i, (actual, wanted) in enumerate(zip(spans, expected, strict=True)):
         if actual != wanted:
             raise ValueError(f"Cache range {i} differs: got {actual}, wanted {wanted}")
-    payload = spans[5:-2:7]
+    start = arena + 2 * PAGE
+    payload = [s for s in spans if s[0] == b"I" and start <= s[1] < start + capacity]
     return {"line_bytes": LINE, "ranges_ending_in_dsb_sy": len(spans),
             "payload_ranges": len(payload), "payload_ivac_lines": sum(span[2] for span in payload),
             "ivac_lines": sum(span[2] for span in spans if span[0] == b"I"),

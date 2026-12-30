@@ -28,6 +28,12 @@ FIELDS = {"round", "size", "wall_ns", "crc32", "system", "super", "ns"}
 def extents():
     """Keep the Android reader and the offline map on one list of files."""
     reader = (ROOT / "tools/a05_system_read.c").read_text(encoding="utf-8")
+    driver = ROOT / "A05Pkg/Drivers/A05Dxe"
+    verify = (driver / "Verify.c").read_text()
+    layout = (driver / "ReadTest.h").read_text()
+    require("#define WINDOW_LBA         (SUPER_LBA + 2048U + 2964U * 2048U)" in layout and
+            all(f"#define {key}_CRC  0x{crc.upper()}U" in verify
+                for key, crc in zip(("SEQ", "RND"), CRC)), "Driver and Android control disagree")
     rows = re.findall(r'^    \{(\d+), (\d+), "([A-Za-z]+)"\},$', reader, re.M)
     require(len(rows) == 5 and f"#define START_PAGE {FIRST}U" in reader and
             all(f"0x{crc}U" in reader for crc in CRC), "Unexpected reader constants")

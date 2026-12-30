@@ -140,12 +140,28 @@ class Panel(unittest.TestCase):
                  "RND 4K 21.344 MB/S P50 175154 P95 232000 NS"]
         report = compare(lines)
         self.assertTrue(report["all_read_targets_met"])
-        for tag, verified, matched in (("", None, False), (" C33", 33 * 2**20, False), (" F33", 33 * 2**20, True)):
+        for tag, verified, matched in (("", None, False), (" C33", 33 * 2**20, False),
+                                       (" F33", 33 * 2**20, True), (" S99", 33 * 2**20, True)):
             tagged = compare([lines[0].replace(" X3", tag + " X3"), *lines[1:]])
             self.assertEqual(tagged["payload_compared_bytes"], verified)
             self.assertEqual(tagged["factory_crc_checked"], matched)
             self.assertEqual(tagged["source"], "transcript, unverified origin")
-        for tag in (" F32", " F33 C33", " C33 F33", " F33 F33", " X33"):
+            self.assertEqual(tagged.get("paired_system", False), tag == " S99")
+            self.assertEqual(tagged.get("timed_bytes_compared"), 99 * 2**20 if tag == " S99" else None)
+            self.assertEqual(tagged["all_read_targets_met"], report["all_read_targets_met"])
+            if tag == " S99":
+                self.assertEqual(tagged["window_first_lba_factory"], 7563264)
+                self.assertEqual([r["system_control"]["MB_s"] for r in tagged["rows"]], [112.598, 74.413, 22.048])
+                self.assertEqual([r["one_ui_MB_s"] for r in tagged["rows"]], [289.478, 215.914, 21.344])
+                rnd = tagged["rows"][2]["system_control"]
+                self.assertEqual((rnd["p50_delta_us"], rnd["p95_delta_us"]), (-8.153, -23.077))
+                self.assertLess(rnd["percent_of_control_rate"], 100)
+                for i in range(1, 4):
+                    with self.assertRaises(ValueError):
+                        compare([lines[0].replace(" X3", tag + " X3"), *lines[1:i], "STOP  TIMED 4K", *lines[i+1:]])
+            else:
+                self.assertFalse(any("system_control" in r for r in tagged["rows"]))
+        for tag in (" F32", " F33 C33", " C33 F33", " F33 F33", " X33", " S33", " F99", " F33 S99", " S99 S99"):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 compare([lines[0].replace(" X3", tag + " X3"), *lines[1:]])
         self.assertTrue(report["hs400_advertised"] and report["hs200_advertised"])

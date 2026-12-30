@@ -9,10 +9,10 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table,
+from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, TIMED_STOP, check_case, make_table,
                                  matrix, verify_clock_mappings)
 import gpt_fixture as gpt
-from inspect_fd import EMMC_CLOCK, EMMC_CRC, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_VERIFY
+from inspect_fd import EMMC_CLOCK, EMMC_CRC, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_SYSTEM, EMMC_VERIFY
 
 
 class Storage(unittest.TestCase):
@@ -20,7 +20,8 @@ class Storage(unittest.TestCase):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
         for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
                                          ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT),
-                                         ("emmc-verify", "-verify", EMMC_VERIFY), ("emmc-crc", "-crc", EMMC_CRC)):
+                                         ("emmc-verify", "-verify", EMMC_VERIFY), ("emmc-crc", "-crc", EMMC_CRC),
+                                         ("emmc-system", "-system", EMMC_SYSTEM)):
             passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
@@ -38,15 +39,31 @@ class Storage(unittest.TestCase):
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
-            dma = {"emmc-read": 0, "emmc-gpt": 1251, "emmc-verify": 1668, "emmc-crc": 1668}.get(profile, 417)
-            pio = {"emmc-read": 401, "emmc-verify": 385, "emmc-crc": 385}.get(profile, 1)
+            replay = profile in ("emmc-verify", "emmc-crc", "emmc-system")
+            dma = 1668 if replay else {"emmc-read": 0, "emmc-gpt": 1251}.get(profile, 417)
+            pio = 385 if replay else (401 if profile == "emmc-read" else 1)
             self.assertEqual(report["nominal_per_run"]["window_requests"], dma + pio)
             self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
-            if profile == "emmc-crc":
-                sample = json.loads((folder / "a05-super-reference.json").read_bytes())
+            if profile in ("emmc-crc", "emmc-system"):
+                system = profile == "emmc-system"
+                sample = json.loads((folder / ("android-system-read.json" if system else
+                                               "a05-super-reference.json")).read_bytes())
                 self.assertEqual(report["factory_snapshot_sha256"], sample["snapshot_sha256"])
-                self.assertEqual(report["expected_crc32"], sample["crc32"])
+                if system:
+                    self.assertEqual(report["timed_bytes_compared"], sample["verified_timed_bytes"])
+                    self.assertEqual(report["window_first_lba_factory"], sample["window_first_lba_factory"])
+                    self.assertEqual(report["expected_crc32"], {"linear_16MiB": sample["samples"][0]["crc32"],
+                                                                "random_1MiB": sample["samples"][2]["crc32"]})
+                    self.assertEqual(set(report["timed_faults"]), set(TIMED_STOP))
+                    for case, (_, starts) in TIMED_STOP.items():
+                        fault = report["timed_faults"][case]
+                        self.assertEqual((fault["result"], fault["window_requests"], fault["dma_starts"],
+                                          fault["dma_stops"]), ("stop", 385 + starts, starts, starts))
+                    self.assertEqual(report["cache_runs"], 12)
+                    self.assertEqual(report["cache_trace"]["ranges_ending_in_dsb_sy"], 11688)
+                else:
+                    self.assertEqual(report["expected_crc32"], sample["crc32"])
                 self.assertEqual(set(report["shared_faults"]),
                                  {"sample-absent", "sample-seq", "sample-rnd", "verify-shadow"})
                 for fault in report["shared_faults"].values():
@@ -88,6 +105,12 @@ class Storage(unittest.TestCase):
         check_case("ok", lines, counters, engine, clock, True, True)
         factory = [lines[0].replace(" C33", " F33"), *lines[1:]]
         check_case("ok", factory, counters, engine, clock, True, True, True)
+        system = [lines[0].replace(" C33", " S99"), *lines[1:]]
+        check_case("ok", system, counters, engine, clock, True, True, True, True)
+        with self.assertRaises(ValueError):
+            check_case("ok", system, counters, engine, clock, True, True, True)
+        with self.assertRaises(ValueError):
+            check_case("ok", factory, counters, engine, clock, True, True, True, True)
         with self.assertRaises(ValueError):
             check_case("ok", lines, counters, engine, clock, True, True, True)
         with self.assertRaises(ValueError):

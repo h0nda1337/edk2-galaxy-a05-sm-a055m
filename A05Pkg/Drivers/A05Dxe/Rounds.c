@@ -67,14 +67,24 @@ Measure (
     Card->Failure = "READ PLAN";
     return FALSE;
   }
+#ifdef A05_MSDC_SYSTEM
+  if (!A05StageRow (Card, Buffer, Row->Bytes, Count, TRUE)) {
+    return FALSE;
+  }
+#endif
   Page  = 8191;
   Start = GetPerformanceCounter ();
   for (I = 0; I < Count; I++) {
     Page   = (Page * 1664525U + 1013904223U) & 0xFFFFU;
     Offset = Row->Random ? Page * SIZE_4KB : I * Row->Bytes;
     Begin  = GetPerformanceCounter ();
+#ifdef A05_MSDC_SYSTEM
+    if (EFI_ERROR (Window->ReadBlocks (Window, Window->Media->MediaId,
+                                      Offset / SECTOR_BYTES, Row->Bytes, Buffer + I * Row->Bytes))) {
+#else
     if (EFI_ERROR (Window->ReadBlocks (Window, Window->Media->MediaId,
                                       Offset / SECTOR_BYTES, Row->Bytes, Buffer))) {
+#endif
       return FALSE;
     }
     Elapsed = GetPerformanceCounter () - Begin;
@@ -82,10 +92,12 @@ Measure (
       Card->Failure = "TIMING LIMIT";
       return FALSE;
     }
+#ifndef A05_MSDC_SYSTEM
     if ((Offset == 0) && (CompareMem (Buffer, Reference, SIZE_4KB) != 0)) {
       Card->Failure = "UNSTABLE READ";
       return FALSE;
     }
+#endif
     Ticks[I] = Elapsed;
   }
 
@@ -94,6 +106,11 @@ Measure (
     Card->Failure = "NO TIME";
     return FALSE;
   }
+#ifdef A05_MSDC_SYSTEM
+  if (!A05StageRow (Card, Buffer, Row->Bytes, Count, FALSE)) {
+    return FALSE;
+  }
+#endif
   for (I = 1; I < Count; I++) {
     Elapsed = Ticks[I];
     for (J = I; (J != 0) && (Ticks[J - 1] > Elapsed); J--) {

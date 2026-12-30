@@ -107,7 +107,9 @@ def report(data):
     source = (Path(__file__).resolve().parents[1] / "A05Pkg/Drivers/A05Dxe/Verify.c").read_text()
     for expr, key in (("Snapshot, LINEAR_BYTES", "linear_16MiB"),
                       ("Snapshot + LINEAR_BYTES, SIZE_1MB", "random_1MiB")):
-        require(f"CalculateCrc32 ({expr}) != 0x{tags[key].upper()}U" in source,
+        name = "SEQ_CRC" if key == "linear_16MiB" else "RND_CRC"
+        require(f"CalculateCrc32 ({expr}) != {name}" in source and
+                f"#define {name}  0x{tags[key].upper()}U" in source,
                 f"Driver and factory sample disagree for {key}")
     return {"build": BUILD, "model": "SM-A055M", "hardware_test": False, "profile": "emmc-crc",
             "scope": "Factory window only. No device data, no authentication or speed claim.",

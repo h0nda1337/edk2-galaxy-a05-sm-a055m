@@ -16,7 +16,8 @@ typedef struct {
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
-    bool clock_test, gated, gpt_test, verify_test;
+    bool clock_test, gated, gpt_test, verify_test, system_test;
+    uint32_t window, capacity;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
     uint64_t table, mair;
@@ -45,7 +46,7 @@ static void a05_bad(A05Card *s, hwaddr offset, uint32_t value)
  * 256 pages in the order of the test. No backing disk is opened. */
 static uint32_t a05_window_word(A05Card *s, uint32_t pos)
 {
-    uint32_t offset = pos - (A05_SUPER + 2048) * 512;
+    uint32_t offset = pos - s->window * 512;
     if (!s->sample) {
         return 0x5a051234U ^ pos;
     }
@@ -127,7 +128,7 @@ static bool a05_request_ok(A05Card *s)
                 s->page = (1664525U * s->page + 1013904223U) & 65535;
                 offset = s->page * 8;
             }
-            return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+            return s->count == blocks && s->argument == s->window + offset;
         }
         index -= 384;
     }
@@ -155,7 +156,7 @@ static bool a05_request_ok(A05Card *s)
             blocks = 1024;
             offset = (index - 2) * blocks;
         }
-        return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+        return s->count == blocks && s->argument == s->window + offset;
     }
     if (index > 400) {
         return false;
@@ -169,7 +170,7 @@ static bool a05_request_ok(A05Card *s)
         blocks = 2048;
         offset = (index - 1) * blocks;
     }
-    return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+    return s->count == blocks && s->argument == s->window + offset;
 }
 
 /* Independent check of each byte of the descriptor list. Never issue
@@ -192,9 +193,9 @@ static bool a05_dma_list(A05Card *s, uint32_t dest)
     unsigned i, n;
     uint32_t addr = s->dma_addr, left = s->remain;
 
-    if (addr < 0x6a000000 || addr > 0x6e000000 - 0x104000 || (addr & 4095) ||
+    if (addr < 0x6a000000 || addr > 0x6e000000 - s->capacity - 16384 || (addr & 4095) ||
         (s->arena && s->arena != addr) || !left || left > 524288 ||
-        dest < addr + 8192 || dest > addr + 8192 + 1048576 - left) {
+        dest < addr + 8192 || dest > addr + 8192 + s->capacity - left) {
         return false;
     }
     s->arena = addr;
@@ -237,7 +238,12 @@ static void a05_dma_begin(A05Card *s)
     /* s->requests includes the present request. Even/odd halves of
      * logical reads must address adjacent halves of the same allocation. */
     unsigned request = s->gpt_test ? 2 + (s->starts % 417) : s->requests;
-    if (request >= 3 && request <= 34 && !(request & 1)) {
+    if (s->system_test && s->starts >= 417 && request >= 3) {
+        /* Timed samples must stay in separate, consecutive slots. */
+        target += request <= 34 ? (request - 3) * 524288 :
+                  request <= 162 ? (request - 35) * 131072 :
+                  (request - 163) * 4096;
+    } else if (request >= 3 && request <= 34 && !(request & 1)) {
         target += 524288;
     }
     if (!s->dma_test || !s->active || s->dma_running || (s->cfg & 8) ||
@@ -275,6 +281,14 @@ static void a05_dma_begin(A05Card *s)
          (s->starts == 161 && a05_case(s, "verify-last-128k")) ||
          (s->starts == 162 && a05_case(s, "verify-4k")) ||
          (s->starts == 417 && a05_case(s, "verify-last-4k")));
+    if (s->system_test) {
+        middle |= (s->starts == 419 && a05_case(s, "timed-1m")) ||
+                  (s->starts == 450 && a05_case(s, "timed-last-1m")) ||
+                  (s->starts == 578 && a05_case(s, "timed-last-128k")) ||
+                  (s->starts == 834 && a05_case(s, "timed-last-4k")) ||
+                  (s->starts == 995 && a05_case(s, "timed-second")) ||
+                  (s->starts == 1668 && a05_case(s, "timed-final"));
+    }
     uint32_t midpoint = s->remain / 2;
     bool first = true;
     while (s->remain) {
@@ -288,6 +302,10 @@ static void a05_dma_begin(A05Card *s)
         if (!a05_case(s, "dma-skip") &&
             !(first && s->starts == 2 && a05_case(s, "dma-first")) &&
             !(s->remain == sizeof(buf) && s->starts == 2 && a05_case(s, "dma-tail")) &&
+            /* Same offset as the preceding 1 MiB row. Stale data here
+             * would pass a comparison without poisoning the full row. */
+            !(s->system_test && s->starts == 451 && s->remain == midpoint &&
+              a05_case(s, "timed-hole")) &&
             !(s->starts == 3 && a05_case(s, "dma-missing-half"))) {
             cpu_physical_memory_write(target, buf, sizeof(buf));
         }
@@ -304,7 +322,7 @@ static void a05_dma_begin(A05Card *s)
         cpu_physical_memory_write(s->dma_addr + 8191, &wrong, 1);
     }
     if (a05_case(s, "dma-right")) {
-        cpu_physical_memory_write(s->dma_addr + 8192 + 1048576, &wrong, 1);
+        cpu_physical_memory_write(s->dma_addr + 8192 + s->capacity, &wrong, 1);
     }
     s->irq |= 0x3040;
     s->active = false;
@@ -549,8 +567,8 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
                      (s->reads == 1 && s->argument == array && s->count == span);
         bool geometry = (s->reads == 2 || s->reads == 3) && s->count == 1 &&
                         s->argument == A05_SUPER + 8 * (s->reads - 1);
-        bool window = s->reads >= 4 && s->argument >= A05_SUPER + 2048 &&
-                      end <= A05_SUPER + 2048 + A05_WINDOW && a05_request_ok(s);
+        bool window = s->reads >= 4 && s->argument >= s->window &&
+                      end <= s->window + A05_WINDOW && a05_request_ok(s);
         if (s->ext != 1 || !(table || geometry || window)) {
             a05_bad(s, off, v);
             return;
@@ -622,6 +640,9 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
+    s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
+    s->window = s->system_test ? 7563264U : A05_SUPER + 2048;
+    s->capacity = s->system_test ? 16 * MiB : MiB;
     const char *sample = getenv("A05_TEST_SAMPLE");
     if (sample) {
         uint32_t page = 8191;

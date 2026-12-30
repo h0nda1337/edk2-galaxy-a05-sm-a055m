@@ -67,7 +67,16 @@ Fail (
 #ifdef A05_MSDC_VERIFY
 // Templates are CPU-only. All pointers in them refer to the single
 // qualified list page and receive buffer, never to the templates.
+#ifdef A05_MSDC_SYSTEM
+// Every timed DMA target has a fixed descriptor image. The reference
+// reads and the untimed replay reuse the first slot for each size.
+#define SMALL_SLOTS   (SIZE_1MB / SIZE_4KB)
+#define MEDIUM_SLOTS  (RECEIVE_BYTES / SIZE_128KB)
+#define LARGE_SLOTS   (RECEIVE_BYTES / MAX_REQUEST)
+STATIC DESCRIPTORS  Templates[SMALL_SLOTS + MEDIUM_SLOTS + LARGE_SLOTS];
+#else
 STATIC DESCRIPTORS  Templates[4];
+#endif
 
 STATIC
 VOID
@@ -122,7 +131,7 @@ Guards (
   UINTN  I;
 
   Left  = Receive - Length;
-  Right = Receive + SIZE_1MB;
+  Right = Receive + RECEIVE_BYTES;
   InvalidateDataCacheRange (Left, Length);
   InvalidateDataCacheRange (Right, Length);
   for (I = 0; I < Length; I++) {
@@ -176,8 +185,8 @@ A05DmaOpen (
   PrepareTemplates ();
 #endif
   SetMem (Receive - GUARD_BYTES, GUARD_BYTES, 0xA5);
-  SetMem (Receive + SIZE_1MB, GUARD_BYTES, 0x5A);
-  SetMem (Receive, SIZE_1MB, 0xC3);
+  SetMem (Receive + RECEIVE_BYTES, GUARD_BYTES, 0x5A);
+  SetMem (Receive, RECEIVE_BYTES, 0xC3);
   // No CPU stores during a DMA transaction. The PIO reference page
   // at the very end has separate cache lines and never enters a descriptor.
   WriteBackInvalidateDataCacheRange (Allocation, TEST_BYTES - SIZE_4KB);
@@ -247,10 +256,24 @@ PrepareTemplates (
   VOID
   )
 {
+#ifdef A05_MSDC_SYSTEM
+  UINTN  I;
+
+  for (I = 0; I < SMALL_SLOTS; I++) {
+    FillList (&Templates[I], Receive + I * SIZE_4KB, SIZE_4KB);
+  }
+  for (I = 0; I < MEDIUM_SLOTS; I++) {
+    FillList (&Templates[SMALL_SLOTS + I], Receive + I * SIZE_128KB, SIZE_128KB);
+  }
+  for (I = 0; I < LARGE_SLOTS; I++) {
+    FillList (&Templates[SMALL_SLOTS + MEDIUM_SLOTS + I], Receive + I * MAX_REQUEST, MAX_REQUEST);
+  }
+#else
   FillList (&Templates[0], Receive, SIZE_4KB);
   FillList (&Templates[1], Receive, SIZE_128KB);
   FillList (&Templates[2], Receive, MAX_REQUEST);
   FillList (&Templates[3], Receive + MAX_REQUEST, MAX_REQUEST);
+#endif
 }
 #endif
 
@@ -261,13 +284,21 @@ A05DmaPrepare (
   IN UINT32        Bytes
   )
 {
+#ifdef A05_MSDC_SYSTEM
+  UINTN  Offset;
+#endif
 #ifdef A05_MSDC_VERIFY
   UINTN  Index;
 #endif
 
   if (!Card->Fast || Card->Quarantine || !Card->Verified ||
       ((Bytes != SIZE_4KB) && (Bytes != SIZE_128KB) && (Bytes != MAX_REQUEST)) ||
+#ifdef A05_MSDC_SYSTEM
+      (!Card->Staging &&
+       (Buffer != Receive) && ((Bytes != MAX_REQUEST) || (Buffer != Receive + MAX_REQUEST))) ||
+#else
       ((Buffer != Receive) && ((Bytes != MAX_REQUEST) || (Buffer != Receive + MAX_REQUEST))) ||
+#endif
       ((MmioRead32 (DMA_STATUS) & (ENGINE_ACTIVE | DESC_ENABLE)) != DESC_ENABLE) ||
       ((MmioRead32 (DMA_CONTROL) & 0x7507U) != DESC_CONTROL) ||
       ((MmioRead32 (DMA_HIGH) & 15) != 0)) {
@@ -275,7 +306,18 @@ A05DmaPrepare (
   }
 
 #ifdef A05_MSDC_VERIFY
+#ifdef A05_MSDC_SYSTEM
+  Offset = (UINTN)Buffer - (UINTN)Receive;
+  if (((UINTN)Buffer < (UINTN)Receive) || (Offset > RECEIVE_BYTES - Bytes) ||
+      ((Offset & (Bytes - 1)) != 0) || ((Bytes == SIZE_4KB) && (Offset >= SIZE_1MB))) {
+    return Fail (Card, "DMA SLOT");
+  }
+  Index = (Bytes == SIZE_4KB) ? Offset / SIZE_4KB :
+          (Bytes == SIZE_128KB) ? SMALL_SLOTS + Offset / SIZE_128KB :
+          SMALL_SLOTS + MEDIUM_SLOTS + Offset / MAX_REQUEST;
+#else
   Index = (Bytes == SIZE_4KB) ? 0 : (Bytes == SIZE_128KB) ? 1 : (Buffer == Receive) ? 2 : 3;
+#endif
   CopyMem (List, &Templates[Index], sizeof (*List));
 #else
   FillList (List, Buffer, Bytes);

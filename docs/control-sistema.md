@@ -52,3 +52,37 @@ test "$(sha256sum local/a05-system-read | cut -d' ' -f1)" = \
 phone shell "cd $slot && chmod 700 bench && ./bench" >local/system-read.jsonl
 python3 tools/system_read_report.py local/system-read.jsonl
 ```
+
+## Comparación desde EDK II
+
+El perfil `emmc-system` (marca 12) lee por MSDC0 las mismas posiciones de fábrica que el lector de One UI. Conserva la [validación de GPT](gpt.md), la restricción a una ventana de `super` y el modo de bus heredado. Solo se ha probado en QEMU. El [último ensayo físico](hardware-emmc.md#capacidad-y-primera-lectura) se detuvo antes de DMA.
+
+1. El [controlador](../A05Pkg/Drivers/A05Dxe/Verify.c) lee por PIO la referencia de 17 MiB. Verifica los dos CRC de este recorrido y vuelve a leer por DMA 33 MiB fuera del cronómetro. Compara todos los bytes de esa pasada con la referencia. Una discrepancia descarta la medición.
+2. Antes de cada fila, llena el destino de 16 MiB o 1 MiB con el complemento bit a bit de los datos esperados y limpia e invalida esas líneas de caché. Así queda visible un hueco sin transferir aunque la fila anterior haya leído los mismos sectores.
+3. Cada solicitud ocupa una posición distinta. El [motor DMA](../A05Pkg/Drivers/A05Dxe/MsdcDma.c) admite únicamente las longitudes y alineaciones del plan. Reutiliza 416 plantillas que apuntan a posiciones acotadas. Cada lectura de 1 MiB realiza dos transferencias de 512 KiB bajo una sola medición de latencia.
+4. El [cronómetro](../A05Pkg/Drivers/A05Dxe/Rounds.c) termina la fila antes de comparar cada byte con la referencia PIO. Tras tres rondas son 99 MiB cronometrados y comprobados. La validación previa y la posterior a cada fila quedan fuera del caudal. El tiempo por operación incluye el trabajo de `ReadBlocks`, las esperas y el mantenimiento de caché que hace el controlador.
+
+`S99 X3` identifica el perfil cuando supera la verificación previa. Para obtener un resultado hacen falta también las tres filas completas y la restauración del controlador. `STOP  TIMED 1M`, `STOP  TIMED 128K` y `STOP  TIMED 4K` invalidan toda la corrida. Un error de CRC puede indicar que los datos o la distribución del sistema han cambiado. La prueba nunca intenta reparar la tabla ni escribir sectores.
+
+El [comparador](../tools/compare_emmc_read.py) acepta una transcripción de las cuatro filas. El campo `system_control` compara con la tabla EROFS de arriba, en MB/s y µs. Un delta de latencia positivo significa que EDK II tardó más. Las banderas `meets_read_target` y `all_read_targets_met` siguen usando las [metas originales de One UI](almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii). El origen del texto debe verificarse por separado.
+
+### Comprobaciones sin teléfono
+
+La [matriz de QEMU](results/qemu-storage-system.json) combina 188 casos, EL1 y EL2, dos árboles de dispositivo y tres entradas (FD RELEASE, FD DEBUG y FD RELEASE extraído del TAR). Los 2256 ensayos se distribuyeron en 180 recorridos completos, 1728 paradas previstas y 348 rechazos antes de tocar MSDC0. El caso `timed-hole` simula una transferencia parcial durante la segunda lectura de la misma zona. `timed-final` altera el último bloque de la tercera ronda. En ambos casos el panel omitió todas las velocidades.
+
+Doce recorridos adicionales con el [complemento de caché](verificacion-emmc.md#ver-qué-líneas-de-caché-recorre-el-binario) comprobaron 11 688 rangos con barrera por recorrido, incluidas las nueve preparaciones de fila. La [reproducción del contador](../tests/check_rounds.py) cubrió 24 secuencias sobre el objeto RELEASE, incluidas las llamadas previas y posteriores al cronómetro. Estos ensayos comprueban el software. La GPT, los registros de MSDC0 y los tiempos del entorno virtual son sintéticos.
+
+Usa el [QEMU con modelo MSDC0](emmc.md#repetir-en-la-pc) de esta revisión, el complemento, una carpeta de resultados nueva y el archivo sparse de fábrica en `SUPER_IMAGE`. Las [huellas del ejecutable](results/emmc-system-code.json) permiten comparar otra compilación. Para usar el árbol de prueba omite el argumento `"$STOCK/board.dtb"`. Para verificar el TAR local, pasa el TAR en lugar del FD y agrega `--from-boot-tar`.
+
+```sh
+python3 tools/build_sec_qemu.py --phone --emmc-system --release \
+  --edk2 "$EDK2" --workspace "$HOME/a05-system" --jobs 6
+fd="$HOME/a05-system/Build/GalaxyA05-EmmcSystem/RELEASE_GCC/FV/GALAXY_A05_EMMC_SYSTEM.fd"
+python3 tools/check_dxe_code.py "$fd" --profile emmc-system --reference docs/results/emmc-system-code.json
+python3 tests/check_rounds.py "$fd" --edk2 "$EDK2"
+python3 tests/check_phone_storage.py "$fd" "$STOCK/board.dtb" --a05-emulator "$emu" \
+  --profile emmc-system --super-image "$SUPER_IMAGE" --report local/system-matrix.json
+python3 tests/check_phone_storage.py "$fd" "$STOCK/board.dtb" --a05-emulator "$emu" \
+  --profile emmc-system --super-image "$SUPER_IMAGE" --case ok --cache-plugin "$plugin" \
+  --report local/system-cache.json
+```

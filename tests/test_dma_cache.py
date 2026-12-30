@@ -46,6 +46,30 @@ class CacheTrace(unittest.TestCase):
             with self.subTest(index=index, wrong=wrong), self.assertRaises(ValueError):
                 verify_cache(self.trace.replace(self.rows[index], wrong, 1), self.arena)
 
+    def test_system_timed_rows_are_prepared_and_invalidated_in_separate_slots(self):
+        arena = 0x6b000000
+        buffer = arena + 8192
+        spans = list(expected_spans(arena, system=True))
+        rows = [b"A05-CACHE %s %x %d dsb\n" % span for span in spans]
+        trace = b"".join(rows)
+        result = verify_cache(trace, arena, system=True)
+        self.assertEqual(result["ranges_ending_in_dsb_sy"], 3 + 7 * 1668 + 9)
+        self.assertEqual(result["civac_lines"], (115 * 2**20 + 3 * 4096) // 64 + 7 * 1668)
+        self.assertEqual(result["payload_ivac_lines"], (132 * 2**20 + 4 * 4096) // 64)
+        poison = [i for i, (kind, address, count) in enumerate(spans)
+                  if kind == b"C" and address == buffer and count > 1]
+        self.assertEqual([spans[i][2] for i in poison], [262144, 262144, 16384] * 3)
+        for index in poison:
+            with self.assertRaises(ValueError):
+                verify_cache(b"".join(rows[:index] + rows[index + 1:]), arena, system=True)
+        for first in poison[:3]:
+            # Replace the second transfer's IVAC with the first one's.
+            index = first + 1 + 7 + 4
+            with self.assertRaises(ValueError):
+                verify_cache(b"".join(rows[:index] + [rows[index - 7]] + rows[index + 1:]), arena, system=True)
+        with self.assertRaises(ValueError):
+            verify_cache(trace, arena)
+
     def test_trace_requires_synthetic_controller_and_real_operand_records(self):
         for address in (0, self.arena - 4096, self.arena + 1, 0x6dfff000):
             with self.assertRaises(ValueError):
