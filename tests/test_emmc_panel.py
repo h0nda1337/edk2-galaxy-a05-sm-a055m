@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from compare_emmc_read import compare, parse_panel
+from a05_gpt_report import decode as decode_gpt
 from check_msdc_clock_sources import SOURCE, check_source, decode_stop, stock_file
 from read_emmc_photo import decode_cells, panel_font, sampling_spans
 
@@ -130,6 +131,43 @@ class Panel(unittest.TestCase):
         self.assertEqual(result["rows"][1]["p50_delta_us"], 111.23)
         self.assertEqual(result["rows"][2]["p95_delta_us"], 18)
         self.assertEqual(parse_panel([EXAMPLE[0].replace("DMA", "PIO"), *EXAMPLE[1:]])["method"], "PIO")
+
+    def test_three_round_reader_requires_rate_and_both_latencies(self):
+        # Synthetic boundary values. This does not assert physical results.
+        lines = ["A05 EMMC 122142720 58.2 GIB HS400 DMA QD1 T57 V01 X3",
+                 "SEQ 1M 289.478 MB/S P50 3595769 P95 3851077 NS",
+                 "SEQ 128K 215.914 MB/S P50 598770 P95 654538 NS",
+                 "RND 4K 21.344 MB/S P50 175154 P95 232000 NS"]
+        report = compare(lines)
+        self.assertTrue(report["all_read_targets_met"])
+        self.assertTrue(report["hs400_advertised"] and report["hs200_advertised"])
+        self.assertEqual((report["rounds"], report["variant"]), (3, 1))
+        self.assertEqual(report["rows"][2]["p95_delta_us"], 0)
+        for old, new in (("289.478", "289.477"), ("598770", "598771"), ("232000", "232001")):
+            report = compare([s.replace(old, new) for s in lines])
+            self.assertFalse(report["all_read_targets_met"])
+            self.assertEqual(sum(row["meets_read_target"] for row in report["rows"]), 2)
+        for old, new in (("DMA", "PIO"), ("X3", "X2"), ("T57", "TZZ"), ("V01", "V08"),
+                         ("P50 175154", "P50 232001"), (" NS", " US"), ("289.478", "99999.999")):
+            with self.subTest(change=old), self.assertRaises(ValueError):
+                compare([s.replace(old, new) for s in lines])
+
+    def test_gpt_stop_transcript(self):
+        lines = ["A05 EMMC 122142720 58.2 GIB HS PIO QD1 T57 V00",
+                 "STOP  GPT HEADER F0010 I0 SET 1 BACK 1",
+                 f"REV 00010000 SIZE 0000005C MY 00000001 ALT {122142718:08X}",
+                 f"U 00000022 {122142720 - 34:08X} A 00000002 N 00000080 E 00000080"]
+        stop = decode_gpt(lines)
+        self.assertEqual(stop["conditions"], ["alternate_lba"])
+        self.assertTrue(stop["header_crc_reported"] and stop["host_restored"])
+        self.assertIsNone(stop["read_metrics"])
+        with self.assertRaises(ValueError):
+            compare(lines)
+        for old, new in (("F0010", "F0000"), ("F0010", "F0090"), ("I0", "I2"),
+                         ("F0010", "F1010"), ("F0010", "F2000"), ("F0010", "F2410"),
+                         ("SIZE 0000005C", "SIZE 00000000"), ("PIO", "DMA"), ("58.2", "58.3")):
+            with self.subTest(change=old), self.assertRaises(ValueError):
+                decode_gpt([s.replace(old, new) for s in lines])
 
     def test_no_impossible_or_incomplete_comparisons(self):
         for old, new in (("58.2", "58.3"), ("QD1", "QD2"), ("US", "MS"), ("20.0 MB/S", "0.0 MB/S"),

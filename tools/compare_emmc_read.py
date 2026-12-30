@@ -10,10 +10,36 @@ from pathlib import Path
 import re
 
 from android_read_report import CANDIDATE, summarize
+from a05_gpt_report import identity
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "docs/results/android-emmc-read.json"
 LABELS = ("SEQ 1M", "SEQ 128K", "RND 4K")
+
+
+def parse_three(lines):
+    panel = identity(lines[0])
+    if panel["method"] != "DMA":
+        raise ValueError("Incomplete A05P9 measurement")
+    rows = []
+    for label, line, (pattern, size, count) in zip(LABELS, lines[1:], CANDIDATE, strict=True):
+        match = re.fullmatch(label + r" ([0-9]{1,6})\.([0-9]{3}) MB/S P50 ([0-9]{1,10}) P95 ([0-9]{1,10}) NS", line)
+        if not match:
+            raise ValueError(f"Incomplete A05P9 measurement: {label}")
+        rate = int(match[1]) * 1000 + int(match[2])
+        p50, p95 = int(match[3]), int(match[4])
+        if rate <= 0 or not 0 < p50 <= p95 <= 10**9:
+            raise ValueError(f"Invalid A05P9 timing: {label}")
+        # Each percentile and the rate are separate medians, so do not
+        # assume the p50 and p95 came from one round. At least two of the
+        # three rates and two of each latency must meet their own medians.
+        for pct, latency in ((50, p50), (95, p95)):
+            at_least = count - (count * pct + 99) // 100 + 1
+            if rate * at_least * (latency - 1) >= count * size * 10**6:
+                raise ValueError(f"Impossible A05P9 throughput and p{pct}: {label}")
+        rows.append(dict(pattern=pattern, size=size, count=count, MB_s=rate / 1000,
+                         p50_us=p50 / 1000, p95_us=p95 / 1000))
+    return {**panel, "rounds": 3, "rows": rows}
 
 
 def parse_panel(lines):
@@ -22,6 +48,8 @@ def parse_panel(lines):
         raise ValueError("The firmware stopped before a complete result")
     if len(lines) != 4:
         raise ValueError("Expected one header and all three rows")
+    if lines[0].endswith(" X3"):
+        return parse_three(lines)
     header = re.fullmatch(r"A05 EMMC (\d{8,10}) SECTORS (\d{1,4}\.\d) GIB (LEGACY|HS|HS200|HS400) (PIO|DMA) QD1",
                           lines[0])
     if not header:
@@ -64,16 +92,25 @@ def compare(lines):
             us = base[p + "_ns"] / 1000
             row["one_ui_" + p + "_us"] = us
             row[p + "_delta_us"] = round(row[p + "_us"] - us, 3)
+        if panel.get("rounds") == 3:
+            row["meets_read_target"] = (row["MB_s"] >= base["MB_s"] and row["p50_delta_us"] <= 0
+                                        and row["p95_delta_us"] <= 0)
+    if panel.get("rounds") == 3:
+        panel["all_read_targets_met"] = all(row["meets_read_target"] for row in panel["rows"])
     return {"source": "transcript, unverified origin", "queue_depth": 1,
             "reference": REFERENCE.name, **panel}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("transcript", type=Path, help="four lines, plain UTF-8, as shown on the A05")
+    parser.add_argument("transcript", type=Path, help="four lines, plain UTF-8 or decoded photo JSON")
     args = parser.parse_args()
     try:
-        result = compare(args.transcript.read_text(encoding="utf-8-sig").splitlines())
+        text = args.transcript.read_text(encoding="utf-8-sig")
+        lines = json.loads(text)["lines"] if args.transcript.suffix == ".json" else text.splitlines()
+        if type(lines) is not list or not all(type(line) is str for line in lines):
+            raise ValueError("Invalid transcript")
+        result = compare(lines)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2))

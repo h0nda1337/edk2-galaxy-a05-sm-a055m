@@ -22,6 +22,8 @@ from shell_output import save_png
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from a05_gpt_report import decode as decode_gpt
+from compare_emmc_read import compare
 from inspect_fd import inspect_fd
 from read_emmc_photo import panel_font
 from package_boot_tar import read_boot_only
@@ -246,6 +248,11 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
         return
     if gpt9 and case in gpt.PANEL:
         gpt.check_panel(case, gpt.variant(make_table(case), case), lines, counters, clock)
+        report = decode_gpt(lines)
+        expected_mode = "HS" if case in gpt.GATED else "HS400"
+        if (report["card"]["timing"] != expected_mode or report["card"]["device_type"] != "57"
+                or report["card"]["sectors"] != 122142720 or report["read_metrics"] is not None):
+            raise ValueError(f"{case}: invalid card identity on GPT failure: {lines}")
         return
     if case == "gated-undo":
         total = 1252 if gpt9 else 418
@@ -359,6 +366,11 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
         if dma is not None:
             expected_words += 4096 // 4
         if gpt9:
+            # Exercise the public transcript reader on the actual guest
+            # framebuffer. Never publish virtual speed or count it as a pass
+            # against hardware performance targets.
+            if compare(lines)["rounds"] != 3:
+                raise ValueError(f"{case}: missing rounds in the panel")
             extra += 834
             expected_words += 2 * (4096 + 33 * 2**20) // 4
             expected_words -= {"compact": 19, "shifted": 7}.get(case, 0) * 128

@@ -35,6 +35,15 @@ Se compara una página leída por DMA con la de PIO antes de cada ronda. [Rounds
 
 El panel muestra tres medianas por fila, correspondientes al caudal en MB/s decimales y las latencias p50 y p95 en nanosegundos. El caudal se redondea hacia abajo a milésimas de MB/s y la latencia hacia arriba a nanosegundos. La unidad de presentación no aumenta la precisión del contador. Solo aparecen las tres filas al terminar las rondas y confirmar la reposición de los registros. La indicación `X3` describe el protocolo seleccionado, no certifica su finalización.
 
+## Leer una captura
+
+Transcribir las cuatro líneas blancas en `local/pantalla.txt` o usar el JSON que contiene `lines` de [la lectura de la foto](../tools/read_emmc_photo.py). Omitir las franjas y el aviso de Samsung.
+
+* Para una parada de GPT con `F` e `I`, ejecutar `python3 tools/a05_gpt_report.py local/pantalla.txt`. El [lector](../tools/a05_gpt_report.py) contrasta la máscara con la geometría visible. El CRC procede del resultado del firmware, ya que la pantalla omite los bytes de la tabla. Una parada no produce métricas de lectura.
+* Para una medición con `X3` y las tres filas completas, ejecutar `python3 tools/compare_emmc_read.py local/pantalla.txt`. El [comparador](../tools/compare_emmc_read.py) convierte las latencias a µs y recalcula las medianas de One UI desde las nueve muestras. Cada fila exige al menos el caudal de referencia y ambos percentiles iguales o menores. Una diferencia de latencia positiva indica mayor espera en EDK II.
+
+Las herramientas solo procesan texto. La comparación numérica no certifica el origen de la captura. Los ensayos en QEMU validan la lectura de los caracteres y el tratamiento de los resultados, sin establecer marcas de rendimiento físico.
+
 ## Verificación en la PC
 
 Seguir [las instrucciones de compilación](emmc.md#repetir-en-la-pc) con `--phone --emmc-gpt`. Para RELEASE se obtiene `Build/GalaxyA05-EmmcGpt/RELEASE_GCC/FV/GALAXY_A05_EMMC_GPT.fd`. El lector del TAR requiere `--from-boot-tar --profile emmc-gpt`. Se necesita recompilar el modelo de QEMU de esta revisión.
