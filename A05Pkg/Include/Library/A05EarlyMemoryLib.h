@@ -12,6 +12,11 @@ typedef struct {
 #define A05_MAX_RAM_BANKS   32
 #define A05_MAX_EXCLUSIONS  128
 
+// Only the SM-A055M LK allocation is supported. These constants alone
+// never authorize access. Validate the live DTB before using the range.
+#define A05_LK_FB_BASE  0x75E50000ULL
+#define A05_LK_FB_SIZE  0x00FB0000ULL
+
 typedef struct {
   A05_MEMORY_RANGE  Banks[A05_MAX_RAM_BANKS];
   A05_MEMORY_RANGE  Excluded[A05_MAX_EXCLUSIONS];

@@ -20,6 +20,7 @@
   A05Pkg/A05Pkg.dec
 
 [LibraryClasses]
+  A05DiagnosticLib
   A05EarlyMemoryLib
   A05PlatformMmioLib
   ArmLib

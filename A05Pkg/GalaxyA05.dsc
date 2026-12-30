@@ -25,6 +25,7 @@
   GCC:*_GCC_AARCH64_DLINK_FLAGS = -z common-page-size=0x1000
 
 [LibraryClasses]
+  A05DiagnosticLib|A05Pkg/Library/A05DiagnosticLib/A05DiagnosticLib.inf
   A05EarlyMemoryLib|A05Pkg/Library/A05EarlyMemoryLib/A05EarlyMemoryLib.inf
   A05PlatformMmioLib|A05Pkg/Library/A05PlatformMmioLib/A05PlatformMmioLib.inf
   ArmLib|MdePkg/Library/ArmLib/ArmBaseLib.inf

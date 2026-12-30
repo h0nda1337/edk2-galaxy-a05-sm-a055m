@@ -92,10 +92,6 @@ NodeIsEnabled (
          ((Length == sizeof ("ok")) && (CompareMem (Status, "ok", sizeof ("ok")) == 0));
 }
 
-// Only the surface observed in LK on the SM-A055M is supported so far.
-// A constant alone never authorizes a write.
-#define A05_LK_FB_BASE      0x75E50000ULL
-#define A05_LK_FB_SIZE      0x00FB0000ULL
 #define A05_LK_FB_TAG_SIZE  60
 
 STATIC

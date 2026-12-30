@@ -1,4 +1,4 @@
-"""Check the DXE marker writes against a synthetic loader framebuffer in QEMU."""
+"""Check ARM64 entry, the original LK tree and each diagnostic stripe in QEMU."""
 
 import argparse
 import json
@@ -27,9 +27,49 @@ TAG_CASES = ("bad-tag", "short-tag", "oversize-tag", "wrong-endian",
              "bad-base", "high-base", "panel-absent", "bad-size")
 REJECT_CASES = ("wrong-board", "no-low-bank", "reserved-pool", "bad-magic", "oversize-dtb",
                 "gic-in-pool", "overlap-banks", "wrapping-bank", "unaligned-bank")
-PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool")
-DONE = re.compile(rb"^(0x[0-9a-f]+):\s+d2940bdf\b[^\n]*\n0x[0-9a-f]+:\s+f2ba1c5f\b", re.I | re.M)
-REJECT = re.compile(rb"^0x[0-9a-f]+:\s+d2940a3f\b[^\n]*\n0x[0-9a-f]+:\s+f2bbc03f\b", re.I | re.M)
+PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu")
+SEC_WORDS = (0xd2940a7f, 0xf2abd83f)
+MMU_WORDS = (0xd2940a9f, 0xf2abd85f)
+
+
+def signature(first, second):
+    return re.compile(
+        rb"^(0x[0-9a-f]+):\s+%08x\b[^\n]*\n0x[0-9a-f]+:\s+%08x\b" % (first, second),
+        re.I | re.M,
+    )
+
+
+SEC = signature(*SEC_WORDS)
+MMU = signature(*MMU_WORDS)
+DXE = signature(0xd2940bbf, 0xf2ba1c3f)
+DONE = signature(0xd2940bdf, 0xf2ba1c5f)
+REJECT = signature(0xd2940a3f, 0xf2bbc03f)
+
+
+def hold_location(firmware, case):
+    """Return the guest address immediately after an early marker."""
+    if case not in ("hold-sec", "hold-mmu"):
+        return None
+    words = SEC_WORDS if case == "hold-sec" else MMU_WORDS
+    marker = struct.pack("<II", *words)
+    image = firmware.read_bytes()
+    if image.count(marker) != 1 or image.index(marker) % 4:
+        raise ValueError(f"{case}: missing or ambiguous SEC marker")
+    return KERNEL_ADDRESS + image.index(marker) + len(marker)
+
+
+def expected_pixels(case):
+    stages = {"hold-sec": 1, "hold-mmu": 2}.get(case, 3 if case in PAINT_CASES else 0)
+    # The last word of the unused application region doubles as an inner guard.
+    data = bytearray(END)
+    struct.pack_into("<I", data, END - 4, CANARY)
+    for stage in range(stages):
+        cycles = 1 << stage
+        width = 0x20000 // cycles
+        stripe = b"\xff" * width + b"\0\0\0\xff" * (width // 4)
+        data[stage * 0x40000:(stage + 1) * 0x40000] = stripe * cycles
+    guard = struct.pack("<I", CANARY)
+    return guard + data + guard
 
 
 def make_fixture(source, output):
@@ -40,13 +80,13 @@ def make_fixture(source, output):
     subprocess.run(["fdtoverlay", "-i", source, "-o", output, overlay], check=True)
 
 
-def write_entry(path):
+def write_entry(path, hold=None):
     # QEMU-only harness, separate from the FD. Observe CurrentEL before the
     # handoff, then set x0..x3 as LK would for an AArch64 Linux Image.
     code = [
         0x10000005,  # adr x5, .
         0xd5384244,  # mrs x4, CurrentEL
-        0xb90040a4,  # str w4, [x5, #0x40]
+        0xb90080a4,  # str w4, [x5, #0x80]
         0xaa1f03e4,  # mov x4, xzr
         0xaa1f03e5,  # mov x5, xzr
         0xd2a00000 | ((DTB_ADDRESS >> 16) << 5),
@@ -54,6 +94,21 @@ def write_entry(path):
         0xaa1f03e2,  # mov x2, xzr
         0xaa1f03e3,  # mov x3, xzr
     ]
+    if hold is not None:
+        # Only the QEMU harness simulates a stall. Store 'b .' in guest RAM
+        # after reset has loaded the original FD and before the first fetch.
+        if not KERNEL_ADDRESS < hold < KERNEL_ADDRESS + 0x300000 or hold % 4:
+            raise ValueError("Unexpected diagnostic marker address")
+        code.extend([
+            0xd2800006 | ((hold & 0xffff) << 5),  # movz x6, low
+            0xf2a00006 | ((hold >> 16) << 5),     # movk x6, high, lsl #16
+            0x52a28007,  # movz w7, #0x1400, lsl #16
+            0xb90000c7,  # str w7, [x6]
+            0xd5033f9f,  # dsb sy
+            0xd5033fdf,  # isb
+            0xaa1f03e6,  # mov x6, xzr
+            0xaa1f03e7,  # mov x7, xzr
+        ])
     displacement = KERNEL_ADDRESS - TEST_ENTRY_ADDRESS - 4 * len(code)
     if DTB_ADDRESS & 0xffff or displacement % 4 or not -(1 << 27) <= displacement < 1 << 27:
         raise ValueError("Unencodable A05 test addresses")
@@ -105,24 +160,29 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture):
                     log = trace.read_bytes()
                     if b"Taking exception" in log:
                         raise RuntimeError("Unexpected CPU exception during the phone diagnostic")
-                    done = DONE.search(log)
-                    reject = REJECT.search(log)
-                    if done or reject:
+                    stop = {"hold-sec": SEC, "hold-mmu": MMU}.get(case, DONE)
+                    if stop.search(log) or REJECT.search(log):
                         break
                 if qemu.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError(f"{case}: missing both DXE and SEC rejection markers")
                 time.sleep(0.05)
             command("stop")
-            if b"Taking exception" in trace.read_bytes():
+            log = trace.read_bytes()
+            if b"Taking exception" in log:
                 raise RuntimeError("Unexpected CPU exception during the phone diagnostic")
-            if bool(reject) != (case in REJECT_CASES) or bool(reject) == bool(done):
-                raise RuntimeError(f"{case}: unexpected SEC/DXE result")
+            expected = (REJECT,) if case in REJECT_CASES else (SEC, MMU, DXE, DONE)
+            expected = expected[:{"hold-sec": 1, "hold-mmu": 2}.get(case, len(expected))]
+            found = [(match.start(), tag) for tag in (SEC, MMU, DXE, DONE, REJECT)
+                     if (match := tag.search(log))]
+            if tuple(tag for _, tag in sorted(found)) != expected:
+                raise RuntimeError(f"{case}: unexpected diagnostic sequence")
+            done = DONE.search(log)
             if done:
                 pc = int(done[1], 16)
                 pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
                 if not pool_end - 0x4000000 <= pc < pool_end:
                     raise RuntimeError(f"DXE at {pc:#x} is outside the selected low RAM pool")
-            observed = read_word(TEST_ENTRY_ADDRESS + 0x40)
+            observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
             if observed != level << 2:
                 raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
             tree = fixture.read_bytes()
@@ -132,10 +192,7 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture):
                 raise RuntimeError(f"{case}: firmware changed LK's DTB")
             dump = endpoint.with_suffix(".pixels")
             command("pmemsave", {"val": BASE - 4, "size": END + 8, "filename": str(dump)})
-            guard = struct.pack("<I", CANARY)
-            expected = guard + (b"\xff" * 65536 + bytes(65536)) * 8 + guard
-            if case not in PAINT_CASES:
-                expected = guard + bytes(END - 4) + guard + guard
+            expected = expected_pixels(case)
             actual = dump.read_bytes()
             if actual != expected:
                 mismatch = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b),
@@ -150,7 +207,7 @@ def configure_case(path, case):
     def delete(node, prop):
         subprocess.run(["fdtput", "-d", path, node, prop], check=True)
 
-    if case == "native":
+    if case in ("native", "hold-sec", "hold-mmu"):
         return
     if case in ("padded-dtb", "bad-magic", "oversize-dtb"):
         tree = bytearray(path.read_bytes())
@@ -247,7 +304,9 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level):
             qemu.terminate()
     trace.unlink()
     stage = "SEC rejected input" if case in REJECT_CASES else "DXE complete"
-    result = "full pattern" if case in PAINT_CASES else "untouched framebuffer"
+    if case.startswith("hold-"):
+        stage = "simulated stop"
+    result = "stage pattern" if case in PAINT_CASES else "untouched framebuffer"
     print(f"QEMU {CPU} EL{level} {case}: {stage}, {result}, DTB and both guards verified.")
 
 
@@ -265,11 +324,10 @@ def main():
         cases.extend([*SPLIT_CASES, *TAG_CASES,
                       "no-reservation", "no-map-missing", "disabled", "reusable",
                       "other-owner", "initrd-overlap", "wrong-reservation",
-                      "padded-dtb", "relocate-pool", *REJECT_CASES])
+                      "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu", *REJECT_CASES])
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         entry = directory / "qemu-entry.bin"
-        write_entry(entry)
         # virt otherwise reserves a 1 MiB generated DTB at 0x40000000,
         # overlapping the FD. Keep QEMU's unused copy separate from x0.
         machine_dtb = directory / "machine.dtb"
@@ -282,6 +340,7 @@ def main():
                             "status", "disabled"], check=True)
         fixture = directory / "framebuffer.dtb"
         for case in cases:
+            write_entry(entry, hold_location(firmware, case))
             shutil.copyfile(template, fixture)
             configure_case(fixture, case)
             for level in (1, 2):

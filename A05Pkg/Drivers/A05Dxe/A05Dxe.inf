@@ -13,17 +13,14 @@
   A05Pkg/A05Pkg.dec
 
 [LibraryClasses]
-  BaseLib
-  HobLib
+  A05DiagnosticLib
+  ArmLib
   SerialPortLib
   UefiDriverEntryPoint
 
 [Protocols]
   gEfiCpuArchProtocolGuid
   gEfiPcdProtocolGuid
-
-[Guids]
-  gA05DiagnosticFramebufferGuid
 
 [Depex]
   gEfiCpuArchProtocolGuid AND gEfiPcdProtocolGuid

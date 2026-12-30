@@ -4,6 +4,7 @@
 #include <Pi/PiBootMode.h>
 #include <AArch64/AArch64.h>
 #include <Library/ArmLib.h>
+#include <Library/A05DiagnosticLib.h>
 #include <Library/A05PlatformMmioLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/CacheMaintenanceLib.h>
@@ -31,6 +32,8 @@ VOID EFIAPI ProcessLibraryConstructorList (VOID);
 
 STATIC_ASSERT (FD_SIZE - FV_SIZE == SIZE_512KB, "Inconsistent Linux Image entry");
 STATIC_ASSERT (STACK_SIZE < POOL_SIZE, "SEC stack does not fit the pool");
+STATIC_ASSERT (sizeof (A05_MEMORY_RANGE) == 16, "Entry.S reserves one display range");
+STATIC_ASSERT (LOW_END <= A05_LK_FB_BASE, "Pool and display windows overlap");
 
 RETURN_STATUS
 EFIAPI
@@ -80,13 +83,15 @@ A05RelocateSec (
 UINT64
 EFIAPI
 A05SelectPool (
-  IN CONST VOID  *Fdt,
-  IN UINT64      Fd
+  IN CONST VOID         *Fdt,
+  IN UINT64             Fd,
+  OUT A05_MEMORY_RANGE  *Display
   )
 {
   CONST A05_MEMORY_RANGE  Image = { Fd, FD_SIZE };
   A05_PLATFORM_MMIO       Mmio;
   A05_MEMORY_LAYOUT       Layout;
+  A05_MEMORY_RANGE        Clipped[A05_MAX_RAM_BANKS];
   A05_MEMORY_RANGE        Pool;
   RETURN_STATUS           Status;
   UINTN                   Index;
@@ -149,29 +154,37 @@ A05SelectPool (
     High = MIN (LOW_END, High);
     Low  = MAX (LOW_START, Low);
     if (High > Low) {
-      Layout.Banks[Count++] = (A05_MEMORY_RANGE){ Low, High - Low };
+      Clipped[Count++] = (A05_MEMORY_RANGE){ Low, High - Low };
     }
   }
 
-  Status = A05SelectEarlyMemory (Layout.Banks, Count, Layout.Excluded, Layout.ExcludedCount,
+  Status = A05SelectEarlyMemory (Clipped, Count, Layout.Excluded, Layout.ExcludedCount,
                                  POOL_SIZE, &Pool);
-  return RETURN_ERROR (Status) ? 0 : Pool.Base;
+  if (RETURN_ERROR (Status)) {
+    return 0;
+  }
+
+  ZeroMem (Display, sizeof (*Display));
+  if (A05ReadFramebuffer (Fdt, &Layout, Display)) {
+    A05PaintStage (Display, A05StageSec);
+  }
+
+  __asm__ __volatile__ ("movz xzr, #0xa053\n\tmovk xzr, #0x5ec1, lsl #16" ::: "memory");
+  return Pool.Base;
 }
 
 VOID
 EFIAPI
 A05SecMain (
-  IN CONST VOID  *Fdt,
-  IN UINT64      Fd,
-  IN UINT64      Pool
+  IN CONST VOID              *Fdt,
+  IN UINT64                  Fd,
+  IN UINT64                  Pool,
+  IN CONST A05_MEMORY_RANGE  *Display
   )
 {
-  CONST A05_MEMORY_RANGE      Image = { Fd, FD_SIZE };
   CONST UINT64                Volume = Fd + FD_SIZE - FV_SIZE;
   CONST UINT64                Stack = Pool + POOL_SIZE - STACK_SIZE;
   EFI_HOB_HANDOFF_INFO_TABLE  *Hobs;
-  A05_MEMORY_LAYOUT           Layout;
-  A05_MEMORY_RANGE            Display;
   EFI_STATUS                  Status;
   STATIC UINT8                Message[] = "A05 EDK II SEC reached\r\n";
 
@@ -182,12 +195,6 @@ A05SecMain (
   ArmInvalidateInstructionCache ();
   ArmEnableInstructionCache ();
   InvalidateDataCacheRange ((VOID *)(UINTN)Fd, FD_SIZE);
-  if (RETURN_ERROR (A05ReadMemoryLayout (Fdt, &Image, &Layout))) {
-    return;
-  }
-
-  ZeroMem (&Display, sizeof (Display));
-  A05ReadFramebuffer (Fdt, &Layout, &Display);
   Hobs = HobConstructor ((VOID *)(UINTN)Pool, POOL_SIZE, (VOID *)(UINTN)Pool, (VOID *)(UINTN)Stack);
   if (Hobs == NULL) {
     return;
@@ -203,11 +210,13 @@ A05SecMain (
     Pool, POOL_SIZE
     );
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
-                            FeaturePcdGet (PcdA05UartEnabled), &Display);
+                            FeaturePcdGet (PcdA05UartEnabled), Display);
   if (EFI_ERROR (Status)) {
     return;
   }
 
+  A05PaintStageFromHob (A05StageMmu);
+  __asm__ __volatile__ ("movz xzr, #0xa054\n\tmovk xzr, #0x5ec2, lsl #16" ::: "memory");
   if (FeaturePcdGet (PcdA05UartEnabled)) {
     SerialPortInitialize ();
     SerialPortWrite (Message, sizeof (Message) - 1);

@@ -82,13 +82,18 @@ ASM_FUNC(_ModuleEntryPoint)
   adr   x1, PeCoffLoaderImageReadFromMemory
   bl    ASM_PFX(A05RelocateSec)
   cbnz  x0, .Lreject
+  // Preserve the checked display range on the old stack, inside the FD.
+  sub   sp, sp, #16
+  mov   x22, sp
   mov   x0, x19
   mov   x1, x20
+  mov   x2, x22
   bl    ASM_PFX(A05SelectPool)
   cbz   x0, .Lreject
   MOV32 (w3, FixedPcdGet32 (PcdSystemMemoryUefiRegionSize))
   add   x3, x0, x3
   mov   sp, x3
+  mov   x3, x22
   mov   x2, x0
   mov   x1, x20
   mov   x0, x19
