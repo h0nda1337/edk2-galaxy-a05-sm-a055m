@@ -119,7 +119,8 @@ def verify_handoff(command, read_word, endpoint, fixture, level, case):
 
 
 def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
-                 endpoint, trace, guards, serial="none", kernel_pair=None, ram_sources=None):
+                 endpoint, trace, guards, serial="none", kernel_pair=None, ram_sources=None,
+                 image_address=KERNEL_ADDRESS, tree_address=DTB_ADDRESS):
     if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
         raise ValueError("Invalid QEMU EL1 entry prefix")
     start = TEST_ENTRY_ADDRESS - prefix_size
@@ -152,8 +153,8 @@ def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_
         "-nic", "none",
         "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", serial,
         "-dtb", str(machine_dtb), "-monitor", "none", *debug,
-        "-device", f"loader,file={firmware},addr={KERNEL_ADDRESS:#x},force-raw=on",
-        "-device", f"loader,file={fixture},addr={DTB_ADDRESS:#x},force-raw=on",
+        "-device", f"loader,file={firmware},addr={image_address:#x},force-raw=on",
+        "-device", f"loader,file={fixture},addr={tree_address:#x},force-raw=on",
         "-device", f"loader,file={entry},addr={start:#x},force-raw=on,cpu-num=0",
         *sentinels,
     ]

@@ -96,6 +96,7 @@ La definición `A05Pkg/GalaxyA05.dsc`, el volumen `A05Pkg/GalaxyA05.fdf` y la [e
 python3 tools/build_sec_qemu.py --phone --edk2 /ruta/al/checkout/edk2
 FD=build/sec-phone/Build/GalaxyA05/DEBUG_GCC/FV/GALAXY_A05.fd
 python3 tests/check_phone_framebuffer.py "$FD" --disable-uart --matrix
+python3 tests/check_phone_entry.py "$FD"
 ```
 
 Con `--release` el resultado queda en `RELEASE_GCC`. El puerto serie está desactivado por defecto. La opción de laboratorio `--phone-uart` requiere reloj y pines de UART0 ya configurados. La compilación nativa usa archivos de TianoCore y del proyecto directamente. El generador de la plataforma ArmVirt de comparación se usa al omitir `--phone`.
@@ -127,6 +128,8 @@ python tools/package_boot_tar.py --boot local/stock/boot.img --output local/AP-s
 python tools/check_boot_pair.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD \
   --diagnostic local/AP-lab-boot.tar --restore local/AP-stock-boot.tar
 ```
+
+La [prueba de entrada directa](docs/emulacion.md#entrada-directa-del-diagnóstico-mínimo) permite repetir el arranque virtual desde el TAR local con `--from-boot-tar`.
 
 Cada TAR generado por el proyecto contiene solo `boot.img`. El AP completo de fábrica de TCE `A055MUBUGDZB2` también contiene `userdata.img.lz4`. El SHA-256 del `boot.img` original es `40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4`.
 

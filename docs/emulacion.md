@@ -43,6 +43,28 @@ El [cargador genérico](https://www.qemu.org/docs/master/system/generic-loader.h
 
 Por cada árbol y compilación se verifican 38 casos. En 18 la aplicación devuelve éxito, en 4 el arnés simula una detención temprana y en 16 SEC rechaza una entrada inválida. Con ambos árboles en DEBUG y RELEASE se verificaron 152 casos, incluidas 72 ejecuciones satisfactorias. Entre las marcas de la aplicación debe aparecer una IRQ. También se comprueban el orden de las 12 marcas, la ubicación de DXE, BDS y la aplicación en RAM, la integridad del DTB y los bytes de la superficie con sus guardas.
 
+## Entrada directa del diagnóstico mínimo
+
+[El ensayo de entrada](../tests/check_phone_entry.py) usa QEMU estándar, las herramientas de `device-tree-compiler` y binutils para AArch64. Permite probar el FD sin UART o extraerlo de un [TAR de diagnóstico local](paquetes.md). La extracción se hace en la PC. LK y el transporte USB quedan fuera del ensayo.
+
+```sh
+python3 tests/check_phone_entry.py "$FD"
+python3 tests/check_phone_entry.py --from-boot-tar local/AP-lab-boot.tar local/board.dtb
+```
+
+El último argumento es opcional. Sin él se utiliza el árbol sintético. El [código de prueba](../tests/fixtures/entry-state.S) se carga aparte en QEMU. Antes de saltar al FD guarda los valores observados de `CurrentEL`, `SCTLR`, la dirección de entrada, `x0` y las máscaras de excepciones. El comprobador lee estos datos por QMP, valida las marcas de ejecución y compara el DTB, la pantalla y dos guardas.
+
+| Condición al entrar | Resultado |
+| --- | --- |
+| Dirección de LK, caché de instrucciones activa o inactiva, comprobación de alineación activa con caché de instrucciones | Se llega a DXE en los tres casos |
+| DTB alineado a 8 bytes pero no a 16, FD desplazado 16 MiB o DTB inmediatamente después del FD | Se llega a DXE en los tres casos |
+| Caché de datos activa, traducción de direcciones activa o traducción con ambas cachés | El diagnóstico rechaza los tres estados |
+| Puntero de árbol nulo o desalineado, FD sin alinear a página, DTB dentro del FD, tamaño o firma de imagen incorrectos, DTB corto | El diagnóstico rechaza las siete entradas |
+
+El [protocolo de Linux arm64](https://docs.kernel.org/arch/arm64/booting.html) permite ambas situaciones de caché de instrucciones y requiere que la MMU esté apagada. El requisito adicional de caché de datos apagada corresponde al [diagnóstico del proyecto](../A05Pkg/Sec/AArch64/Entry.S). Para ensayar el rechazo con MMU activa, el código de prueba instala un bloque con identidad que abarca al llamador, la imagen y el árbol. Los casos rechazados también exigen que se conserve cada byte del FD cargado.
+
+DEBUG y RELEASE pasaron 128 casos combinando ambos árboles y EL1 y EL2. De ellos, 48 llegaron al patrón de DXE y 80 terminaron en el rechazo previsto. La copia del diagnóstico mínimo guardada para pruebas también pasó por separado los 64 casos, tanto desde su FD como desde el TAR. Falta observar qué estado entrega LK en el SM-A055M físico.
+
 ## Comparar el arranque de Android con el ensayo de QEMU
 
 [check_lk_handoff.py](../tools/check_lk_handoff.py) compara un solo registro conservado de LK con los bytes del overlay compilado mediante `dtc` y `fdtget`. Seleccionar explícitamente el serial del SM-A055M en una sesión de Android ya iniciada. En WSL se puede añadir `--adb adb.exe` para usar la conexión de Windows.
