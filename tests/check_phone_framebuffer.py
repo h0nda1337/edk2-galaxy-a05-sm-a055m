@@ -118,11 +118,19 @@ def verify_handoff(command, read_word, endpoint, fixture, level, case):
 
 
 def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
-                 endpoint, trace, guards, serial="none"):
+                 endpoint, trace, guards, serial="none", kernel_pair=None):
     if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
         raise ValueError("Invalid QEMU EL1 entry prefix")
     start = TEST_ENTRY_ADDRESS - prefix_size
     virtualization = "on" if level == 2 or prefix_size else "off"
+    machine = f"virt,gic-version=3,virtualization={virtualization}"
+    payload = []
+    if kernel_pair:
+        # Advertise files over fw_cfg. The reset PC still belongs to the LK
+        # fixture. Keep virt's devices consistent with the dumped FDT.
+        image, initrd = kernel_pair
+        machine += ",acpi=off"
+        payload = ["-bios", firmware, "-kernel", image, "-initrd", initrd, "-no-reboot", "-no-shutdown"]
     debug = []
     if trace is not None:
         debug.extend(["-d", "in_asm,int,guest_errors", "-D", str(trace)])
@@ -132,7 +140,7 @@ def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_
     for address in guards:
         sentinels.extend(["-device", f"loader,addr={address:#x},data={CANARY:#x},data-len=4"])
     return [
-        emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
+        emulator, "-machine", machine, *payload,
         "-nic", "none",
         "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", serial,
         "-dtb", str(machine_dtb), "-monitor", "none", *debug,
@@ -272,13 +280,14 @@ def configure_case(path, case):
 
 
 def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
-             services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0, expanded=False):
+             services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0,
+             expanded=False, kernel_pair=None):
     reject = reject or case in REJECT_CASES + UART_REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
     guards = (BASE - 4, BASE + END - 4, BASE + END, *expanded_memory.GUARDS.get(case, ()))
     args = machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
-                        endpoint, trace, guards)
+                        endpoint, trace, guards, kernel_pair=kernel_pair)
     with subprocess.Popen(args) as qemu:
         try:
             check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded)

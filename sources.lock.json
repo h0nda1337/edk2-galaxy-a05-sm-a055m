@@ -12,6 +12,12 @@
     "release_key": "CEACC9E15534EBABB82D3FA03353C9CEF108B584",
     "changes": "tools/build_virt_gic.py adjusts three virt MMIO windows in a test-only source tree and selects virt plus generic loader. No QEMU code in the FD."
   },
+  "debian_control": {
+    "url": "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/debian-installer/arm64/linux",
+    "sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",
+    "release": "6.12.117+deb13-arm64",
+    "use": "Optional QEMU Linux control with the project initramfs. Checked against the Debian-signed trixie InRelease and installer SHA256SUMS."
+  },
   "samsung_kernel": {
     "official_portal": "https://opensource.samsung.com/",
     "model": "SM-A055M",

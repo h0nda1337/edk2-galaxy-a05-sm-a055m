@@ -1,5 +1,5 @@
 // Boot the in-memory self-test. Only the virtual console profile continues
-// to a second embedded application, the TianoCore shell.
+// to the TianoCore Shell or the kernel exposed by QEMU.
 #include "Bds.h"
 #include <Protocol/Bds.h>
 #include <Library/ArmLib.h>
@@ -132,7 +132,7 @@ A05Boot (
   Status = StartDiagnostic ();
   if (FeaturePcdGet (PcdA05LabShell) && (Status == EFI_SUCCESS) &&
       (mReport.Signature == A05_REPORT_SIGNATURE)) {
-    Status = A05StartLabShell (&mReport);
+    Status = A05StartLabConsole (&mReport);
   }
 
   if ((Status == EFI_SUCCESS) && (mReport.Signature == A05_REPORT_SIGNATURE)) {

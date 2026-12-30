@@ -19,7 +19,7 @@ A05ConfigureMmu (
   IN UINT32                  FvSize,
   IN BOOLEAN                 UseQemuMmio,
   IN BOOLEAN                 UsePhoneUart,
-  IN BOOLEAN                 UseQemuConsole,
+  IN UINTN                   QemuDevices,
   IN CONST A05_MEMORY_RANGE  *Display
   )
 {
@@ -66,8 +66,9 @@ A05ConfigureMmu (
   }
 
   // Reuse the system RAM HOBs so firmware reservations stay out of the map.
-  // Three additional entries cover the image, its read-only FV and QEMU MMIO.
-  Map = AllocateZeroPool ((Count + 6 + Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
+  // Reserve space for the image, its FV, the display, three virtual MMIO
+  // ranges and the terminating zero descriptor.
+  Map = AllocateZeroPool ((Count + 7 + Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
   if (Map == NULL) {
     return EFI_OUT_OF_RESOURCES;
   }
@@ -89,9 +90,14 @@ A05ConfigureMmu (
       0x08000000, 0x08000000, 0x08000000, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
-  if (UseQemuConsole) {
+  if ((QemuDevices & A05_QEMU_PL011) != 0) {
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
       0x09000000, 0x09000000, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
+    };
+  }
+  if ((QemuDevices & A05_QEMU_FW_CFG) != 0) {
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      0x09020000, 0x09020000, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
   for (Device = 0; Device < Mmio.GicCount; Device++) {

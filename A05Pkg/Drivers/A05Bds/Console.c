@@ -1,8 +1,9 @@
-// Entry from the QEMU-only shell profile after the EFI diagnostic has returned.
+// Entry from the QEMU-only console profiles after the EFI diagnostic has returned.
 #include "Bds.h"
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
 #include <Library/A05EarlyMemoryLib.h>
+#include <Library/PcdLib.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
@@ -129,7 +130,7 @@ ConnectConsole (
 }
 
 EFI_STATUS
-A05StartLabShell (
+A05StartLabConsole (
   IN CONST A05_MEMORY_REPORT  *Report
   )
 {
@@ -159,6 +160,13 @@ A05StartLabShell (
                  Report->Inventory.Banks, Report->Inventory.DeclaredBytes >> 20,
                  Report->FreePages >> 8);
   gST->ConOut->OutputString (gST->ConOut, Line);
+
+  if (FeaturePcdGet (PcdA05LabLinux)) {
+    Status = A05BootVirtualLinux (Report);
+    UnicodeSPrint (Line, sizeof (Line), L"A05 Linux returned  %r\r\n", Status);
+    gST->ConOut->OutputString (gST->ConOut, Line);
+    return EFI_ERROR (Status) ? Status : EFI_ABORTED;
+  }
 
   Status = A05LoadFirmwareApp (&gUefiShellFileGuid, &Child);
   if (EFI_ERROR (Status)) {

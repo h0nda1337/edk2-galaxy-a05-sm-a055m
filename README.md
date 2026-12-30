@@ -1,6 +1,10 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El [perfil de servicios de la placa](docs/servicios.md) llega a BDS, ejecuta una aplicación EFI y recibe su retorno satisfactorio en EL1 y EL2 con [QEMU adaptado al mapa del GIC del A05](docs/emulacion.md). El perfil [qemu-shell](docs/consola.md) abre la UEFI Shell 2.2 y muestra la [salida de `memmap` y `ver`](docs/assets/qemu-shell.png) en una pantalla virtual de 720 × 1600. Desde esa consola el [cargador de prueba](docs/consola.md#probar-la-entrega-de-memoria-a-un-cargador) completa `ExitBootServices` y conserva el mapa final. El arranque de EDK II en el teléfono sigue sin confirmarse.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), sin BootShim. **El arranque de EDK II en el teléfono sigue sin confirmarse.** En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
+
+- El [perfil de servicios de la placa](docs/servicios.md) llega a BDS y ejecuta una aplicación EFI en una ventana de 64 MiB.
+- El perfil [qemu-shell](docs/consola.md) abre la UEFI Shell 2.2. [`memmap`](docs/assets/qemu-shell.png) muestra 3605,87 MiB de los 3631,24 MiB descritos por LK tras descontar reservas. El [cargador de prueba](docs/consola.md#probar-la-entrega-de-memoria-a-un-cargador) completa `ExitBootServices`.
+- El perfil [qemu-linux](docs/linux.md) arranca el kernel original `A055MUBUGDZB2` y los dos ramdisks hasta el primer `/init` de Android. Después falla el controlador MediaTek `aee_hangdet`. En una [prueba independiente con Debian](docs/assets/qemu-linux.png), Linux recibe la pantalla EFI de 720 × 1600 y un proceso propio verifica 256 MiB de RAM.
 
 > **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Los registros muestran después un borrado completo desde el menú de Recovery y, en otra sesión, un reinicio normal. ADB confirmó que Android volvió a arrancar. Restaurar solo `boot` no garantiza conservar los datos.
 

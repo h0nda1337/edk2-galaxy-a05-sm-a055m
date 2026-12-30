@@ -20,6 +20,7 @@ Las variables se guardan en RAM y el reloj se inicializa a partir de `SOURCE_DAT
 | `qemu-el2` | `0x08000000` | `0x080a0000` | SMC | Arranque de la aplicación desde EL2 |
 | `qemu-ram` | `0x0c000000` | `0x0c040000` | SMC | [RAM ampliada](emulacion.md#ram-ampliada-en-el-emulador) en EL1 y EL2, solo con el emulador adaptado |
 | `qemu-shell` | `0x0c000000` | `0x0c040000` | SMC | [UEFI Shell y GOP](consola.md) en EL1 y EL2 con el emulador adaptado |
+| `qemu-linux` | `0x0c000000` | `0x0c040000` | SMC | [Entrega a Linux por EFI](linux.md) con el kernel del A05 o el de Debian, solo en QEMU |
 
 El perfil de la placa usa el DTB de Samsung con los cambios de LK reconstruidos. Con QEMU estándar el arnés detiene el perfil `board` antes de despachar el controlador de interrupciones. Con `--a05-emulator` comprueba primero que el modelo ofrece las ventanas del A05. Los perfiles `qemu-el1` y `qemu-el2` conservan la descripción de RAM y pantalla del A05 y sustituyen los datos del GIC, del temporizador y de PSCI con los que la [máquina virt](https://www.qemu.org/docs/master/system/arm/virt.html) exporta en su DTB. **Los perfiles de QEMU son exclusivos para la PC.**
 

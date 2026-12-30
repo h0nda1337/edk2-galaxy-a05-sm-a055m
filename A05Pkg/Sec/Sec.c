@@ -19,6 +19,7 @@
 #include <Library/SerialPortLib.h>
 #include "Memory.h"
 #include "Services.h"
+#include "LabLinux.h"
 
 // EDK II AutoGen provides the SEC constructor list with no arguments.
 VOID EFIAPI ProcessLibraryConstructorList (VOID);
@@ -171,6 +172,11 @@ A05SelectPool (
     return 0;
   }
 
+  if (FeaturePcdGet (PcdA05LabLinux) &&
+      (!FeaturePcdGet (PcdA05LabRam) || !FeaturePcdGet (PcdA05LabShell))) {
+    return 0;
+  }
+
   if (FeaturePcdGet (PcdA05LabRam)) {
     // This build must never use an ordinary LK handoff. The QEMU test
     // reserves the synthetic loader and the emulator's own copy of the DTB.
@@ -204,6 +210,12 @@ A05SelectPool (
     }
 
     if (!DtbReserved || !LoaderReserved) {
+      return 0;
+    }
+
+    if (FeaturePcdGet (PcdA05LabLinux) &&
+        ((FdtGetProp (Fdt, Fixture, "a05,linux-test", &Length) == NULL) || (Length != 0) ||
+         !A05ValidateVirtualDtb (Fd, Fdt, &Layout))) {
       return 0;
     }
   }
@@ -336,8 +348,14 @@ A05SecMain (
       Pool, POOL_SIZE
       );
   }
+  if (FeaturePcdGet (PcdA05LabLinux) && !A05PublishVirtualDtb ()) {
+    return;
+  }
+
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
-                            FeaturePcdGet (PcdA05UartEnabled), FeaturePcdGet (PcdA05LabShell),
+                            FeaturePcdGet (PcdA05UartEnabled),
+                            (FeaturePcdGet (PcdA05LabShell) ? A05_QEMU_PL011 : 0) |
+                            (FeaturePcdGet (PcdA05LabLinux) ? A05_QEMU_FW_CFG : 0),
                             &Handoff->Display);
   if (EFI_ERROR (Status)) {
     return;

@@ -9,16 +9,22 @@
   Bds.c
   Bds.h
   Console.c
+  Linux.c
 
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   ShellPkg/ShellPkg.dec
+  OvmfPkg/OvmfPkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
   A05Pkg/A05Pkg.dec
 
 [LibraryClasses]
   ArmLib
+  BaseMemoryLib
+  DevicePathLib
   DxeServicesLib
+  UefiLib
   MemoryAllocationLib
   PcdLib
   PrintLib
@@ -53,6 +59,10 @@
   gEfiConsoleOutDeviceGuid
   gEfiStandardErrorDeviceGuid
   gUefiShellFileGuid
+  gQemuKernelLoaderFsMediaGuid
+  gFdtTableGuid
+  gEdkiiPlatformHasDeviceTreeGuid
+  gEfiEndOfDxeEventGroupGuid
 
 [FixedPcd]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
@@ -60,6 +70,7 @@
 
 [FeaturePcd]
   gA05TokenSpaceGuid.PcdA05LabShell
+  gA05TokenSpaceGuid.PcdA05LabLinux
 
 [Depex]
   TRUE

@@ -2,7 +2,9 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
-!if $(A05_LAB_SHELL) == TRUE
+!if $(A05_LAB_LINUX) == TRUE
+[FD.A05_LAB_LINUX]
+!elseif $(A05_LAB_SHELL) == TRUE
 [FD.A05_LAB_SHELL]
 !elseif $(A05_LAB_RAM) == TRUE
 [FD.A05_LAB_RAM]
@@ -33,7 +35,9 @@ DATA = {
   0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00,
   # A05P v1 after the 64-byte Image header. Host-side profile checks only.
   0x41, 0x30, 0x35, 0x50, 0x01,
-!if $(A05_LAB_SHELL) == TRUE
+!if $(A05_LAB_LINUX) == TRUE
+  0x04,
+!elseif $(A05_LAB_SHELL) == TRUE
   0x03,
 !elseif $(A05_LAB_RAM) == TRUE
   0x02,
@@ -116,9 +120,14 @@ LOCK_STATUS = TRUE
   INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
   INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   INF A05Pkg/Drivers/A05Gop/A05Gop.inf
+!if $(A05_LAB_LINUX) == TRUE
+  INF EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
+  INF OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf
+!else
   INF MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
   INF A05Pkg/Applications/Handoff/Handoff.inf
   INF ShellPkg/Application/Shell/Shell.inf
+!endif
 !endif
 
 # Reuse only the official file-format rules, with no virtual board drivers.

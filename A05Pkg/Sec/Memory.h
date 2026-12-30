@@ -4,6 +4,9 @@
 #include <PiPei.h>
 #include <Library/A05EarlyMemoryLib.h>
 
+#define A05_QEMU_PL011   BIT0
+#define A05_QEMU_FW_CFG  BIT1
+
 EFI_STATUS
 EFIAPI
 A05ConfigureMmu (
@@ -14,7 +17,7 @@ A05ConfigureMmu (
   IN UINT32                  FvSize,
   IN BOOLEAN                 UseQemuMmio,
   IN BOOLEAN                 UsePhoneUart,
-  IN BOOLEAN                 UseQemuConsole,
+  IN UINTN                   QemuDevices,
   IN CONST A05_MEMORY_RANGE  *Display
   );
 

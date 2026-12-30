@@ -1,0 +1,66 @@
+{
+  "profile": "qemu-linux",
+  "firmware_sha256": "073bfa1610aad2b2a7ac66d86c9dc8b69b19c567bb6b70082a07ef42ac6320f2",
+  "machine": "virt, A05 GICv3, 4096 MiB",
+  "tests": [
+    {
+      "entry_el": 1,
+      "banks": 20,
+      "declared_bytes": 3807629312,
+      "efi_free_pages": 909234,
+      "efi_reserved_pages": 3935,
+      "mapped_log_pages": 2560,
+      "linux_total_kib": 3702648,
+      "linux_available_kib": 3489704,
+      "kernel": "6.6.89-android15-8-abA055MUBUGDZB2-4k",
+      "vmap_warning": true,
+      "efi_rng_unavailable": true,
+      "android_first_stage": true,
+      "confirmed_modules": [
+        "bootprof",
+        "sec_debug",
+        "sec_ext",
+        "sec_extra_info"
+      ],
+      "later_state": "aee_hangdet kernel panic"
+    },
+    {
+      "entry_el": 2,
+      "banks": 20,
+      "declared_bytes": 3807629312,
+      "efi_free_pages": 909234,
+      "efi_reserved_pages": 3935,
+      "mapped_log_pages": 2560,
+      "linux_total_kib": 3702648,
+      "linux_available_kib": 3465128,
+      "kernel": "6.6.89-android15-8-abA055MUBUGDZB2-4k",
+      "vmap_warning": true,
+      "efi_rng_unavailable": true,
+      "android_first_stage": true,
+      "confirmed_modules": [
+        "bootprof",
+        "sec_debug",
+        "sec_ext",
+        "sec_extra_info"
+      ],
+      "later_state": "aee_hangdet kernel panic"
+    }
+  ],
+  "rejected_per_level": [
+    "missing-linux",
+    "invalid-linux",
+    "wrong-virt",
+    "wrong-fwcfg",
+    "wrong-gic",
+    "wrong-pl011",
+    "no-sec-debug",
+    "no-log",
+    "extra-reservation",
+    "wrong-log",
+    "no-map-lk",
+    "no-map-virt",
+    "reused-log",
+    "overlap-log"
+  ],
+  "hardware_test": false
+}

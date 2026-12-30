@@ -10,7 +10,10 @@
   DEFINE A05_VIRTUAL_EL   = 0
   DEFINE A05_LAB_RAM      = FALSE
   DEFINE A05_LAB_SHELL    = FALSE
-!if $(A05_LAB_SHELL) == TRUE
+  DEFINE A05_LAB_LINUX    = FALSE
+!if $(A05_LAB_LINUX) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-LabLinux
+!elseif $(A05_LAB_SHELL) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-LabShell
 !elseif $(A05_LAB_RAM) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-LabRam
@@ -100,6 +103,7 @@
   gA05TokenSpaceGuid.PcdA05BootServices|$(A05_SERVICES)
   gA05TokenSpaceGuid.PcdA05LabRam|$(A05_LAB_RAM)
   gA05TokenSpaceGuid.PcdA05LabShell|$(A05_LAB_SHELL)
+  gA05TokenSpaceGuid.PcdA05LabLinux|$(A05_LAB_LINUX)
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)

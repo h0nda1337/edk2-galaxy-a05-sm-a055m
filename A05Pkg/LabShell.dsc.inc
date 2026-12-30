@@ -11,6 +11,10 @@
   ShellLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
   UefiBootManagerLib|MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
 
+!if $(A05_LAB_LINUX) == TRUE
+  QemuFwCfgLib|OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgMmioDxeLib.inf
+!endif
+
 [PcdsFixedAtBuild]
   gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase|0x09000000
   gArmPlatformTokenSpaceGuid.PL011UartClkInHz|24000000
@@ -37,6 +41,13 @@
   }
   MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   A05Pkg/Drivers/A05Gop/A05Gop.inf
+!if $(A05_LAB_LINUX) == TRUE
+  EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
+  OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf {
+    <LibraryClasses>
+      NULL|OvmfPkg/Library/BlobVerifierLibNull/BlobVerifierLibNull.inf
+  }
+!else
   MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
   A05Pkg/Applications/Handoff/Handoff.inf
   ShellPkg/Application/Shell/Shell.inf {
@@ -51,3 +62,4 @@
     <PcdsFixedAtBuild>
       gEfiShellPkgTokenSpaceGuid.PcdShellLibAutoInitialize|FALSE
   }
+!endif

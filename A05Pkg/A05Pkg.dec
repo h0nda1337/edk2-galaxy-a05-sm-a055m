@@ -27,6 +27,7 @@
   gA05TokenSpaceGuid.PcdA05BootServices|FALSE|BOOLEAN|0x00000002
   gA05TokenSpaceGuid.PcdA05LabRam|FALSE|BOOLEAN|0x00000004
   gA05TokenSpaceGuid.PcdA05LabShell|FALSE|BOOLEAN|0x00000005
+  gA05TokenSpaceGuid.PcdA05LabLinux|FALSE|BOOLEAN|0x00000006
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|0|UINT8|0x00000003

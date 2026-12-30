@@ -12,7 +12,12 @@ A05LoadFirmwareApp (
   );
 
 EFI_STATUS
-A05StartLabShell (
+A05StartLabConsole (
+  IN CONST A05_MEMORY_REPORT  *Report
+  );
+
+EFI_STATUS
+A05BootVirtualLinux (
   IN CONST A05_MEMORY_REPORT  *Report
   );
 
