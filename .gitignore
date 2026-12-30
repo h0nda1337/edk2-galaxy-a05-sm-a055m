@@ -15,3 +15,5 @@ __pycache__/
 *.img
 *.tar
 *.tar.md5
+*.pit
+SM-A055M*.zip

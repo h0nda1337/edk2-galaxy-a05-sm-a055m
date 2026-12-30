@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 
+from boot_target import check_pit, read_target
 from inspect_fd import inspect_fd, require
 from package_boot_tar import read_boot_only
 from package_boot_v4 import PAGE, check_stock, unpack_candidate
@@ -26,18 +27,34 @@ def main():
     parser.add_argument("--diagnostic", type=Path, required=True)
     parser.add_argument("--restore", type=Path, required=True)
     parser.add_argument("--profile", choices=("minimal", "board"), default="minimal")
+    parser.add_argument("--pit", action="append", type=Path, default=[],
+                        help="Check a local factory or saved SM-A055M PIT. Repeat for multiple files.")
+    parser.add_argument("--serial", help="Also read Android properties and partition links via ADB")
+    parser.add_argument("--adb", default="adb", help="ADB binary. WSL can use adb.exe.")
     args = parser.parse_args()
-    diagnostic = args.diagnostic.read_bytes()
-    restore = args.restore.read_bytes()
     try:
+        diagnostic = args.diagnostic.read_bytes()
+        restore = args.restore.read_bytes()
         result = verify_pair(args.stock_boot.read_bytes(), args.firmware.read_bytes(),
                              diagnostic, restore, args.profile)
-    except ValueError as error:
+        tables = []
+        for path in args.pit:
+            with path.open("rb") as file:
+                tables.append(check_pit(file.read(16385)))
+        battery = read_target(args.adb, args.serial) if args.serial is not None else None
+    except (ValueError, OSError) as error:
         parser.error(str(error))
-    print(f"Local files only. Verified two single-member archives, profile {result.profile}.")
+    print(f"Verified two local single-member archives, profile {result.profile}.")
     print("FD SHA-256", result.sha256)
     for name, data in [("Diagnostic", diagnostic), ("Restore", restore)]:
         print(name, "TAR SHA-256", hashlib.sha256(data).hexdigest())
+    if tables:
+        print(f"Local PITs: {tables.count('factory')} factory, {tables.count('saved')} saved. "
+              "55 matching entries. boot.img: partition 35, sector 1102032, 65536 sectors (32 MiB).")
+    if battery is not None:
+        print(f"ADB: Android booted, SM-A055M TCE A055MUBUGDZB2 unlocked, battery {battery}%. "
+              "Links 34-38 match. No partition data or live sizes read.")
+    print("Read-only checks. No flash, reboot or verification of the installed boot contents.")
 
 
 if __name__ == "__main__":

@@ -117,7 +117,7 @@ El overlay de prueba `tests/fixtures/a05m-lk.dtso` reproduce las 21 entradas de 
 
 ## Verificar paquetes en la PC
 
-El [control de paquetes](docs/paquetes.md) trabaja sin USB. Usar el perfil mínimo recién compilado sin UART y el `boot.img` original del AP de la misma versión. Mantener todos los archivos de Samsung fuera del repositorio.
+El [control de paquetes](docs/paquetes.md) trabaja sin USB por defecto. También permite [contrastar la tabla de particiones y los enlaces de Android](docs/paquetes.md#contrastar-el-destino-de-boot) con lecturas opcionales por ADB. Usar el perfil mínimo recién compilado sin UART y el `boot.img` original del AP de la misma versión. Mantener todos los archivos de Samsung fuera del repositorio.
 
 ```sh
 python tools/inspect_fd.py RUTA_AL_FD

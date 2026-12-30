@@ -20,6 +20,22 @@ Por defecto se acepta el perfil `minimal`. Para ensayar en la PC los archivos na
 
 El verificador admite un único miembro regular llamado `boot.img`, comprueba el fin del TAR y rechaza extensiones, enlaces o contenido adicional. Compara la imagen de restauración completa con el original y los bytes descomprimidos del diagnóstico con el archivo FD. Las dos comparaciones se realizan sobre los archivos locales. Una confirmación del transporte USB no equivale a leer de vuelta la partición.
 
+## Contrastar el destino de boot
+
+El verificador también admite una o más tablas locales con `--pit`. En el ZIP de referencia, `A05M_EUR_OPEN.pit` se encuentra dentro del TAR `CSC_OWO_A055MOWOGDZB2_…`. Extraer únicamente ese archivo para la comprobación. La segunda ruta del ejemplo representa una captura de 16 KiB guardada anteriormente. Se puede omitir si solo se dispone de la tabla de fábrica.
+
+```sh
+python3 tools/check_boot_pair.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD \
+  --diagnostic local/AP-lab-boot.tar --restore local/AP-stock-boot.tar \
+  --pit local/A05M_EUR_OPEN.pit --pit local/captura.pit --serial "$ANDROID_SERIAL"
+```
+
+- [El lector de la tabla](../tools/boot_target.py) está limitado a este modelo y versión. Comprueba los 7800 bytes de fábrica por SHA-256. En una captura contrasta la cabecera y las 55 entradas (7288 bytes en total) y exige relleno nulo a partir del byte 7800. Excluye de la comparación los 512 bytes intermedios porque varían entre el archivo del CSC y las capturas.
+- La tabla coloca `boot.img` en la partición 35, desde el sector 1 102 032 hasta el 1 167 567 inclusive. Los 65 536 sectores de 512 bytes corresponden a los 32 MiB de la imagen original. Se comprueban también los límites de `persist`, `vendor_boot`, `init_boot` y `recovery`. En la prueba local coincidieron la tabla del CSC y las cuatro capturas completas guardadas.
+- Solo `--serial` activa lecturas ADB. Con Android iniciado se comprueban modelo, versión, región TCE, estado desbloqueado, enlaces de las particiones 34 a 38 y nivel de batería. Se consulta únicamente el equipo indicado. En el A05 de prueba el enlace de `boot` resolvió a `/dev/block/mmcblk0p35`. Android restringió el acceso al tamaño en sysfs. El tamaño indicado proviene de la tabla guardada.
+
+El comando carece de operaciones de reinicio o flasheo. Los enlaces identifican el destino actual, pero el contenido instalado de `boot` y la tabla actual en el equipo quedan sin verificar. Guardar las capturas y los identificadores del dispositivo fuera del repositorio.
+
 ## Repetir las pruebas
 
 ```sh
