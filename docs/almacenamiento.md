@@ -30,6 +30,8 @@ Cada ronda hace una lectura de referencia de 4 KiB fuera de la medición. Luego 
 
 Las tablas son referencias de Android. La prueba corta mantiene tamaños, posiciones relativas, orden y profundidad de cola. F2FS, el cifrado, la zona física y el controlador dedicado de Android pueden cambiar el resultado respecto a una lectura de bloques desde UEFI. Para comparar el rendimiento interesa tanto el caudal sostenido como la distribución de los tiempos, en particular el p95 de 4 KiB.
 
+El [control adicional en EROFS](control-sistema.md) conserva tamaños, semilla y rondas. Verifica los bytes contra el firmware de fábrica y registra el tráfico de `super`. La meta de rendimiento sigue usando la tabla F2FS de esta sección.
+
 ## Escritura corta desde One UI
 
 El 30 de diciembre de 2026, tras restaurar `A055MUBUGDZB2`, el mismo teléfono ejecutó por ADB la variante de escritura. El objetivo para EDK II es alcanzar al menos los MB/s de la prueba corta de cada operación y como máximo su p50 y p95, con las tres métricas calculadas como medianas de tres rondas a QD1. [Nueve muestras y cálculos de escritura](results/android-emmc-write.json).

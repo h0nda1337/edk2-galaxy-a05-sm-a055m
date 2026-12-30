@@ -46,6 +46,11 @@ def summarize(samples, *, candidate=False, writes=False):
         pages = sample["resident_pages_before_after"]
         if pages != [0, 0] or any(type(p) is not int for p in pages):
             raise ValueError("Cached sample")
+    return median_rows(samples, cases, writes=writes)
+
+
+def median_rows(samples, cases, *, writes=False):
+    """Summarize rows after the caller has validated its own I/O evidence."""
     results = []
     for i, (pattern, size, count) in enumerate(cases):
         rounds = samples[i::len(cases)]

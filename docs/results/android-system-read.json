@@ -1,0 +1,297 @@
+{
+  "model": "SM-A055M",
+  "build": "A055MUBUGDZB2",
+  "profile": "android-system-control",
+  "source": "One UI, EROFS, O_DIRECT pread",
+  "queue_depth": 1,
+  "goal_reference": false,
+  "window_first_lba_factory": 7563264,
+  "window_bytes": 268435456,
+  "window_sha256": "77f7ed89ad79696514e746d50064ba814d28ae0122070f77628ee32ac1304634",
+  "snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "seed_per_round": 8191,
+  "random_pages_per_extent": [
+    85,
+    64,
+    20,
+    43,
+    44
+  ],
+  "untimed_snapshot_bytes": 17825792,
+  "untimed_reference_bytes_per_round": 4096,
+  "verified_timed_bytes": 103809024,
+  "counters": [
+    "reads_completed",
+    "sectors_read",
+    "inflight_before",
+    "inflight_after"
+  ],
+  "median_of_rounds": [
+    {
+      "pattern": "sequential",
+      "size": 1048576,
+      "MB_s": 112.598,
+      "MiB_s": 107.382,
+      "iops": 107.382,
+      "p50_ns": 6725538,
+      "p95_ns": 13600692,
+      "p99_ns": 13600692
+    },
+    {
+      "pattern": "sequential",
+      "size": 131072,
+      "MB_s": 74.413,
+      "MiB_s": 70.966,
+      "iops": 567.727,
+      "p50_ns": 2060077,
+      "p95_ns": 2321539,
+      "p99_ns": 2359384
+    },
+    {
+      "pattern": "random",
+      "size": 4096,
+      "MB_s": 22.048,
+      "MiB_s": 21.027,
+      "iops": 5382.788,
+      "p50_ns": 183307,
+      "p95_ns": 255077,
+      "p99_ns": 273538
+    }
+  ],
+  "samples": [
+    {
+      "round": 1,
+      "size": 1048576,
+      "wall_ns": 149001231,
+      "crc32": "cdf9ab85",
+      "system": [
+        16,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        32,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 16,
+      "read_ns": 148990151,
+      "min_ns": 5243384,
+      "p50_ns": 6725538,
+      "p95_ns": 13608385,
+      "p99_ns": 13608385,
+      "max_ns": 13608385
+    },
+    {
+      "round": 1,
+      "size": 131072,
+      "wall_ns": 216827385,
+      "crc32": "cdf9ab85",
+      "system": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 128,
+      "read_ns": 216779000,
+      "min_ns": 724308,
+      "p50_ns": 1813616,
+      "p95_ns": 2318539,
+      "p99_ns": 2373307,
+      "max_ns": 2457231
+    },
+    {
+      "round": 1,
+      "size": 4096,
+      "wall_ns": 47381000,
+      "crc32": "d9c49855",
+      "system": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "super": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "pattern": "random",
+      "count": 256,
+      "read_ns": 47335391,
+      "min_ns": 124000,
+      "p50_ns": 183153,
+      "p95_ns": 262462,
+      "p99_ns": 276616,
+      "max_ns": 640923
+    },
+    {
+      "round": 2,
+      "size": 1048576,
+      "wall_ns": 157007077,
+      "crc32": "cdf9ab85",
+      "system": [
+        16,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        32,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 16,
+      "read_ns": 156994997,
+      "min_ns": 5956923,
+      "p50_ns": 6761154,
+      "p95_ns": 13600692,
+      "p99_ns": 13600692,
+      "max_ns": 13600692
+    },
+    {
+      "round": 2,
+      "size": 131072,
+      "wall_ns": 228445000,
+      "crc32": "cdf9ab85",
+      "system": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 128,
+      "read_ns": 228394759,
+      "min_ns": 732616,
+      "p50_ns": 2060077,
+      "p95_ns": 2321539,
+      "p99_ns": 2359384,
+      "max_ns": 2364923
+    },
+    {
+      "round": 2,
+      "size": 4096,
+      "wall_ns": 47559000,
+      "crc32": "d9c49855",
+      "system": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "super": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "pattern": "random",
+      "count": 256,
+      "read_ns": 47511472,
+      "min_ns": 123308,
+      "p50_ns": 183307,
+      "p95_ns": 255077,
+      "p99_ns": 273538,
+      "max_ns": 658384
+    },
+    {
+      "round": 3,
+      "size": 1048576,
+      "wall_ns": 140524846,
+      "crc32": "cdf9ab85",
+      "system": [
+        16,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        32,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 16,
+      "read_ns": 140513460,
+      "min_ns": 5468385,
+      "p50_ns": 6613538,
+      "p95_ns": 13566461,
+      "p99_ns": 13566461,
+      "max_ns": 13566461
+    },
+    {
+      "round": 3,
+      "size": 131072,
+      "wall_ns": 225460615,
+      "crc32": "cdf9ab85",
+      "system": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "super": [
+        128,
+        32768,
+        0,
+        0
+      ],
+      "pattern": "sequential",
+      "count": 128,
+      "read_ns": 225409916,
+      "min_ns": 724692,
+      "p50_ns": 2203692,
+      "p95_ns": 2324615,
+      "p99_ns": 2358846,
+      "max_ns": 2463615
+    },
+    {
+      "round": 3,
+      "size": 4096,
+      "wall_ns": 49014846,
+      "crc32": "d9c49855",
+      "system": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "super": [
+        256,
+        2048,
+        0,
+        0
+      ],
+      "pattern": "random",
+      "count": 256,
+      "read_ns": 48966533,
+      "min_ns": 130846,
+      "p50_ns": 192308,
+      "p95_ns": 249308,
+      "p99_ns": 269538,
+      "max_ns": 629231
+    }
+  ]
+}
