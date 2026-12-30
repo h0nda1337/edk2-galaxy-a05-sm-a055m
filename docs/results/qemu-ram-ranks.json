@@ -1,0 +1,47 @@
+{
+  "profile": "qemu-shell",
+  "firmware_sha256": "2a5c46993ef21e1e99f22d41ec8ca019bb1595e6afc0d3cdf18e102c7308ac46",
+  "ram_shape": "ranks",
+  "injected_error": false,
+  "hardware_test": false,
+  "tests": [
+    {
+      "entry_el": 1,
+      "banks": 2,
+      "declared_bytes": 4294967296,
+      "shell_available_bytes": 3766263808,
+      "shell_total_bytes": 3781025792,
+      "conventional_regions": 26,
+      "tested_bytes": 3766034432,
+      "tested_pages": 919442,
+      "tested_words": 470754304,
+      "tested_bytes_above_4gib": 1064886272,
+      "last_word": "0x13f8a7ff8",
+      "guest_bytes_written": 7532068864,
+      "guest_bytes_read": 7532068864,
+      "host_bytes_compared": 7532068864,
+      "mismatches": 0,
+      "protected_bytes_checked": 513941504,
+      "includes_framebuffer_check": true
+    },
+    {
+      "entry_el": 2,
+      "banks": 2,
+      "declared_bytes": 4294967296,
+      "shell_available_bytes": 3766263808,
+      "shell_total_bytes": 3781025792,
+      "conventional_regions": 26,
+      "tested_bytes": 3766034432,
+      "tested_pages": 919442,
+      "tested_words": 470754304,
+      "tested_bytes_above_4gib": 1064886272,
+      "last_word": "0x13f8a7ff8",
+      "guest_bytes_written": 7532068864,
+      "guest_bytes_read": 7532068864,
+      "host_bytes_compared": 7532068864,
+      "mismatches": 0,
+      "protected_bytes_checked": 513941504,
+      "includes_framebuffer_check": true
+    }
+  ]
+}

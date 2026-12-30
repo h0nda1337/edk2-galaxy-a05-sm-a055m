@@ -46,7 +46,13 @@ EXIT_EVENT = signature(0xd2940cff, 0xf2b802ff)
 EXITED = signature(0xd2940d1f, 0xf2b8031f)
 HANDOFF_OK = signature(0xd2940d3f, 0xf2b8033f)
 HANDOFF_ERROR = signature(0xd2940d5f, 0xf2b8035f)
+RAM_READY = signature(0xd2940e1f, 0xf2b8041f)
+RAM_WRITTEN = signature(0xd2940e3f, 0xf2b8043f)
 HANDOFF = SHELL[:-2] + (LOADER, EXIT_EVENT, EXITED, HANDOFF_OK)
+RAM_WAIT = HANDOFF[:-1] + (RAM_READY,)
+RAM_FILL = RAM_WAIT + (RAM_WRITTEN,)
+RAM_VERIFIED = RAM_FILL + (HANDOFF_OK,)
+RAM_MISMATCH = RAM_FILL + (HANDOFF_ERROR,)
 RETRY = SHELL[:-2] + (LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK)
 LINUX_LOAD = signature(0xd2940d7f, 0xf2b8037f)
 LINUX_START = signature(0xd2940d9f, 0xf2b8039f)
@@ -55,7 +61,7 @@ LINUX = SHELL[:-3] + (LINUX_LOAD, LINUX_START, LINUX_EXIT)
 INITRD_COPIED = signature(0xd2940ddf, 0xf2b803df)
 RAM_BOOT = LINUX[:-1] + (INITRD_COPIED, LINUX_EXIT)
 ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR,
-               LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED)
+               LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED, RAM_READY, RAM_WRITTEN)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
 RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
@@ -75,7 +81,7 @@ def decode_block(match):
                     for i, (word,) in enumerate(struct.iter_unpack("<I", code)))
 
 
-def read_trace(trace, allow_irq, until=None):
+def read_trace(trace, allow_irq, until=None, expect_mismatch=False):
     if trace.stat().st_size > MAX_TRACE:
         raise RuntimeError("Excessive trace before firmware completion")
     with trace.open("rb") as file:
@@ -96,7 +102,7 @@ def read_trace(trace, allow_irq, until=None):
             raise RuntimeError(f"Unexpected CPU exception: {event.decode().strip()}")
     if FAILURE.search(log):
         raise RuntimeError("The BDS diagnostic reported an EFI error")
-    if HANDOFF_ERROR.search(log):
+    if not expect_mismatch and HANDOFF_ERROR.search(log):
         raise RuntimeError("The OS-loader exercise stopped after an EFI error")
     return log
 
@@ -104,7 +110,7 @@ def read_trace(trace, allow_irq, until=None):
 def wait_for_marker(qemu, trace, expected, deadline):
     while True:
         if trace.exists():
-            log = read_trace(trace, TIMER in expected)
+            log = read_trace(trace, TIMER in expected, expect_mismatch=expected == RAM_MISMATCH)
             if expected[-1].search(log) or REJECT.search(log):
                 return
             if REJECT in expected and SEC.search(log):
@@ -115,7 +121,8 @@ def wait_for_marker(qemu, trace, expected, deadline):
 
 
 def verify_trace(trace, expected, pool_end=None):
-    log = read_trace(trace, TIMER in expected, LINUX_EXIT if LINUX_EXIT in expected else None)
+    log = read_trace(trace, TIMER in expected, LINUX_EXIT if LINUX_EXIT in expected else None,
+                     expect_mismatch=expected == RAM_MISMATCH)
     found = [(match.start(), tag) for tag in ALL if (match := tag.search(log))]
     if tuple(tag for _, tag in sorted(found)) != expected:
         raise RuntimeError("Unexpected order or missing firmware progress markers")
@@ -125,7 +132,7 @@ def verify_trace(trace, expected, pool_end=None):
             raise RuntimeError("The EFI timer test did not observe an interrupt")
     stages = (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
               LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, LINUX_LOAD, LINUX_START, LINUX_EXIT,
-              INITRD_COPIED)
+              INITRD_COPIED, RAM_READY, RAM_WRITTEN, HANDOFF_ERROR)
     pcs = {tag: int(tag.search(log)[1], 16) for tag in stages if tag in expected}
     if pool_end is not None:
         for pc in pcs.values():

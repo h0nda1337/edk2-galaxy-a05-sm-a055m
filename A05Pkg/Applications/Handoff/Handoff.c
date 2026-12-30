@@ -8,6 +8,7 @@
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/ShellParameters.h>
+#include "RamTest.h"
 
 #define MAP_CAPACITY  SIZE_64KB
 #define BLOCK_PAGES   (1 + EFI_SIZE_TO_PAGES (MAP_CAPACITY))
@@ -31,7 +32,10 @@ typedef struct {
   UINT64           Status;
 } HANDOFF;
 
-STATIC_ASSERT (sizeof (HANDOFF) + sizeof (A05_MEMORY_REPORT) <= EFI_PAGE_SIZE, "Snapshots must fit");
+STATIC_ASSERT (
+  sizeof (HANDOFF) + sizeof (A05_MEMORY_REPORT) + sizeof (A05_RAM_TEST) <= EFI_PAGE_SIZE,
+  "Snapshots and handshake must fit"
+  );
 STATIC_ASSERT (sizeof (HANDOFF) == 128, "Check the monitor layout before changing this record");
 
 STATIC
@@ -147,6 +151,7 @@ UefiMain (
   EFI_STATUS                     Status;
   EFI_TIME                       Now;
   BOOLEAN                        Retry;
+  BOOLEAN                        TestRam;
 
   if (!FeaturePcdGet (PcdA05LabShell)) {
     return EFI_UNSUPPORTED;
@@ -158,8 +163,9 @@ UefiMain (
     return Status;
   }
 
-  Retry = (Args->Argc == 2) && (StrCmp (Args->Argv[1], L"-retry") == 0);
-  if ((Args->Argc != 1) && !Retry) {
+  Retry   = (Args->Argc == 2) && (StrCmp (Args->Argv[1], L"-retry") == 0);
+  TestRam = (Args->Argc == 2) && (StrCmp (Args->Argv[1], L"-ramtest") == 0);
+  if ((Args->Argc != 1) && !Retry && !TestRam) {
     return EFI_INVALID_PARAMETER;
   }
 
@@ -248,6 +254,10 @@ UefiMain (
         Report->Year = Now.Year;
       }
     }
+  }
+
+  if ((Status == EFI_SUCCESS) && TestRam) {
+    Status = A05TestFreeRam (Report, Map, Report->MapBytes, Report->DescriptorBytes);
   }
 
   Finish (Report, Status);

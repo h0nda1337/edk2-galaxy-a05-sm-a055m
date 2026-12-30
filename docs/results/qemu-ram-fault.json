@@ -1,0 +1,17 @@
+{
+  "profile": "qemu-shell",
+  "firmware_sha256": "2a5c46993ef21e1e99f22d41ec8ca019bb1595e6afc0d3cdf18e102c7308ac46",
+  "ram_shape": "ranks",
+  "injected_error": true,
+  "hardware_test": false,
+  "tests": [
+    {
+      "entry_el": 1,
+      "injected_bit_detected_at": "0x13f8a7ff8"
+    },
+    {
+      "entry_el": 2,
+      "injected_bit_detected_at": "0x13f8a7ff8"
+    }
+  ]
+}

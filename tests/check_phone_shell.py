@@ -55,6 +55,16 @@ def capture(command, endpoint, stride):
     return scanout(dump.read_bytes(), stride)
 
 
+def launch_handoff(qemu, trace, option):
+    mapping = talk(qemu, trace, b"map -r")
+    if b"FS0:" not in mapping or b"Fv(A9C4BEEF-8670-4B9D-99C9-E0FCA5D26909)" not in mapping:
+        raise RuntimeError(f"Firmware file system not mapped: {mapping!r}")
+    if not re.search(rb"\s+r\s+[\d,]+\s+A05Handoff\.efi\b", talk(qemu, trace, rb"ls fs0:\A05Handoff.efi")):
+        raise RuntimeError("Read-only handoff application missing from FS0")
+    line = rb"fs0:\A05Handoff.efi" + option
+    talk(qemu, trace, line, b"A05 loader  Leaving UEFI boot services.")
+
+
 def exercise(qemu, endpoint, trace, fixture, level, case, stride, shot):
     regions = expected_map(fixture, KERNEL_ADDRESS, DTB_ADDRESS)
     banks, declared = read_inventory(fixture)
@@ -65,13 +75,7 @@ def exercise(qemu, endpoint, trace, fixture, level, case, stride, shot):
             raise RuntimeError(f"Unexpected console banner: {welcome!r}")
         if case in ("exit", "retry"):
             retry = case == "retry"
-            mapping = talk(qemu, trace, b"map -r")
-            if b"FS0:" not in mapping or b"Fv(A9C4BEEF-8670-4B9D-99C9-E0FCA5D26909)" not in mapping:
-                raise RuntimeError(f"Firmware file system not mapped: {mapping!r}")
-            if not re.search(rb"\s+r\s+[\d,]+\s+A05Handoff\.efi\b", talk(qemu, trace, rb"ls fs0:\A05Handoff.efi")):
-                raise RuntimeError("Read-only handoff application missing from FS0")
-            line = rb"fs0:\A05Handoff.efi" + (b" -retry" if retry else b"")
-            talk(qemu, trace, line, b"A05 loader  Leaving UEFI boot services.")
+            launch_handoff(qemu, trace, b" -retry" if retry else b"")
             expected = RETRY if retry else HANDOFF
             wait_for_marker(qemu, trace, expected, time.monotonic() + TIMEOUT)
             command("stop")
@@ -115,7 +119,7 @@ def exercise(qemu, endpoint, trace, fixture, level, case, stride, shot):
         return last
 
 
-def run(directory, firmware, board, model, shot, interactive, handoff_shot, ram_shape="mblocks"):
+def prepare_shell(directory, board, model, ram_shape):
     prefix = check_board_model(directory, model)
     machine = directory / "machine.dtb"
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
@@ -123,6 +127,11 @@ def run(directory, firmware, board, model, shot, interactive, handoff_shot, ram_
     template = directory / "template.dtb"
     make_fixture(board or machine, template, ram_shape)
     put(template, "/serial@11002000", "status", "disabled", kind="s")
+    return prefix, machine, template
+
+
+def run(directory, firmware, board, model, shot, interactive, handoff_shot, ram_shape="mblocks"):
+    prefix, machine, template = prepare_shell(directory, board, model, ram_shape)
     entry = directory / "entry.bin"
     fixture = directory / "shell.dtb"
     cases = ("native",) if interactive else ("native", "padded", "exit", "retry", *INVALID)

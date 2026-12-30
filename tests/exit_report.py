@@ -6,7 +6,8 @@ import zlib
 from check_phone_framebuffer import BASE
 from expanded_memory import combine
 from memory_report import PAGE, REPORT_BYTES, check_map, read_inventory, report_register
-from qemu_signals import APPLICATION, EXIT_EVENT, EXITED, HANDOFF_OK, LOADER, STALE_KEY
+from qemu_signals import (APPLICATION, EXIT_EVENT, EXITED, HANDOFF_ERROR, HANDOFF_OK, LOADER,
+                          RAM_READY, RAM_WRITTEN, STALE_KEY)
 
 HEADER = struct.Struct("<8s15Q")
 DESCRIPTOR = struct.Struct("<I4x4Q")
@@ -36,7 +37,7 @@ def descriptors(data, width, regions):
     return records
 
 
-def verify_exit(command, endpoint, fixture, regions, pcs, pitch, retry):
+def inspect_exit(command, endpoint, fixture, regions, pcs, pitch, retry, status_expected=0):
     dump = endpoint.with_suffix(".handoff")
 
     def read(address, size):
@@ -52,7 +53,7 @@ def verify_exit(command, endpoint, fixture, regions, pcs, pitch, retry):
     (signature, system, image, image_size, fb, row, length, key, width, version, attempts,
      events, extra, original_key, year, status) = HEADER.unpack(read(base, HEADER.size))
     if (signature != b"A05EBS01" or base % PAGE or fb != BASE or row != pitch or
-            not 0 < length <= MAX_MAP or version != 1 or not image_size or status or
+            not 0 < length <= MAX_MAP or version != 1 or not image_size or status != status_expected or
             events != 1 or attempts != 1 + retry or not 1900 <= year <= 9999):
         raise ValueError("Invalid post-exit state or runtime clock")
     if bool(extra) != retry or (original_key != key) != retry or extra % PAGE:
@@ -71,7 +72,7 @@ def verify_exit(command, endpoint, fixture, regions, pcs, pitch, retry):
             raise ValueError("Retry allocation overlaps the map")
     # A05SelfTest has returned by the time the new application is loaded.
     # Its former pages can legitimately be reused as boot-services data.
-    loader = (LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK)
+    loader = (LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, RAM_READY, RAM_WRITTEN, HANDOFF_ERROR)
     original = [pc for stage, pc in pcs.items() if stage not in loader]
     check_map(read(base + HEADER.size, REPORT_BYTES), read_inventory(fixture), 0x6e000000, regions, original)
     for stage, pc in pcs.items():
@@ -98,6 +99,12 @@ def verify_exit(command, endpoint, fixture, regions, pcs, pitch, retry):
     table_crc(table, b"RUNTSERV")
     clock, = struct.unpack_from("<Q", table, 24)
     contains(clock, 4, (5,))
+    return base, records, attempts, events
+
+
+def verify_exit(command, endpoint, fixture, regions, pcs, pitch, retry):
+    _, records, attempts, events = inspect_exit(command, endpoint, fixture, regions, pcs, pitch, retry)
+    dump = endpoint.with_suffix(".handoff")
     # The bar lies in the upper margin above the console. It is drawn by
     # the loader without GOP after the success return, using the saved pitch.
     command("pmemsave", {"val": BASE + pitch * 95, "size": pitch * 18, "filename": str(dump)})

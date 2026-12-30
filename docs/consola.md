@@ -60,6 +60,35 @@ Al finalizar ya no se puede escribir en la Shell. El cargador consulta la hora m
 
 El [verificador](../tests/exit_report.py) lee en `x19` la dirección del informe de 128 bytes. En la misma página se guarda el mapa de la primera aplicación y en las 16 siguientes se reserva espacio para el mapa final. La prueba contrasta los rangos, el tipo de memoria del cargador y de las tablas, las dos sumas CRC, la retirada de las interfaces de arranque y la posición de la franja. El código de A05SelfTest se comprueba contra el primer mapa porque sus páginas se pueden reasignar cuando la aplicación devuelve el control.
 
-Esta prueba finaliza en la aplicación de laboratorio. Todavía queda arrancar un sistema operativo y comprobar el traspaso físico.
+Esta prueba finaliza en la aplicación de laboratorio. El [ensayo con Linux](linux.md) comprueba por separado el traspaso a un sistema operativo en QEMU.
 
 El formato y el paso de fila se proporcionan expresamente para QEMU. Queda pendiente medirlos en el traspaso real de LK. La captura procede de la memoria de la máquina virtual. El panel del SM-A055M, el controlador de pantalla MediaTek y la entrada física todavía necesitan pruebas. El [empaquetador](paquetes.md) rechaza este perfil.
+
+## Probar cada palabra libre
+
+En [este arranque DEBUG con dos rangos de 2 GiB](results/qemu-ram-ranks.json), el cargador comprobó **3 766 034 432 bytes** libres después de salir de los servicios de arranque. Son 919 442 páginas de 4096 bytes en 26 regiones. En EL1 y EL2 se verificaron por separado las 470 754 304 palabras de 64 bits. El resultado corresponde a la máquina virtual. El A05 físico sigue pendiente de prueba.
+
+La Shell había contado 919 498 páginas libres al pedir `memmap` como primer comando. El ensayo de la captura anterior consulta el modo de texto y ejecuta `echo` antes de `memmap`, y obtuvo 919 497 páginas. Después se carga otra aplicación y se reserva espacio para el mapa definitivo. La cobertura de la prueba se calcula sobre ese último mapa.
+
+Se completaron 24 ensayos sin discrepancias y cuatro controles con un error provocado. El árbol sintético y el de fábrica dieron los mismos recuentos en EL1 y EL2. Cada cifra es el número de páginas que se escribieron y se leyeron dos veces.
+
+| Descripción de RAM | DEBUG | RELEASE |
+| --- | ---: | ---: |
+| 20 intervalos de LK | 919 441 | 919 463 |
+| Dos rangos de 2 GiB | 919 442 | 919 464 |
+| Un rango de 4 GiB | 919 442 | 919 464 |
+
+Para repetir la prueba usar el mismo FD de Shell, un anfitrión Linux de 64 bits little-endian, un compilador C nativo (`cc`) y al menos 4 GiB libres en `/dev/shm`, además de la memoria del emulador. Cada ejecución crea un archivo temporal privado de RAM compartida y lo elimina al cerrar QEMU. No se conecta almacenamiento del teléfono.
+
+```sh
+python3 tests/check_phone_ram.py --a05-emulator "$EMU" --ram-shape ranks "$FD" \
+  --report build/a05-ram.json
+python3 tests/check_phone_ram.py --a05-emulator "$EMU" --ram-shape ranks "$FD" \
+  --inject --report build/a05-ram-fault.json
+```
+
+1. [El arnés](../tests/check_phone_ram.py) abre la Shell y ejecuta `A05Handoff.efi -ramtest`. La aplicación espera una señal del arnés. Si se ejecuta a mano en la consola interactiva, se quedará esperando. El anfitrión detiene la máquina, comprueba la salida de servicios y coteja cada descriptor con el DTB antes de dar la señal.
+2. [El cargador AArch64](../A05Pkg/Applications/Handoff/RamTest.c) escribe en todas las páginas de tipo [EfiConventionalMemory](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html#memory-allocation-services). En cada palabra de 64 bits guarda su dirección física combinada con una máscara mediante XOR. Las regiones permanecen escritas a la vez para que dos direcciones que compartan memoria produzcan un error. El cargador lee cada valor, escribe su complemento y vuelve a leerlo.
+3. En cada patrón, [un segundo programa](../tests/fixtures/read-guest-ram.c) contrasta de forma independiente todas las palabras usando el [archivo de memoria de QEMU](https://www.qemu.org/docs/master/system/invocation.html). Se comprueban 1 064 886 272 bytes situados a partir de `0x100000000` en el caso DEBUG con dos rangos. La RAM empieza en `0x40000000`, por lo que el último GiB de la máquina utiliza direcciones de más de 32 bits.
+4. El anfitrión compara también las reservas y los huecos fuera de los bancos. Se verifica aparte la reserva de pantalla de 16 449 536 bytes y la única franja permitida tras el éxito. La palabra situada justo debajo de la pantalla pertenece a la memoria libre y recibe ambos patrones.
+5. Con `--inject` el anfitrión cambia un único bit de la última palabra libre después de comprobar el primer patrón, con QEMU detenido. Se exige que el cargador indique la dirección exacta, el valor esperado, el valor leído y `EFI_DEVICE_ERROR`. [En el control DEBUG](results/qemu-ram-fault.json) se detectó el cambio en `0x13f8a7ff8` desde ambos niveles de excepción.
