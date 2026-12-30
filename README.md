@@ -1,6 +1,8 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El firmware objetivo es AARCH64. El arranque del teléfono está pendiente.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El controlador de diagnóstico llega a DXE en QEMU. El arranque de EDK II en el teléfono sigue sin confirmarse.
+
+> **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Se reportó una posible pérdida de datos al volver a iniciar Android. Restaurar solo `boot` no garantiza conservar los datos. Las pruebas siguientes se ejecutan en la PC.
 
 ## Compilar y probar el código de diagnóstico
 
@@ -91,9 +93,9 @@ DXE también escribe franjas blancas y negras en el primer MiB del framebuffer h
 
 Agregar `--disable-uart` a la prueba comprueba que la compilación de pantalla llega a DXE incluso si el DTB declara UART0 deshabilitado.
 
-## Preparar la prueba física y la restauración
+## Verificar paquetes en la PC
 
-Antes de cambiar `boot`, confirmar con ADB el modelo `SM-A055M`, el estado `unlocked` y la versión instalada con `adb shell getprop ro.build.PDA`. Extraer el `boot.img` original del AP correspondiente a esa versión y preparar ambos paquetes antes de entrar a Download Mode:
+Para reproducir el empaquetado sin conectar el teléfono, extraer el `boot.img` original del AP de la misma versión y mantener las imágenes fuera del repositorio.
 
 ```sh
 python tools/package_boot_v4.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD --output local/boot-lab.img
@@ -101,6 +103,6 @@ python tools/package_boot_tar.py --boot local/boot-lab.img --output local/AP-lab
 python tools/package_boot_tar.py --boot local/stock/boot.img --output local/AP-stock-boot.tar
 ```
 
-Cada TAR contiene solo `boot.img`. Usar exclusivamente la ranura AP, con el resto de ranuras vacías y sin reparticionar ni borrar el almacenamiento. Confirmar que se puede regresar a Download Mode mediante los botones antes de instalar la imagen de diagnóstico. Para restaurar, cargar el TAR original del mismo modo y verificar con ADB que Android termine de arrancar (`sys.boot_completed=1`) y reporte la versión esperada. El SHA-256 del `boot.img` original de la unidad de prueba TCE (`A055MUBUGDZB2`) es `40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4`. Mantener los archivos de fábrica y los TAR fuera del repositorio.
+Cada TAR generado por el proyecto contiene solo `boot.img`. El AP completo de fábrica de TCE `A055MUBUGDZB2` también contiene `userdata.img.lz4`. El SHA-256 del `boot.img` original es `40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4`.
 
-Registrar por separado el resultado de la escritura, lo observado en el teléfono y el arranque de Android tras la restauración. Un resultado exitoso de la herramienta de flasheo solo confirma la escritura. La ausencia de franjas tampoco descarta el arranque del firmware si el cargador no deja el panel inicializado.
+La herramienta de flasheo comunicó éxito en ambas operaciones. No se hizo una lectura posterior de la partición. Hay que distinguir el resultado del transporte, el arranque de Android (`sys.boot_completed=1`), la conservación de los datos y una señal propia de EDK II. Ninguno de estos resultados demuestra los demás.
