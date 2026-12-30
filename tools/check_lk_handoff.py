@@ -118,7 +118,64 @@ def check_nodes(report, listing):
     require(actual == expected, "Live device-tree property names or sizes differ from the fixture")
 
 
-def collect(adb, serial):
+def memory_ledger(handoff):
+    """Show that free mblocks and reservations partition the physical span."""
+    intervals = [(a, n) for a, n in handoff.banks if n]
+    intervals.extend((a, n) for a, n, _, _ in handoff.reservations)
+    start = 0x40000000
+    cursor = start
+    for address, length in sorted(intervals):
+        require(address == cursor and length > 0 and (address | length) % 4096 == 0,
+                "Gap, overlap or unaligned LK memory interval")
+        cursor += length
+    require(cursor == 0x140000000, "The reference device must cover exactly 4 GiB")
+    return {
+        "start": hex(start), "end_exclusive": hex(cursor), "physical_bytes": cursor - start,
+        "lk_no_map_bytes": sum(n for _, n, mapped, _ in handoff.reservations if not mapped),
+        "lk_mapped_reserved_bytes": sum(n for _, n, mapped, _ in handoff.reservations if mapped),
+    }
+
+
+def android_memory(log, counters, physical):
+    """Check Linux's present and managed pages without assuming the live /memory/reg."""
+    ranks = re.findall(r"\bdram_size\s+(\d+)\s+(0x[0-9a-fA-F]+)i?[ \t]*$", log.replace("\r", ""), re.M)
+    require([(int(i), int(n, 16)) for i, n in ranks] == [(0, 2 << 30), (1, 2 << 30)],
+            "Unexpected or missing DRAM sizes in the retained LK log")
+    counters = counters.replace("\r", "").strip()
+    lines = counters.splitlines()
+    require(lines and lines[0] == "4096", "Unexpected Android page size")
+    totals = re.findall(r"^MemTotal:\s+(\d+) kB[ \t]*$", counters, re.M)
+    require(len(totals) == 1, "Missing or duplicate Android MemTotal")
+    zones = re.split(r"^Node \d+, zone\s+(\w+)[ \t]*$", counters, flags=re.M)
+    cursor = 0x40000000 // 4096
+    managed = 0
+    populated = []
+    for name, block in zip(zones[1::2], zones[2::2]):
+        def number(key):
+            values = re.findall(r"^[ \t]*" + key + r"[ \t]+(\d+)[ \t]*$", block, re.M)
+            require(len(values) == 1, "Missing or duplicated Android zone counter")
+            return int(values[0])
+
+        present = number("present")
+        available = number("managed")
+        require(available <= present == number("spanned"), "Inconsistent Android zone")
+        if not present:
+            continue
+        require(number("start_pfn:") == cursor, "Discontinuous Android RAM zones")
+        cursor += present
+        managed += available
+        populated.append({"zone": name, "present_pages": present, "managed_pages": available})
+    require(cursor * 4096 == 0x40000000 + physical and managed * 4 == int(totals[0]),
+            "Linux page counts disagree with physical RAM or MemTotal")
+    return {
+        "dram_bytes": [int(size, 16) for _, size in ranks],
+        "zones": populated,
+        "managed_bytes": managed * 4096,
+        "memtotal_kib": int(totals[0]),
+    }
+
+
+def collect(adb, serial, ram=False):
     def shell(command):
         result = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, timeout=20)
         require(result.returncode == 0, "ADB read failed. Check the selected connection and permissions.")
@@ -134,6 +191,9 @@ def collect(adb, serial):
     listing = shell('stat -c "%s %n" /proc/device-tree/chosen/atag,videolfb '
                     '/proc/device-tree/chosen/linux,initrd-* /proc/device-tree/reserved-memory/mblock-*/reg '
                     '/proc/device-tree/reserved-memory/mblock-*/no-map')
+    if ram:
+        counters = shell("getconf PAGESIZE && grep ^MemTotal: /proc/meminfo && cat /proc/zoneinfo")
+        return log, listing, counters
     return log, listing
 
 
@@ -151,6 +211,7 @@ def compare(observed, expected):
         "ramdisk_bytes": observed.initrd[1] - observed.initrd[0],
         "framebuffer_base": hex(observed.display[0]),
         "framebuffer_bytes": observed.display[3],
+        "ram_span": memory_ledger(observed),
     }
 
 
@@ -160,16 +221,23 @@ def main():
     source.add_argument("--serial", help="ADB target. Reads one retained stock boot log and DT node metadata.")
     source.add_argument("--log", type=Path, help="Local text containing exactly one stock LK boot.")
     parser.add_argument("--adb", default="adb", help="ADB binary. WSL can use adb.exe.")
+    parser.add_argument("--ram", action="store_true", help="Also reconcile live Android zones with LK")
     args = parser.parse_args()
+    if args.ram and not args.serial:
+        parser.error("--ram requires a live --serial target")
     try:
         if args.log:
             log, nodes = args.log.read_text(encoding="utf-8-sig", errors="replace"), None
+        elif args.ram:
+            log, nodes, counters = collect(args.adb, args.serial, ram=True)
         else:
             log, nodes = collect(args.adb, args.serial)
         observed = parse(log)
         result = compare(observed, reference())
         if nodes is not None:
             check_nodes(observed, nodes)
+        if args.ram:
+            result["android"] = android_memory(log, counters, result["ram_span"]["physical_bytes"])
         print(json.dumps({**result, "live_node_metadata_checked": nodes is not None}, indent=2))
     except ValueError as error:
         parser.error(str(error))

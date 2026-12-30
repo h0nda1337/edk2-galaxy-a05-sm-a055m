@@ -13,7 +13,7 @@ from check_phone_framebuffer import (BASE, CANARY, CPU, DTB_ADDRESS, FIXTURES, K
                                      TIMEOUT, machine_args, make_fixture, run_case, verify_handoff,
                                      write_entry)
 from check_phone_services import check_board_model, put, read
-from expanded_memory import HARNESS, combine, expected_map
+from expanded_memory import HARNESS, add_ram_shape, combine, expected_map
 from linux_initramfs import prepare_debian
 from linux_output import LAST, MAX_SERIAL, PANIC, check_output
 from linux_stock import prepare_stock
@@ -177,7 +177,8 @@ def boot(directory, firmware, emulator, payload, lk, virt, entry, level, prefix,
     return result
 
 
-def run(directory, firmware, emulator, source, board, negative, control, shot, padded):
+def run(directory, firmware, emulator, source, board, negative, control, shot, padded,
+        ram_shape="mblocks"):
     data = firmware.read_bytes()
     if inspect_fd(data).profile != "qemu-linux":
         raise ValueError("Expected qemu-linux lab firmware")
@@ -191,7 +192,7 @@ def run(directory, firmware, emulator, source, board, negative, control, shot, p
         subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", board,
                         FIXTURES / "a05m-base.dts"], check=True)
     lk, entry = directory / "lk.dtb", directory / "entry.bin"
-    make_fixture(board, lk)
+    make_fixture(board, lk, ram_shape)
     put(lk, "/serial@11002000", "status", "disabled", kind="s")
     stride = make_console(lk, 'padded' if padded else 'native')
     put(lk, HARNESS, "a05,linux-test")
@@ -215,6 +216,7 @@ def run(directory, firmware, emulator, source, board, negative, control, shot, p
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_ram_shape(parser)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("source", type=Path, help="Stock boot image directory or --debian kernel file")
     parser.add_argument("--debian", action="store_true", help="Run the Debian kernel and project PID 1")
@@ -230,7 +232,8 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         report = run(Path(temporary), args.firmware.resolve(strict=True),
                      args.a05_emulator.resolve(strict=True), args.source, args.dtb,
-                     () if args.boot_only else REJECTED, args.debian, args.capture, args.padded)
+                     () if args.boot_only else REJECTED, args.debian, args.capture, args.padded,
+                     args.ram_shape)
     if args.report:
         with args.report.open("x", encoding="utf-8") as out:
             json.dump(report, out, indent=2)

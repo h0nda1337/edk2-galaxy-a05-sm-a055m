@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from check_lk_handoff import PREFIX, check_nodes, collect, compare, parse, reference
+from check_lk_handoff import (PREFIX, android_memory, check_nodes, collect, compare,
+                              memory_ledger, parse, reference)
 
 
 def sample(report):
@@ -65,6 +66,51 @@ class LkHandoffTest(unittest.TestCase):
                     self.nodes.split("\n", 1)[1], self.nodes + "\n" + self.nodes):
             with self.assertRaises(ValueError):
                 check_nodes(self.overlay, bad)
+
+    def test_complete_dram(self):
+        ledger = memory_ledger(self.overlay)
+        self.assertEqual(ledger["physical_bytes"], 4 << 30)
+        self.assertEqual(ledger["lk_no_map_bytes"] + ledger["lk_mapped_reserved_bytes"], 487337984)
+        for bad in (self.overlay.banks[1:], self.overlay.banks + self.overlay.banks[:1],
+                    self.overlay.banks[:-1]):
+            with self.assertRaises(ValueError):
+                memory_ledger(replace(self.overlay, banks=bad))
+
+
+class AndroidMemoryTest(unittest.TestCase):
+    ranks = "[123] dram_size 0 0x80000000i\n[123] dram_size 1 0x80000000i\n"
+    zones = """4096
+MemTotal:        3749700 kB
+Node 0, zone    DMA32
+        spanned  786432
+        present  786432
+        managed  696182
+  start_pfn:           262144
+Node 0, zone    Normal
+        spanned  262144
+        present  262144
+        managed  241243
+  start_pfn:           1048576
+Node 0, zone    Movable
+        spanned  0
+        present  0
+        managed  0
+"""
+
+    def test_matches(self):
+        actual = android_memory(self.ranks, self.zones, 4 << 30)
+        self.assertEqual(actual["managed_bytes"], 3749700 * 1024)
+        self.assertEqual(sum(z["present_pages"] for z in actual["zones"]), 1 << 20)
+
+    def test_inconsistent(self):
+        for old, new in (("4096", "16384"), ("3749700", "3749696"), ("1048576", "1048577"),
+                         ("managed  0", "managed  1"), ("present  786432", "present  786431"),
+                         ("managed  241243", "managed  241243\nmanaged  241243")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                android_memory(self.ranks, self.zones.replace(old, new), 4 << 30)
+        for ranks in ("", self.ranks * 2, self.ranks.replace("80000000", "70000000")):
+            with self.assertRaises(ValueError):
+                android_memory(ranks, self.zones, 4 << 30)
 
 
 class AdbSelectionTest(unittest.TestCase):

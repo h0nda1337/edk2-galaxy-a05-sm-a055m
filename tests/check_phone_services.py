@@ -61,7 +61,7 @@ def virtual_devices(directory, tree, level):
         put(tree, target, prop, *read(machine, original, prop, kind), kind=kind)
 
 
-def exercise(directory, firmware, board, mode, board_model=None):
+def exercise(directory, firmware, board, mode, board_model=None, ram_shape="mblocks"):
     prefix = check_board_model(directory, board_model) if board_model else b""
     expanded = mode == "qemu-ram"
     board_gic = mode == "board" or expanded
@@ -69,7 +69,7 @@ def exercise(directory, firmware, board, mode, board_model=None):
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                     FIXTURES / "a05m-base.dts"], check=True)
     template = directory / "template.dtb"
-    make_fixture(board or machine, template)
+    make_fixture(board or machine, template, ram_shape)
     put(template, "/serial@11002000", "status", "disabled", kind="s")
     entry = directory / "entry.bin"
     fixture = directory / "services.dtb"
@@ -130,6 +130,7 @@ def exercise(directory, firmware, board, mode, board_model=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    expanded_memory.add_ram_shape(parser)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--profile", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram"), required=True)
@@ -142,7 +143,8 @@ def main():
         parser.error("qemu-ram requires the separate --a05-emulator")
     with tempfile.TemporaryDirectory() as temporary:
         model = args.a05_emulator.resolve(strict=True) if args.a05_emulator else None
-        exercise(Path(temporary), args.firmware.resolve(strict=True), args.dtb, args.profile, model)
+        exercise(Path(temporary), args.firmware.resolve(strict=True), args.dtb, args.profile, model,
+                 args.ram_shape)
 
 
 if __name__ == "__main__":

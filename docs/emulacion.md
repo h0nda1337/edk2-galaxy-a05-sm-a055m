@@ -57,6 +57,26 @@ También se puede pasar un archivo de texto local con `--log RUTA_PRIVADA` en lu
 
 En el equipo probado coincidieron las 21 entradas de RAM, una de longitud cero, las 24 reservas, 17 con `no-map`, y el ramdisk de 12 436 757 bytes. Coincidieron también la base del framebuffer, el indicador de detección, la frecuencia registrada, la reserva de vídeo y el nombre de panel. Tanto el destino anunciado por LK como la última línea de salto indicaron `0x40080000`. La reserva `dtb_addr_mrdump` empieza en `0x4bc80000`. El valor real de `x0` al entrar en el firmware propio sigue pendiente de medición.
 
+## Cuánta RAM tiene el A05
+
+Para repetir la [medición con Android de fábrica](results/android-ram.json) en el SM-A055M, usar la misma conexión ADB seleccionada arriba. El parámetro `--ram` añade la lectura de `getconf PAGESIZE`, `/proc/zoneinfo` y el campo `MemTotal` de `/proc/meminfo`.
+
+```sh
+python3 tools/check_lk_handoff.py --serial "$ANDROID_SERIAL" --ram
+```
+
+El registro conservado de LK indica dos bloques de 2 GiB. La suma de los intervalos libres y las reservas cubre `[0x40000000, 0x140000000)` exactamente una vez. El mapa del cargador y los [contadores de zonas de Linux](https://docs.kernel.org/mm/physical_memory.html) corresponden a momentos distintos del arranque.
+
+| Concepto | MiB |
+| --- | ---: |
+| 20 intervalos no vacíos de LK | 3631,238 |
+| 17 reservas de LK con `no-map` | 174,695 |
+| 7 reservas de LK sin `no-map` | 290,066 |
+| DRAM física | **4096,000** |
+| `MemTotal` en Android ya iniciado | 3661,816 |
+
+Las zonas DMA32 y Normal sumaron 1 048 576 páginas presentes de 4096 bytes. De ellas, Android administraba 937 425 páginas en el momento de la lectura. La cifra equivale a los 3 749 700 KiB de `MemTotal`. La lectura de `/memory/reg` está restringida en este teléfono. Estos datos permiten comprobar el tamaño total y los límites, pero dejan abierta la forma exacta del árbol que recibe SEC.
+
 ## Cuánta RAM ve el firmware
 
 | Medición del caso `native` | Resultado |
@@ -88,3 +108,27 @@ En el caso de referencia se midieron 929 597 páginas de 4 KiB en 58 descriptore
 La [comprobación independiente](../tests/expanded_memory.py) extrae los bancos, el initrd, el mapa de reservas de la cabecera y los nodos habilitados de memoria reservada. Añade los rangos ocupados por el FD y el DTB. Contrasta página por página los límites de los intervalos con las asignaciones y reservas declaradas por UEFI. La traza también debe situar los marcadores de DXE, BDS y la aplicación dentro de descriptores de código.
 
 Por árbol y compilación se prueban 54 casos, 22 con retorno satisfactorio de la aplicación. Los casos extra incluyen reservas solapadas sin alineación de página, una reserva por encima de 4 GiB en la cabecera del DTB, ausencia de la marca del arnés y bancos fuera de la máquina. Se dejan guardas en los extremos de las reservas de prueba. Con los dos árboles en DEBUG y RELEASE se completaron 216 casos, incluidas 88 ejecuciones de la aplicación. Estos recuentos corresponden al emulador.
+
+## Tres formas de representar los mismos 4 GiB
+
+`check_phone_framebuffer.py`, `check_phone_services.py`, `check_phone_shell.py` y `check_phone_linux.py` aceptan `--ram-shape`. El arnés conserva todas las reservas y comprueba que cambiar la descripción de DRAM deja los mismos intervalos utilizables, con las mismas direcciones iniciales y finales. Si falta una reserva y la operación expone memoria adicional, se interrumpe la prueba antes de arrancar QEMU.
+
+| Opción | Entrada de SEC | Páginas EFI | Reserva en la Shell | Total de `memmap` |
+| --- | --- | ---: | ---: | ---: |
+| `mblocks` (por defecto) | 20 rangos no vacíos y uno vacío | 929 597 | 25,371 MiB | 3605,867 MiB |
+| `ranks` | 2 × 2 GiB | 1 048 576 | 490,133 MiB | 3605,867 MiB |
+| `contiguous` | 1 × 4 GiB | 1 048 576 | 490,133 MiB | 3605,867 MiB |
+
+En el primer caso las reservas de LK ya quedan fuera de los intervalos de entrada. En los otros dos, SEC recibe toda la DRAM y las excluye en el mapa EFI. Por eso el [resultado con dos rangos](assets/qemu-shell-ranks.png) conserva las mismas 919 497 páginas disponibles que la [captura con los mblocks](assets/qemu-shell.png) en DEBUG. La contabilidad del [perfil Linux](linux.md) incluye además los 10 MiB de registros reservados mediante el árbol del sistema operativo.
+
+```sh
+SHELL_FD=build/sec-phone-services-qemu-shell/Build/GalaxyA05-LabShell/DEBUG_GCC/FV/A05_LAB_SHELL.fd
+for shape in mblocks ranks contiguous
+do
+  python3 tests/check_phone_shell.py --a05-emulator "$EMU" --ram-shape "$shape" "$SHELL_FD"
+done
+```
+
+Las variantes `ranks` y `contiguous` se ensayaron con ambos árboles en DEBUG y RELEASE. Se completaron 512 casos del diagnóstico mínimo, 432 de RAM ampliada, 272 de Shell y 32 arranques de Linux. El kernel de Samsung llegó a la primera etapa de Android y reprodujo el fallo posterior descrito en la [prueba del kernel](linux.md).
+
+El perfil físico de diagnóstico conserva su límite de 64 MiB para DXE en todas las variantes. Ninguna de estas mediciones confirma la ejecución de EDK II en el teléfono.

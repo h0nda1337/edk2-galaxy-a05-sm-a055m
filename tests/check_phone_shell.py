@@ -15,7 +15,7 @@ from check_phone_framebuffer import (BASE, CANARY, CPU, DTB_ADDRESS, FIXTURES, K
                                      TIMEOUT, configure_case, machine_args, make_fixture, run_case,
                                      verify_handoff, write_entry)
 from check_phone_services import check_board_model, put
-from expanded_memory import expected_map
+from expanded_memory import add_ram_shape, expected_map
 from exit_report import verify_exit
 from memory_report import read_inventory, verify_memory
 from qemu_monitor import monitor
@@ -115,13 +115,13 @@ def exercise(qemu, endpoint, trace, fixture, level, case, stride, shot):
         return last
 
 
-def run(directory, firmware, board, model, shot, interactive, handoff_shot):
+def run(directory, firmware, board, model, shot, interactive, handoff_shot, ram_shape="mblocks"):
     prefix = check_board_model(directory, model)
     machine = directory / "machine.dtb"
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                     FIXTURES / "a05m-base.dts"], check=True)
     template = directory / "template.dtb"
-    make_fixture(board or machine, template)
+    make_fixture(board or machine, template, ram_shape)
     put(template, "/serial@11002000", "status", "disabled", kind="s")
     entry = directory / "entry.bin"
     fixture = directory / "shell.dtb"
@@ -166,6 +166,7 @@ def run(directory, firmware, board, model, shot, interactive, handoff_shot):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_ram_shape(parser)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--a05-emulator", type=Path, required=True)
@@ -183,7 +184,7 @@ def main():
         parser.error("Use a .png destination")
     with tempfile.TemporaryDirectory() as temporary:
         run(Path(temporary), image, args.dtb, args.a05_emulator.resolve(strict=True),
-            args.capture, args.interactive, args.capture_handoff)
+            args.capture, args.interactive, args.capture_handoff, args.ram_shape)
 
 
 if __name__ == "__main__":

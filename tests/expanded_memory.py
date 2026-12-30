@@ -10,6 +10,34 @@ FAIL = ("missing-harness", "disabled-harness", "wrong-harness", "unmarked-harnes
         "ram-below-machine", "ram-above-machine")
 GUARDS = {"high-reservations": (0x111228000, 0x11122BFFC),
           "reserve-map": (0x122220000, 0x122222FFC)}
+SHAPES = {
+    "mblocks": None,
+    "ranks": "0 40000000 0 80000000 0 c0000000 0 80000000".split(),
+    "contiguous": "0 40000000 1 0".split(),
+}
+
+
+def add_ram_shape(parser):
+    parser.add_argument("--ram-shape", choices=tuple(SHAPES), default="mblocks",
+                        help="LK mblocks, two 2 GiB DRAM ranks, or one 4 GiB range")
+
+
+def select_shape(tree, shape, fd, dtb):
+    """The live /memory/reg bytes are unknown. Exercise equivalent encodings."""
+    cells = SHAPES[shape]
+    if not cells:
+        return
+    before = expected_map(tree, fd, dtb)
+    subprocess.run(["fdtput", "-tx", tree, "/memory", "reg", *cells], check=True)
+    after = expected_map(tree, fd, dtb)
+
+    def usable(ranges):
+        return [(a, b) for a, b, reserved in ranges if not reserved]
+
+    if (usable(before) != usable(after) or
+            sum(b - a for a, b, _ in before) != 3807629312 or
+            sum(b - a for a, b, _ in after) != 4 << 30):
+        raise ValueError("Representing physical DRAM changed usable RAM or lost an LK reservation")
 
 
 def prepare_lab(tree, case):

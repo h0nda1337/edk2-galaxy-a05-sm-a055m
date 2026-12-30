@@ -1,0 +1,40 @@
+{
+  "reference": "A055MUBUGDZB2",
+  "nonempty_banks": 20,
+  "declared_bytes": 3807629312,
+  "reservations": 24,
+  "no_map": 17,
+  "kernel_jump": "0x40080000",
+  "dtb_reservation": "0x4bc80000",
+  "ramdisk_bytes": 12436757,
+  "framebuffer_base": "0x75e50000",
+  "framebuffer_bytes": 16449536,
+  "ram_span": {
+    "start": "0x40000000",
+    "end_exclusive": "0x140000000",
+    "physical_bytes": 4294967296,
+    "lk_no_map_bytes": 183181312,
+    "lk_mapped_reserved_bytes": 304156672
+  },
+  "android": {
+    "dram_bytes": [
+      2147483648,
+      2147483648
+    ],
+    "zones": [
+      {
+        "zone": "DMA32",
+        "present_pages": 786432,
+        "managed_pages": 696182
+      },
+      {
+        "zone": "Normal",
+        "present_pages": 262144,
+        "managed_pages": 241243
+      }
+    ],
+    "managed_bytes": 3839692800,
+    "memtotal_kib": 3749700
+  },
+  "live_node_metadata_checked": true
+}

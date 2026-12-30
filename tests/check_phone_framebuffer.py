@@ -62,12 +62,13 @@ def expected_pixels(case, services=False):
     return guard + data + guard
 
 
-def make_fixture(source, output):
+def make_fixture(source, output, ram_shape="mblocks"):
     """Apply the loader's observed memory map to a full or standalone test tree."""
     overlay = output.with_suffix(".dtbo")
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", overlay,
                     FIXTURES / "a05m-lk.dtso"], check=True)
     subprocess.run(["fdtoverlay", "-i", source, "-o", output, overlay], check=True)
+    expanded_memory.select_shape(output, ram_shape, KERNEL_ADDRESS, DTB_ADDRESS)
 
 
 def write_entry(path, hold=None, prefix=b""):
@@ -251,12 +252,16 @@ def configure_case(path, case):
         put("/memory", "reg", "0", "40000000", "0", "bc80000", "1", "0", "0", "3ffff000")
     elif case in ("trim-high-bank", "omit-high-bank"):
         cells = subprocess.check_output(["fdtget", "-t", "x", path, "/memory", "reg"], text=True).split()
-        if cells[-4:] != ["0", "ffc00000", "0", "403ff000"]:
-            raise ValueError("Unexpected high bank in the A05 test handoff")
-        if case == "trim-high-bank":
-            cells[-1] = "203ff000"
+        if cells in (expanded_memory.SHAPES["ranks"], expanded_memory.SHAPES["contiguous"]):
+            end = 0x120000000 if case == "trim-high-bank" else 0x100000000
+            cells[-2:] = ["0", f"{end - int(cells[-3], 16):x}"]
+        elif cells[-4:] == ["0", "ffc00000", "0", "403ff000"]:
+            if case == "trim-high-bank":
+                cells[-1] = "203ff000"
+            else:
+                del cells[-4:]
         else:
-            del cells[-4:]
+            raise ValueError("Unexpected high bank in the A05 test handoff")
         put("/memory", "reg", *cells)
     elif case == "gic-in-pool":
         put("/interrupt-controller", "reg", "0", "6a000000", "0", "40000",
@@ -305,6 +310,7 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    expanded_memory.add_ram_shape(parser)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?", help="Optional factory DTB with overlay 0 applied")
     parser.add_argument("--disable-uart", action="store_true",
@@ -331,7 +337,7 @@ def main():
         subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine_dtb,
                         FIXTURES / "a05m-base.dts"], check=True)
         template = directory / "template.dtb"
-        make_fixture(args.dtb or machine_dtb, template)
+        make_fixture(args.dtb or machine_dtb, template, args.ram_shape)
         if args.disable_uart:
             subprocess.run(["fdtput", "-t", "s", template, "/serial@11002000",
                             "status", "disabled"], check=True)
