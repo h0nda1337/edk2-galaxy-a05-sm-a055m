@@ -6,9 +6,30 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from check_emmc_link import bounds, check_controller, read_report, report
+from check_hs400_board import clock_budget, pad_fields
 
 
 class LinkTest(unittest.TestCase):
+    def test_hs400_static_inputs_are_not_live_measurements(self):
+        board = read_report("a05-hs400-board")
+        self.assertEqual(board["dtb_sha256"], read_report("a05-emmc-link")["board"]["dtb_sha256"])
+        self.assertEqual(clock_budget(), board["wire_limits"])
+        self.assertEqual(clock_budget()["source_hz_if_div2"], [291614000, 400000000])
+        self.assertEqual(clock_budget()["source_hz_if_div4"], [583228000, 800000000])
+        self.assertEqual(board["initial_top_ds"], pad_fields(0x12814))
+        self.assertEqual((board["initial_top_ds"]["dly1"], board["initial_top_ds"]["dly3"]), (10, 20))
+        self.assertEqual([p["denominator"] for p in board["source_choices"]], [1, 1, 6, 14, 8, 4, 10, 16])
+        self.assertEqual([p["name"] for p in board["source_choices"]],
+                         read_report("msdc-clock-map")["gates"][1]["parents"])
+        self.assertEqual(board["call_sites"]["msdc_execute_hs400_tuning"], "mmc_get_ext_csd")
+        self.assertEqual(board["default_and_uhs_pinmux"]["pins_ds"], [0x8301])
+        self.assertEqual(board["req_vcore_property"], 700000)
+        self.assertEqual(board["vmmc_constraint_uv"], [2900000, 3300000])
+        self.assertNotIn("actual_hz", board)
+        for raw in (-1, 0x8000, 0x20, 0x20000):
+            with self.assertRaises(ValueError):
+                pad_fields(raw)
+
     def test_only_the_samsung_layout_can_explain_the_saved_observation(self):
         saved = read_report("a05-emmc-link")
         self.assertEqual(report(saved["board"]), saved)

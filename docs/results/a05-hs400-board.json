@@ -1,0 +1,112 @@
+{
+  "source": "Static SM-A055M configuration. No live clocks, voltages or calibration measured.",
+  "build": "A055MUBUGDZB2",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "source_choices": [
+    {
+      "index": 0,
+      "name": "clk26m",
+      "root": "clk26m",
+      "denominator": 1
+    },
+    {
+      "index": 1,
+      "name": "msdcpll_ck",
+      "root": "msdcpll",
+      "denominator": 1
+    },
+    {
+      "index": 2,
+      "name": "syspll2_d2",
+      "root": "mainpll",
+      "denominator": 6
+    },
+    {
+      "index": 3,
+      "name": "syspll4_d2",
+      "root": "mainpll",
+      "denominator": 14
+    },
+    {
+      "index": 4,
+      "name": "univpll1_d2",
+      "root": "univ2pll",
+      "denominator": 8
+    },
+    {
+      "index": 5,
+      "name": "syspll1_d2",
+      "root": "mainpll",
+      "denominator": 4
+    },
+    {
+      "index": 6,
+      "name": "univpll_d5",
+      "root": "univ2pll",
+      "denominator": 10
+    },
+    {
+      "index": 7,
+      "name": "univpll1_d4",
+      "root": "univ2pll",
+      "denominator": 16
+    }
+  ],
+  "wire_limits": {
+    "minimum_card_hz_ideal": 145807000,
+    "maximum_card_hz_dt": 200000000,
+    "source_hz_if_div2": [
+      291614000,
+      400000000
+    ],
+    "source_hz_if_div4": [
+      583228000,
+      800000000
+    ]
+  },
+  "initial_top_ds": {
+    "initial_word": "0x00012814",
+    "select": 1,
+    "dly1": 10,
+    "dly3": 20
+  },
+  "default_and_uhs_pinmux": {
+    "pins_cmd_dat": [
+      31489,
+      32769,
+      32001,
+      33793,
+      32257,
+      33025,
+      32513,
+      33281,
+      31233
+    ],
+    "pins_clk": [
+      31745
+    ],
+    "pins_ds": [
+      33537
+    ],
+    "pins_rst": [
+      34049
+    ]
+  },
+  "drive_strength_property": 4,
+  "vcore_constraint_uv": [
+    650000,
+    800000
+  ],
+  "req_vcore_property": 700000,
+  "vmmc_constraint_uv": [
+    2900000,
+    3300000
+  ],
+  "call_sites": {
+    "msdc_execute_tuning": "mmc_send_tuning",
+    "msdc_execute_hs400_tuning": "mmc_get_ext_csd",
+    "msdc_drv_probe": "regulator_set_voltage",
+    "msdc_runtime_resume": "regulator_set_voltage",
+    "msdc_runtime_suspend": "regulator_set_voltage"
+  }
+}
