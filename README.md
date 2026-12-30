@@ -16,7 +16,7 @@ El perfil [`emmc-verify`](docs/verificacion-emmc.md) compara 33 MiB por DMA con 
 
 El perfil [`emmc-crc`](docs/muestra-emmc.md) añade una comprobación de los datos contra la imagen de fábrica de `A055MUBUGDZB2` antes de activar DMA. En los [2172 ensayos de QEMU](docs/results/qemu-storage-crc.json) detectó cambios que afectarían por igual a las dos rutas de lectura. Sigue pendiente la prueba física.
 
-El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. Sigue pendiente la medición física de rendimiento.
+El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. Sigue pendiente la medición física de rendimiento.
 
 ## Resultados en el emulador
 

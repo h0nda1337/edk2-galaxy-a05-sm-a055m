@@ -1,0 +1,25 @@
+{
+  "source": "One UI, EL0 CNTFRQ_EL0 and CNTVCT_EL0 bracketed by CLOCK_MONOTONIC_RAW",
+  "model": "SM-A055M",
+  "build": "A055MUBUGDZB2",
+  "samples": [
+    {
+      "hz": 13000000,
+      "ticks": 1306412,
+      "min_ns": 100492846,
+      "max_ns": 100493923
+    },
+    {
+      "hz": 13000000,
+      "ticks": 1306173,
+      "min_ns": 100474461,
+      "max_ns": 100475153
+    },
+    {
+      "hz": 13000000,
+      "ticks": 1309863,
+      "min_ns": 100757615,
+      "max_ns": 100758846
+    }
+  ]
+}

@@ -48,6 +48,34 @@ En una consulta independiente, `dumpsys diskstats` indicó **13 ms** para la ope
 
 Los ensayos físicos de EDK II mantienen la tarjeta en solo lectura. Medir escritura allí requiere reservar y comprobar primero un destino temporal aislado y contar con autorización explícita. La prueba de One UI opera sobre un archivo propio a través del sistema de archivos.
 
+## Presupuesto de tiempo por fila
+
+El [contador del A05](results/android-counter.json) indicó **13 000 000 Hz** desde One UI en `A055MUBUGDZB2`. El [programa de comprobación](../tools/a05_counter.c) leyó `CNTFRQ_EL0` y encerró cada lectura de `CNTVCT_EL0` entre dos llamadas al mismo `CLOCK_MONOTONIC_RAW` de la prueba de Android. Las tres diferencias del contador quedaron dentro de sus intervalos. Es una comprobación de coherencia entre dos interfaces que pueden usar la misma fuente de tiempo. El reloj del bus MSDC0 se analiza [por separado](enlace-emmc.md).
+
+El [perfil de EDK II](../A05Pkg/GalaxyA05.dsc) usa `ArmArchTimerLib` y `ArmGenericTimerVirtCounterLib`. [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) usa la frecuencia obtenida durante el arranque. Si coincide con la de Android, un pulso equivale a unos 76,923 ns. Los máximos siguientes se expresan en pulsos. Se comparan las medianas de tres rondas por separado para cada columna.
+
+| Operación | Solicitudes | Fila completa | p50 | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Lectura 1 MiB | 16 | 753438 | 46744 | 50064 |
+| Lectura 128 KiB | 128 | 1010142 | 7784 | 8508 |
+| Lectura 4 KiB | 256 | 638656 | 2277 | 3016 |
+| Escritura 1 MiB | 16 | 1003823 | 60608 | 78196 |
+| Escritura 128 KiB | 128 | 1209148 | 8024 | 8968 |
+| Escritura 4 KiB | 256 | 394338 | 1484 | 1823 |
+
+La columna de fila completa incluye el trabajo entre solicitudes. El límite es la parte entera de los bytes de la fila multiplicados por los Hz y divididos por los bytes por segundo objetivo. Para una latencia es la parte entera de los ns objetivo multiplicados por los Hz y divididos por mil millones. El firmware redondea el tiempo hacia arriba a ns. Por ejemplo, 46 745 pulsos darían 3 595 770 ns, uno por encima del p50 objetivo de lectura de 1 MiB. Las filas de escritura son requisitos para un futuro ensayo aislado. Los perfiles del teléfono siguen siendo de solo lectura.
+
+```sh
+python3 tools/qd1_limits.py
+python3 tools/qd1_limits.py --hz 62500000
+python3 -m unittest discover -s tests -p 'test_qd1_limits.py'
+python3 tests/check_rounds.py "$fd" --edk2 "$EDK2"
+```
+
+La primera orden recalcula los 18 límites desde los informes de One UI. La segunda ilustra otra frecuencia. La [prueba de límites](../tests/test_qd1_limits.py) verifica con fracciones exactas la igualdad admisible y el primer pulso que la excede. La última orden requiere el árbol de compilación RELEASE de [emmc-gpt](gpt.md), [emmc-verify](verificacion-emmc.md) o [emmc-crc](muestra-emmc.md), el compilador cruzado de la compilación y `qemu-aarch64` en Linux. Usar la ruta del FD dentro de `RELEASE_GCC/FV`. El [ensayo de tiempos](../tests/check_rounds.py) comprueba la sección ejecutable del controlador dentro del FD y vuelve a enlazar `Rounds.obj`, `AutoGen.obj` y las bibliotecas de EDK II con [un reloj y un protocolo de lectura simulados](../tests/ReplayRounds.c).
+
+Pasaron 24 casos por perfil. Cinco usan distintas frecuencias, nueve exceden un solo límite de lectura en un pulso a 13 MHz y diez comprueban errores de datos, tiempo o E/S. En las ejecuciones completas se comprueban el orden de las 1200 lecturas, los desplazamientos, la semilla y el texto del panel. Para la marca 9 se usó una recompilación `e7e4b748` con las mismas [secciones ejecutables](results/emmc-gpt-code.json) que `6f578009`. Para las marcas 10 y 11 se usaron las compilaciones `57fcdba3` y `50a68691`. Los tiempos de estas pruebas son entradas sintéticas. Ningún caso mide el caudal de la eMMC.
+
 ## Repetir la medición en Android
 
 Este paso escribe temporalmente el ejecutable y los datos de prueba en `/data/local/tmp`. Requiere ADB autorizado como usuario shell, un sistema de archivos que admita lecturas directas, páginas de 4096 bytes y al menos 1 GiB libre. El lector no acepta rutas de dispositivo. El comando usa un directorio propio y no modifica el estado del cargador.
@@ -70,6 +98,25 @@ python3 tools/android_read_report.py local/oneui.jsonl
 ```
 
 Para repetir la prueba corta, cambia el argumento del ejecutable a `--candidate-read-test` y agrega `--candidate` al comando de Python. Para medir escritura corta, usa `--candidate-write-test` y `--candidate-write`, respectivamente. Esta última opción escribe otros 99 MiB dentro del mismo archivo temporal. El analizador exige tres rondas completas, rangos de percentiles coherentes y, para la escritura, la cantidad exacta de bytes verificados por fila.
+
+Para volver a comprobar solo el contador, en otra sesión de Bash con `ANDROID_SERIAL` del A05, se puede transferir el ejecutable temporal de la siguiente forma. Este programa no crea archivos de prueba.
+
+```bash
+set -eu
+mkdir -p local
+aarch64-linux-gnu-gcc -static -O2 -std=c11 -Wall -Wextra -Werror -fstack-protector-strong \
+  -o local/a05-counter tools/a05_counter.c
+phone() { adb -s "${ANDROID_SERIAL:?}" "$@"; }
+test "$(phone shell getprop ro.product.model | tr -d '\r')" = SM-A055M
+test "$(phone shell getprop ro.build.PDA | tr -d '\r')" = A055MUBUGDZB2
+test "$(phone shell id -u | tr -d '\r')" = 2000
+slot=$(phone shell mktemp -d /data/local/tmp/a05-counter-XXXXXXXX | tr -d '\r')
+[[ "$slot" =~ ^/data/local/tmp/a05-counter-[A-Za-z0-9]{8}$ ]] || exit 1
+trap 'phone shell "rm -f $slot/counter && rmdir $slot"' EXIT
+phone push local/a05-counter "$slot/counter"
+phone shell "cd $slot && chmod 700 counter && ./counter" > local/counter.jsonl
+python3 tools/qd1_limits.py --samples local/counter.jsonl
+```
 
 ## Qué se sabe del almacenamiento
 

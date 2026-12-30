@@ -60,6 +60,27 @@ def summarize(samples, *, candidate=False, writes=False):
     return results
 
 
+def short_reference(operation):
+    """Require the short test on the same logical range, including integrity checks."""
+    if operation not in ("read", "write"):
+        raise ValueError("Expected read or write")
+    writes = operation == "write"
+    path = Path(__file__).resolve().parents[1] / "docs/results" / f"android-emmc-{operation}.json"
+    android = json.loads(path.read_text(encoding="utf-8"))
+    rows = summarize(android["samples"], candidate=True, writes=writes)
+    if (android["profile"] != ("emmc-write-reference" if writes else "emmc-read") or
+            android["queue_depth"] != 1 or android["seed_per_round"] != 8191 or
+            android["temporary_file_bytes"] != 256 * 1024**2 or android["median_of_rounds"] != rows):
+        raise ValueError("Unexpected One UI reference")
+    if writes:
+        if (android["fdatasync"] != "after each row, outside per-request timings" or
+                android["verified_bytes"] != sum(r["verified_bytes"] for r in android["samples"])):
+            raise ValueError("Unexpected sync or verification policy")
+    elif android["untimed_reference_bytes_per_round"] != 4096:
+        raise ValueError("Unexpected read reference")
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jsonl", type=Path, help="stdout of a05_read_bench on the SM-A055M")

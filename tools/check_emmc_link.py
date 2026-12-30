@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from android_read_report import summarize
+from android_read_report import short_reference
 from check_msdc_clock_sources import ROOT, Table, require, stock_file
 from read_emmc_photo import decode_cells
 
@@ -102,13 +102,8 @@ def report(board):
     require((board["bus_bits"], board["maximum_hz"], board["modes_1v8"]) == (8, 200000000, list(MODES)),
             "Only valid for the SM-A055M 8-bit host")
     rows = []
-    for op, profile in (("read", "emmc-read"), ("write", "emmc-write-reference")):
-        reference = read_report("android-emmc-" + op)
-        medians = summarize(reference["samples"], candidate=True, writes=(op == "write"))
-        require(reference["profile"] == profile and reference["queue_depth"] == 1
-                and reference["seed_per_round"] == 8191 and reference["temporary_file_bytes"] == 2**28
-                and reference["median_of_rounds"] == medians, "One UI reference mismatch")
-        rows.extend(bounds(op, row) for row in medians)
+    for op in ("read", "write"):
+        rows.extend(bounds(op, row) for row in short_reference(op))
     return dict(source="Wire-time lower bounds only, no EDK II timing measurement",
                 board=board, inherited=observed(board), rows=rows)
 

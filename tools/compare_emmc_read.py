@@ -9,11 +9,9 @@ import json
 from pathlib import Path
 import re
 
-from android_read_report import CANDIDATE, summarize
+from android_read_report import CANDIDATE, short_reference
 from a05_gpt_report import identity
 
-ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = ROOT / "docs/results/android-emmc-read.json"
 LABELS = ("SEQ 1M", "SEQ 128K", "RND 4K")
 
 
@@ -79,12 +77,7 @@ def parse_panel(lines):
 
 def compare(lines):
     panel = parse_panel(lines)
-    android = json.loads(REFERENCE.read_text(encoding="utf-8"))
-    reference = summarize(android["samples"], candidate=True)
-    if (android.get("profile") != "emmc-read" or android["queue_depth"] != 1 or
-            android["seed_per_round"] != 8191 or android["untimed_reference_bytes_per_round"] != 4096 or
-            android["median_of_rounds"] != reference):
-        raise ValueError("Unexpected One UI reference")
+    reference = short_reference("read")
     for row, base in zip(panel["rows"], reference, strict=True):
         row["one_ui_MB_s"] = base["MB_s"]
         row["percent_android_rate"] = round(100 * row["MB_s"] / base["MB_s"], 2)
@@ -98,7 +91,7 @@ def compare(lines):
     if panel.get("rounds") == 3:
         panel["all_read_targets_met"] = all(row["meets_read_target"] for row in panel["rows"])
     return {"source": "transcript, unverified origin", "queue_depth": 1,
-            "reference": REFERENCE.name, **panel}
+            "reference": "android-emmc-read.json", **panel}
 
 
 def main():
