@@ -4,6 +4,7 @@
 #include <A05Storage.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/FdtLib.h>
+#include <Library/PcdLib.h>
 #include "Services.h"
 
 STATIC
@@ -37,6 +38,34 @@ Cell (
 
   Value = Fdt32ToCpu (Expected);
   return Exact (Fdt, Node, Name, &Value, sizeof (Value));
+}
+
+STATIC
+BOOLEAN
+DirectBus (
+  IN CONST VOID  *Fdt,
+  IN INT32       Node
+  )
+{
+  STATIC CONST CHAR8  Properties[][24] = {
+    "iommus", "iommu-map", "dma-ranges", "dma-coherent", "restricted-dma-pool",
+    "memory-region", "dma-parent", "dma-mem", "msi-map"
+  };
+  INT32  Length;
+  UINTN  Index;
+
+  // The diagnostic has no DMA translation or remapping driver. Reject
+  // anything except the direct child of / on this exact board description.
+  if (FdtParentOffset (Fdt, Node) != 0) {
+    return FALSE;
+  }
+  for (Index = 0; Index < ARRAY_SIZE (Properties); Index++) {
+    if ((FdtGetProp (Fdt, Node, Properties[Index], &Length) != NULL) || (Length != -FDT_ERR_NOTFOUND) ||
+        (FdtGetProp (Fdt, 0, Properties[Index], &Length) != NULL) || (Length != -FDT_ERR_NOTFOUND)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
 }
 
 STATIC
@@ -75,6 +104,7 @@ A05CheckStorage (
 
   Node = FdtPathOffset (Fdt, "/mmc@11230000");
   if ((Node < 0) || (FdtAddressCells (Fdt, 0) != 2) || (FdtSizeCells (Fdt, 0) != 2) ||
+      (FeaturePcdGet (PcdA05EmmcDma) && !DirectBus (Fdt, Node)) ||
       !Exact (Fdt, Node, "compatible", "mediatek,mt6768-mmc", sizeof ("mediatek,mt6768-mmc")) ||
       !Exact (Fdt, Node, "status", "okay", sizeof ("okay")) ||
       !Exact (Fdt, Node, "non-removable", NULL, 0) ||

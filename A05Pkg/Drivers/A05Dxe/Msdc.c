@@ -1,36 +1,11 @@
 // A05 MSDC0. Inherit a selected 8-bit eMMC from LK. Polled reads only.
 // Register references and the distinction between card and host writes
-// are documented in docs/almacenamiento.md.
-#include "ReadTest.h"
+// are documented in docs/emmc.md.
+#include "Msdc.h"
 #include <IndustryStandard/Emmc.h>
 #include <Library/BaseLib.h>
 #include <Library/IoLib.h>
 #include <Library/TimerLib.h>
-
-#define CFG          (A05_MSDC0_BASE + 0x00)
-#define PINS         (A05_MSDC0_BASE + 0x08)
-#define EVENTS       (A05_MSDC0_BASE + 0x0C)
-#define EVENT_ENABLE (A05_MSDC0_BASE + 0x10)
-#define FIFOCS       (A05_MSDC0_BASE + 0x14)
-#define RXDATA       (A05_MSDC0_BASE + 0x1C)
-#define BUS          (A05_MSDC0_BASE + 0x30)
-#define COMMAND      (A05_MSDC0_BASE + 0x34)
-#define ARGUMENT     (A05_MSDC0_BASE + 0x38)
-#define BUSY         (A05_MSDC0_BASE + 0x3C)
-#define RESP0        (A05_MSDC0_BASE + 0x40)
-#define BLOCKS       (A05_MSDC0_BASE + 0x50)
-#define AUTO_RESP    (A05_MSDC0_BASE + 0x80)
-#define DMA_STATUS   (A05_MSDC0_BASE + 0x9C)
-
-#define PIO          BIT3
-#define AUTO_OK      BIT3
-#define CMD_OK       BIT8
-#define DATA_OK      BIT12
-#define TIMEOUTS     (BIT4 | BIT9 | BIT14)
-#define CRC_ERRORS   (BIT5 | BIT10 | BIT15)
-#define TRANSFER     (CMD_OK | DATA_OK | AUTO_OK | TIMEOUTS | CRC_ERRORS)
-#define HOST_ERRORS  (BIT28 | BIT19 | BIT18 | BIT17)
-#define R1_ERRORS    0xFFFFA080U
 
 STATIC_ASSERT (sizeof (EMMC_EXT_CSD) == SECTOR_BYTES, "Invalid EXT_CSD layout");
 STATIC_ASSERT (OFFSET_OF (EMMC_EXT_CSD, SecCount) == 212, "Bad eMMC capacity offset");
@@ -89,10 +64,17 @@ Fetch (
   UINT64  Begin;
   UINT64  Limit;
   UINTN   Polls;
+  BOOLEAN Fast;
+
+#ifdef A05_MSDC_DMA
+  Fast = Card->Fast;
+#else
+  Fast = FALSE;
+#endif
 
   if (!Card->Open || (Card->Failure != NULL) || (Data == NULL) || (((UINTN)Data & 3) != 0) ||
       (Count == 0) || (Count > MAX_READ_SECTORS) || (Identify && ((Start != 0) || (Count != 1))) ||
-      !Idle () || ((MmioRead32 (CFG) & PIO) == 0)) {
+      !Idle () || (((MmioRead32 (CFG) & PIO) == 0) != Fast)) {
     return Stop (Card, "HOST BUSY");
   }
 
@@ -122,6 +104,11 @@ Fetch (
   Seen      = 0;
   Remaining = Count * SECTOR_BYTES;
   Next      = Data;
+#ifdef A05_MSDC_DMA
+  if (Fast && !A05DmaPrepare (Card, Data, Remaining)) {
+    return FALSE;
+  }
+#endif
   Begin     = GetPerformanceCounter ();
   Limit     = Card->Frequency / (Count > 1 ? 2 : 10);
   MmioWrite32 (BLOCKS, Count);
@@ -150,6 +137,21 @@ Fetch (
     }
 
     Seen |= Event;
+#ifdef A05_MSDC_DMA
+    if (Fast) {
+      if (Seen & DATA_OK) {
+        return Stop (Card, "DMA EARLY");
+      }
+      // No engine start until both card responses have been checked.
+      if ((Seen & (CMD_OK | AUTO_OK)) == (CMD_OK | AUTO_OK)) {
+        return A05DmaPull (Card, Data, Remaining, Begin);
+      }
+      if (GetPerformanceCounter () - Begin >= Limit) {
+        return Stop (Card, "DEADLINE");
+      }
+      continue;
+    }
+#endif
     if ((Remaining != 0) && (Seen & CMD_OK)) {
       Available = MmioRead32 (FIFOCS) & 0xFF;
       if ((Available > 128) || (Available > Remaining)) {
@@ -202,10 +204,23 @@ A05CardOpen (
   }
 
   Config = MmioRead32 (CFG);
-  if (((Config & (BIT0 | BIT1 | BIT2 | BIT7)) != (BIT0 | BIT1 | BIT7)) ||
-      ((MmioRead32 (EVENT_ENABLE) & BIT28) != 0) ||
-      ((MmioRead32 (BUS) & (BIT16 | BIT17)) != BIT17) || !Idle ()) {
-    return Stop (Card, "HOST NOT READY");
+  if (((Config & (BIT0 | BIT2 | BIT7)) != (BIT0 | BIT7)) || ((Config & BIT1) == 0)) {
+    return Stop (Card, "HOST CLOCK OR MODE");
+  }
+  if ((MmioRead32 (EVENT_ENABLE) & BIT28) != 0) {
+    return Stop (Card, "HOST QUEUE");
+  }
+  if ((MmioRead32 (BUS) & (BIT16 | BIT17)) != BIT17) {
+    return Stop (Card, "HOST WIDTH");
+  }
+  if (!Idle ()) {
+    if ((MmioRead32 (DMA_STATUS) & BIT0) != 0) {
+      return Stop (Card, "HOST DMA BUSY");
+    }
+    if ((MmioRead32 (PINS) & BIT16) == 0) {
+      return Stop (Card, "HOST DAT0 LOW");
+    }
+    return Stop (Card, (MmioRead32 (BUSY) & 3) ? "HOST BUSY" : "HOST FIFO");
   }
 
   Card->OriginalConfig = Config;
@@ -221,11 +236,17 @@ A05CardOpen (
   Card->SectorCount = ReadUnaligned32 ((CONST UINT32 *)Ext.Csd.SecCount);
   Card->Timing      = Ext.Csd.HsTiming & 0x0F;
   // EXT_CSD[15] is CMDQ_MODE_EN in eMMC 5.1.
-  if ((Ext.Csd.ExtCsdRev < 7) || (Ext.Csd.ExtCsdRev > 8) || (Ext.Csd.DataSectorSize != 0) ||
-      ((Ext.Csd.PartitionConfig & 7) != 0) || ((Ext.Csd.Reserved[15] & 1) != 0) ||
-      (Ext.Csd.ModeConfig != 0) || (Card->Timing > 3) ||
-      (Card->SectorCount < USERDATA_LBA + 34)) {
-    return Stop (Card, "EXT CSD");
+  if ((Ext.Csd.ExtCsdRev < 7) || (Ext.Csd.ExtCsdRev > 8)) {
+    return Stop (Card, "EXT CSD VERSION");
+  }
+  if ((Ext.Csd.PartitionConfig & 7) != 0) {
+    return Stop (Card, "EXT CSD AREA");
+  }
+  if (((Ext.Csd.Reserved[15] & 1) != 0) || (Ext.Csd.ModeConfig != 0) || (Card->Timing > 3)) {
+    return Stop (Card, "EXT CSD MODE");
+  }
+  if ((Ext.Csd.DataSectorSize != 0) || (Card->SectorCount < USERDATA_LBA + 34)) {
+    return Stop (Card, "EXT CSD SIZE");
   }
 
   return TRUE;
@@ -253,6 +274,21 @@ A05ReadSectors (
     return Stop (Card, "READ RANGE");
   }
 
+#ifdef A05_MSDC_DMA
+  if (Card->Fast) {
+    // Limit each DMA transaction to 512 KiB. A 1 MiB ReadBlocks call
+    // times both halves, including setup, stop and cache maintenance.
+    if (!Sample || (Data == NULL) ||
+        ((Blocks != 8) && (Blocks != 256) && (Blocks != MAX_READ_SECTORS))) {
+      return Stop (Card, "DMA RANGE");
+    }
+    if (Blocks == MAX_READ_SECTORS) {
+      return Fetch (Card, Start, 1024, Data, FALSE) &&
+             Fetch (Card, Start + 1024, 1024, (UINT8 *)Data + SIZE_512KB, FALSE);
+    }
+  }
+#endif
+
   return Fetch (Card, Start, Blocks, Data, FALSE);
 }
 
@@ -261,9 +297,18 @@ A05CardClose (
   IN OUT A05_CARD  *Card
   )
 {
+#ifdef A05_MSDC_DMA
+  if (Card->Fast) {
+    A05DmaClose (Card);
+    if (Card->Quarantine) {
+      Card->Open = FALSE;
+      return;
+    }
+  }
+#endif
   if (Card->Open && Idle ()) {
     MmioWrite32 (BLOCKS, Card->OriginalBlocks);
-    if ((Card->OriginalConfig & PIO) == 0) {
+    if (MmioRead32 (CFG) != Card->OriginalConfig) {
       MmioWrite32 (CFG, Card->OriginalConfig);
     }
   }

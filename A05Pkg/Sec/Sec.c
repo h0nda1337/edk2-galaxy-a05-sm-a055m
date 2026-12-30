@@ -172,6 +172,10 @@ A05SelectPool (
     return 0;
   }
 
+  if (FeaturePcdGet (PcdA05EmmcDma) && !FeaturePcdGet (PcdA05EmmcRead)) {
+    return 0;
+  }
+
   if (FeaturePcdGet (PcdA05EmmcRead) &&
       (FeaturePcdGet (PcdA05BootServices) || FeaturePcdGet (PcdA05UartEnabled) ||
        FeaturePcdGet (PcdA05LabRam) || FeaturePcdGet (PcdA05LabShell) ||

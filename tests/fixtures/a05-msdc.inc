@@ -3,13 +3,16 @@
  * an already selected eMMC, not its electrical setup or transfer speed.
  * GPL-2.0-or-later, for inclusion in the isolated QEMU build only.
  */
+#include "exec/cpu-common.h"
+
 typedef struct {
     MemoryRegion io;
     const char *fault;
     uint8_t *gpt;
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
-    bool active;
+    bool active, dma_test, dma_running;
+    uint32_t dma_cfg, dma_ctrl, dma_addr, arena, starts, stops;
 } A05Card;
 
 #define A05_SUPER 1490944U
@@ -82,6 +85,23 @@ static uint32_t a05_card_word(A05Card *s)
 static bool a05_request_ok(A05Card *s)
 {
     uint32_t offset = 0, blocks = 8, index = s->requests;
+    if (s->dma_test && index) {
+        /* One PIO reference, a DMA comparison, then pairs of halves. */
+        if (index > 417) {
+            return false;
+        }
+        if (index >= 162) {
+            s->page = (1664525U * s->page + 1013904223U) & 65535;
+            offset = s->page * 8;
+        } else if (index >= 34) {
+            blocks = 256;
+            offset = (index - 34) * blocks;
+        } else if (index >= 2) {
+            blocks = 1024;
+            offset = (index - 2) * blocks;
+        }
+        return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+    }
     if (index > 400) {
         return false;
     } else if (index >= 145) {
@@ -95,6 +115,164 @@ static bool a05_request_ok(A05Card *s)
         offset = (index - 1) * blocks;
     }
     return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+}
+
+/* Independent check of each byte of the descriptor list. Never issue
+ * a memory transaction outside QEMU's fixed 64 MiB SEC pool. */
+static bool a05_descriptor(const uint8_t *desc, uint32_t flags,
+                           uint32_t next, uint32_t target, uint32_t length)
+{
+    unsigned i, sum = 0;
+    for (i = 0; i < 16; i++) {
+        sum += desc[i];
+    }
+    return (sum & 255) == 255 && (ldl_le_p(desc) & ~0xff00U) == flags &&
+           ldl_le_p(desc + 4) == next && ldl_le_p(desc + 8) == target &&
+           ldl_le_p(desc + 12) == length;
+}
+
+static bool a05_dma_list(A05Card *s, uint32_t dest)
+{
+    uint8_t desc[320];
+    unsigned i, n;
+    uint32_t addr = s->dma_addr, left = s->remain;
+
+    if (addr < 0x6a000000 || addr > 0x6e000000 - 0x104000 || (addr & 4095) ||
+        (s->arena && s->arena != addr) || !left || left > 524288 ||
+        dest < addr + 8192 || dest > addr + 8192 + 1048576 - left) {
+        return false;
+    }
+    s->arena = addr;
+    cpu_physical_memory_read(addr, desc, sizeof(desc));
+    if (!a05_descriptor(desc, 3, addr + 28, addr + 64, 0)) {
+        return false;
+    }
+    /* End GPD and padding must be zero, no enhanced DMA commands. */
+    for (i = 16; i < 64; i++) {
+        if (desc[i]) {
+            return false;
+        }
+    }
+    n = (left + 32767) / 32768;
+    for (i = 0; i < n; i++) {
+        bool last = i + 1 == n;
+        uint32_t next = last ? 0 : addr + 64 + (i + 1) * 16;
+        uint32_t bytes = MIN(32768U, left);
+        if (!a05_descriptor(desc + 64 + 16 * i, last, next, dest, bytes)) {
+            return false;
+        }
+        dest += bytes;
+        left -= bytes;
+    }
+    for (i = 64 + 16 * n; i < sizeof(desc); i++) {
+        if (desc[i]) {
+            return false;
+        }
+    }
+    return left == 0;
+}
+
+static void a05_dma_begin(A05Card *s)
+{
+    uint32_t target = s->dma_addr + 8192;
+    uint8_t buf[4096];
+    unsigned i;
+    uint8_t owner = 2, wrong = 0;
+
+    /* s->requests includes the present request. Even/odd halves of
+     * logical reads must address adjacent halves of the same allocation. */
+    if (s->requests >= 3 && s->requests <= 34 && !(s->requests & 1)) {
+        target += 524288;
+    }
+    if (!s->dma_test || !s->active || s->dma_running || (s->cfg & 8) ||
+        s->opcode != 18 || s->requests < 2 || s->dma_cfg != 0x2002 ||
+        s->dma_ctrl != 0x6100 || s->irq != 0x108 || !a05_dma_list(s, target)) {
+        a05_bad(s, 0x98, target);
+        return;
+    }
+    s->starts++;
+    s->dma_running = true;
+    if (a05_case(s, "dma-hang")) {
+        return;
+    }
+    if (a05_case(s, "dma-bd") || a05_case(s, "dma-protect") ||
+        a05_case(s, "dma-timeout") || a05_case(s, "dma-crc") ||
+        (a05_case(s, "dma-second") && s->starts == 3)) {
+        s->irq |= a05_case(s, "dma-timeout") ? 1 << 14 :
+                  a05_case(s, "dma-protect") ? 1 << 19 :
+                  a05_case(s, "dma-bd") ? 1 << 17 : 1 << 15;
+        return;
+    }
+    bool first = true;
+    while (s->remain) {
+        for (i = 0; i < sizeof(buf); i += 4) {
+            uint32_t value = 0x5a051234U ^ (s->position + i);
+            if (a05_case(s, "dma-corrupt") ||
+                (a05_case(s, "unstable") && s->requests > 2)) {
+                value ^= 1;
+            }
+            stl_le_p(buf + i, value);
+        }
+        if (!a05_case(s, "dma-skip") &&
+            !(first && s->starts == 2 && a05_case(s, "dma-first")) &&
+            !(s->remain == sizeof(buf) && s->starts == 2 && a05_case(s, "dma-tail")) &&
+            !(s->starts == 3 && a05_case(s, "dma-missing-half"))) {
+            cpu_physical_memory_write(target, buf, sizeof(buf));
+        }
+        first = false;
+        s->position += sizeof(buf);
+        s->remain -= sizeof(buf);
+        target += sizeof(buf);
+        s->words += sizeof(buf) / 4;
+    }
+    if (!a05_case(s, "dma-owner")) {
+        cpu_physical_memory_write(s->dma_addr, &owner, 1);
+    }
+    if (a05_case(s, "dma-left")) {
+        cpu_physical_memory_write(s->dma_addr + 8191, &wrong, 1);
+    }
+    if (a05_case(s, "dma-right")) {
+        cpu_physical_memory_write(s->dma_addr + 8192 + 1048576, &wrong, 1);
+    }
+    s->irq |= 0x3040;
+    s->active = false;
+}
+
+static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
+{
+    if (!s->dma_test || s->requests < 1 || (s->cfg & 8)) {
+        a05_bad(s, off, value);
+        return;
+    }
+    if (off == 0x98 && value == 0x6102 && s->dma_running) {
+        s->stops++;
+        if (!a05_case(s, "dma-no-stop")) {
+            s->dma_running = false;
+            s->active = false;
+            s->remain = 0;
+        }
+        if (a05_case(s, "dma-late")) {
+            s->irq |= 1 << 15;
+        }
+        return;
+    }
+    if (off == 0x98 && value == 0x6101) {
+        a05_dma_begin(s);
+        return;
+    }
+    if (s->active || s->dma_running) {
+        a05_bad(s, off, value);
+        return;
+    }
+    if (off == 0x90) {
+        s->dma_addr = value;
+    } else if (off == 0x98 && (value == 0x6100 || value == 0x3400)) {
+        s->dma_ctrl = value;
+    } else if (off == 0x9c && (value == 0x2002 || value == 0x2000)) {
+        s->dma_cfg = a05_case(s, "dma-setup") ? 0x2000 : value;
+    } else {
+        a05_bad(s, off, value);
+    }
 }
 
 static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
@@ -123,7 +301,11 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0x50: return s->count;
     case 0x80: return a05_case(s, "auto-error") ? 0x80000900 :
                       a05_case(s, "auto-zero") ? 0 : 0x900;
-    case 0x9c: return a05_case(s, "dma") ? 1 : 0;
+    case 0x8c: return a05_case(s, "dma-high") ? 1 : 0;
+    case 0x90: return a05_case(s, "dma-address") && s->dma_addr != 0x51234560 ?
+                      0 : s->dma_addr;
+    case 0x98: return a05_case(s, "dma-ctrl") ? 2 : s->dma_ctrl;
+    case 0x9c: return s->dma_cfg | (a05_case(s, "dma") || s->dma_running);
     /* Test monitor side channel. Not used by the guest. */
     case 0xf00: return 0xa0550001;
     case 0xf04: return s->bad;
@@ -133,6 +315,12 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf14: return s->words;
     case 0xf18: return s->cfg;
     case 0xf1c: return s->count;
+    case 0xf20: return s->starts;
+    case 0xf24: return s->stops;
+    case 0xf28: return s->dma_ctrl;
+    case 0xf2c: return s->dma_cfg;
+    case 0xf30: return s->dma_addr;
+    case 0xf34: return s->dma_running;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -142,6 +330,9 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     A05Card *s = opaque;
     uint32_t v = val, cmd, raw;
     switch (off) {
+    case 0x90: case 0x98: case 0x9c:
+        a05_dma_write(s, off, v);
+        return;
     case 0x00:
         if (((v ^ s->cfg) & ~8U) || s->active) {
             a05_bad(s, off, v);
@@ -150,7 +341,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         }
         return;
     case 0x0c:
-        if (v & ~0x0000d738U) {
+        if (v & ~(s->dma_test ? 0x0000f778U : 0x0000d738U)) {
             a05_bad(s, off, v);
         }
         if (!a05_case(s, "stale")) {
@@ -164,7 +355,8 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     }
     cmd = v & 63;
     raw = cmd | 0x02000080U | (cmd == 18 ? 0x20001000U : 0x800U);
-    if (v != raw || s->active || !(s->cfg & 8) || s->irq ||
+    if (v != raw || s->active || s->dma_running ||
+        ((!(s->cfg & 8)) != (s->dma_test && s->requests >= 1)) || s->irq ||
         (cmd != 8 && cmd != 17 && cmd != 18) || s->count < 1 ||
         s->count > 2048 || ((s->count > 1) != (cmd == 18))) {
         a05_bad(s, off, v);
@@ -209,6 +401,12 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     s->position = s->argument * 512;
     s->remain = s->count * 512;
     s->active = true;
+    if (s->dma_test && !(s->cfg & 8)) {
+        s->irq |= 1 << 3;
+        if (a05_case(s, "dma-early")) {
+            s->irq |= 1 << 12;
+        }
+    }
     if (a05_case(s, "data-crc")) {
         s->irq |= 1 << 15;
     }
@@ -252,6 +450,10 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->irq = a05_case(s, "prior-error") ? 1 << 17 : a05_case(s, "stale") ? 1 << 12 : 0;
     s->count = 7;
     s->page = 8191;
+    s->dma_test = getenv("A05_TEST_DMA") != NULL;
+    s->dma_ctrl = 0x3400;
+    s->dma_cfg = 0x2000;
+    s->dma_addr = 0x51234560;
     memory_region_init_io(&s->io, NULL, &a05_msdc_ops, s, "a05-test-msdc", 0x1000);
     memory_region_add_subregion_overlap(mem, 0x11230000, &s->io, 10);
 }

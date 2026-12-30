@@ -1,0 +1,334 @@
+// Experimental MSDC0 descriptor DMA. The command path stays in Msdc.c.
+// DMA sees one page containing fixed-format descriptors and a single
+// preallocated receive buffer, never an arbitrary EFI caller's address.
+#include <PiDxe.h>
+#include <Library/ArmLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/CacheMaintenanceLib.h>
+#include <Library/HobLib.h>
+#include <Library/IoLib.h>
+#include <Library/TimerLib.h>
+#include "Msdc.h"
+
+#define MAX_REQUEST      SIZE_512KB
+#define SEGMENT          SIZE_32KB
+#define DESC_CONTROL     (BIT8 | (6U << 12))
+#define DESC_ENABLE      BIT1
+#define ENGINE_ACTIVE    BIT0
+#define DMA_START        BIT0
+#define DMA_STOP         BIT1
+#define GUARD_BYTES      SIZE_4KB
+#define DMA_FAILURE      (CRC_ERRORS | TIMEOUTS | HOST_ERRORS)
+#define START_TAG        0x9BCA711F21899452ULL
+#define END_TAG          0x64358EE0DE766BADULL
+
+typedef struct {
+  UINT32  Flags;
+  UINT32  Next;
+  UINT32  Pointer;
+  UINT32  Length;
+} BUFFER_DESCRIPTOR;
+
+typedef struct {
+  BUFFER_DESCRIPTOR  Transfer;
+  UINT32             Reserved[3];
+} GENERAL_DESCRIPTOR;
+
+typedef struct {
+  GENERAL_DESCRIPTOR  Head;
+  GENERAL_DESCRIPTOR  End;
+  UINT32              Pad[2];
+  BUFFER_DESCRIPTOR   Segment[MAX_REQUEST / SEGMENT];
+} DESCRIPTORS;
+
+STATIC_ASSERT (sizeof (GENERAL_DESCRIPTOR) == 28, "Unexpected GPD spacing");
+STATIC_ASSERT (sizeof (BUFFER_DESCRIPTOR) == 16, "Unexpected BD spacing");
+STATIC_ASSERT (OFFSET_OF (DESCRIPTORS, Segment) == 64, "Unexpected segment alignment");
+STATIC_ASSERT (sizeof (DESCRIPTORS) <= EFI_PAGE_SIZE, "Descriptor page overflow");
+STATIC_ASSERT (MAX_REQUEST % SEGMENT == 0 && SEGMENT < BIT16, "Invalid descriptor length");
+
+STATIC DESCRIPTORS  *List;
+STATIC UINT8        *Receive;
+STATIC UINT32       SavedAddress;
+STATIC UINT32       SavedControl;
+STATIC UINT32       SavedStatus;
+
+STATIC
+BOOLEAN
+Fail (
+  IN OUT A05_CARD     *Card,
+  IN CONST CHAR8      *Reason
+  )
+{
+  Card->Failure = Reason;
+  return FALSE;
+}
+
+STATIC
+BOOLEAN
+Guards (
+  IN UINTN  Length
+  )
+{
+  UINT8  *Left;
+  UINT8  *Right;
+  UINTN  I;
+
+  Left  = Receive - Length;
+  Right = Receive + SIZE_1MB;
+  InvalidateDataCacheRange (Left, Length);
+  InvalidateDataCacheRange (Right, Length);
+  for (I = 0; I < Length; I++) {
+    if ((Left[I] != 0xA5) || (Right[I] != 0x5A)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+BOOLEAN
+A05DmaOpen (
+  IN OUT A05_CARD  *Card,
+  IN UINT8         *Allocation
+  )
+{
+  CONST EFI_HOB_HANDOFF_INFO_TABLE  *Hob;
+  UINTN                             Base;
+  UINT32                            Config;
+
+  Base = (UINTN)Allocation;
+  Hob  = GetHobList ();
+  // SEC publishes only its private, identity-mapped 64 MiB low pool on
+  // this profile. Require the entire allocation to lie inside that pool.
+  if (!Card->Open || !Card->Verified || Card->Fast || Card->Quarantine ||
+      (Card->Failure != NULL) || (Hob == NULL) ||
+      (Hob->Header.HobType != EFI_HOB_TYPE_HANDOFF) ||
+      (Hob->EfiMemoryBottom < 0x4E000000ULL) || (Hob->EfiMemoryTop > 0x6E000000ULL) ||
+      (Hob->EfiMemoryTop <= Hob->EfiMemoryBottom) ||
+      (Hob->EfiMemoryTop - Hob->EfiMemoryBottom != SIZE_64MB) ||
+      ((Base & EFI_PAGE_MASK) != 0) || (Base < Hob->EfiMemoryBottom) ||
+      (Base > Hob->EfiMemoryTop - TEST_BYTES)) {
+    return Fail (Card, "DMA MEMORY");
+  }
+
+  Config       = MmioRead32 (CFG);
+  SavedControl = MmioRead32 (DMA_CONTROL);
+  SavedStatus  = MmioRead32 (DMA_STATUS);
+  SavedAddress = MmioRead32 (DMA_ADDRESS);
+  if ((Config != (Card->OriginalConfig | PIO)) || ((SavedControl & 7) != 0) ||
+      ((SavedStatus & ENGINE_ACTIVE) != 0) || ((MmioRead32 (DMA_HIGH) & 15) != 0) ||
+      ((MmioRead32 (BUSY) & 3) != 0) || ((MmioRead32 (FIFOCS) & 0x80FF00FFU) != 0) ||
+      ((MmioRead32 (EVENTS) & (TRANSFER | DMA_FAILURE)) != 0)) {
+    return Fail (Card, "DMA HOST");
+  }
+
+  List    = (DESCRIPTORS *)Allocation;
+  Receive = Allocation + DATA_OFFSET;
+  ZeroMem (List, SIZE_4KB);
+  SetMem (Receive - GUARD_BYTES, GUARD_BYTES, 0xA5);
+  SetMem (Receive + SIZE_1MB, GUARD_BYTES, 0x5A);
+  SetMem (Receive, SIZE_1MB, 0xC3);
+  // No CPU stores during a DMA transaction. The PIO reference page
+  // at the very end has separate cache lines and never enters a descriptor.
+  WriteBackInvalidateDataCacheRange (Allocation, TEST_BYTES - SIZE_4KB);
+  Card->Fast = TRUE;
+  MmioWrite32 (CFG, Config & ~PIO);
+  MmioWrite32 (DMA_STATUS, SavedStatus | DESC_ENABLE);
+  MmioWrite32 (DMA_CONTROL, DESC_CONTROL);
+  if (((MmioRead32 (CFG) & PIO) != 0) ||
+      ((MmioRead32 (DMA_STATUS) & (DESC_ENABLE | ENGINE_ACTIVE)) != DESC_ENABLE) ||
+      ((MmioRead32 (DMA_CONTROL) & 0x7507U) != DESC_CONTROL)) {
+    return Fail (Card, "DMA SETUP");
+  }
+  return TRUE;
+}
+
+STATIC
+VOID
+Describe (
+  OUT BUFFER_DESCRIPTOR  *Entry,
+  IN UINT32              Flags,
+  IN UINTN               Next,
+  IN UINTN               Pointer,
+  IN UINT32              Bytes
+  )
+{
+  UINT8  Sum;
+  UINTN  I;
+
+  Entry->Flags   = Flags;
+  Entry->Next    = (UINT32)Next;
+  Entry->Pointer = (UINT32)Pointer;
+  Entry->Length  = Bytes;
+  Sum = 0;
+  for (I = 0; I < sizeof (*Entry); I++) {
+    Sum = (UINT8)(Sum + ((UINT8 *)Entry)[I]);
+  }
+  Entry->Flags |= (UINT32)(0xFF - Sum) << 8;
+}
+
+BOOLEAN
+A05DmaPrepare (
+  IN OUT A05_CARD  *Card,
+  IN VOID          *Buffer,
+  IN UINT32        Bytes
+  )
+{
+  UINT32  Offset;
+  UINT32  Size;
+  UINTN   Next;
+  UINTN   Index;
+
+  if (!Card->Fast || Card->Quarantine || !Card->Verified ||
+      ((Bytes != SIZE_4KB) && (Bytes != SIZE_128KB) && (Bytes != MAX_REQUEST)) ||
+      ((Buffer != Receive) && ((Bytes != MAX_REQUEST) || (Buffer != Receive + MAX_REQUEST))) ||
+      ((MmioRead32 (DMA_STATUS) & (ENGINE_ACTIVE | DESC_ENABLE)) != DESC_ENABLE) ||
+      ((MmioRead32 (DMA_CONTROL) & 0x7507U) != DESC_CONTROL) ||
+      ((MmioRead32 (DMA_HIGH) & 15) != 0)) {
+    return Fail (Card, "DMA RANGE");
+  }
+
+  ZeroMem (List, sizeof (*List));
+  // An unowned second general descriptor terminates the queue.
+  Describe (&List->Head.Transfer, BIT0 | BIT1, (UINTN)&List->End, (UINTN)List->Segment, 0);
+  for (Index = 0, Offset = 0; Offset < Bytes; Index++, Offset += Size) {
+    Size = MIN (SEGMENT, Bytes - Offset);
+    Next = (Offset + Size == Bytes) ? 0 : (UINTN)&List->Segment[Index + 1];
+    Describe (&List->Segment[Index], (Next == 0) ? BIT0 : 0, Next, (UINTN)Buffer + Offset, Size);
+  }
+  WriteBackInvalidateDataCacheRange (List, sizeof (*List));
+  // Reject a stale buffer or a missing tail even when DONE and HWO look
+  // normal. These two sentinels are probes, not a checksum of the payload.
+  *(UINT64 *)Buffer = START_TAG;
+  *(UINT64 *)((UINT8 *)Buffer + Bytes - sizeof (UINT64)) = END_TAG;
+  WriteBackInvalidateDataCacheRange (Buffer, sizeof (UINT64));
+  WriteBackInvalidateDataCacheRange ((UINT8 *)Buffer + Bytes - sizeof (UINT64), sizeof (UINT64));
+  MmioWrite32 (EVENTS, MmioRead32 (EVENTS) & DMA_EVENTS);
+  MmioWrite32 (DMA_ADDRESS, (UINT32)(UINTN)List);
+  if ((MmioRead32 (DMA_ADDRESS) != (UINT32)(UINTN)List) ||
+      ((MmioRead32 (EVENTS) & (DMA_EVENTS | DMA_FAILURE)) != 0)) {
+    return Fail (Card, "DMA ADDRESS");
+  }
+  return TRUE;
+}
+
+STATIC
+BOOLEAN
+Halt (
+  IN OUT A05_CARD  *Card
+  )
+{
+  UINT64  Start;
+  UINTN   Polls;
+
+  Start = GetPerformanceCounter ();
+  MmioWrite32 (DMA_CONTROL, DESC_CONTROL | DMA_STOP);
+  for (Polls = 0; Polls < 500000; Polls++) {
+    if (((MmioRead32 (DMA_CONTROL) & (DMA_START | DMA_STOP)) == 0) &&
+        ((MmioRead32 (DMA_STATUS) & ENGINE_ACTIVE) == 0)) {
+      ArmDataSynchronizationBarrier ();
+      return TRUE;
+    }
+    if (GetPerformanceCounter () - Start >= Card->Frequency / 50) {
+      break;
+    }
+  }
+  // Never hand an allocation back to DXE if the engine may still own it.
+  Card->Quarantine = TRUE;
+  return Fail (Card, "DMA STOP");
+}
+
+BOOLEAN
+A05DmaPull (
+  IN OUT A05_CARD  *Card,
+  OUT VOID         *Buffer,
+  IN UINT32        Bytes,
+  IN UINT64        Begin
+  )
+{
+  UINT32  Event;
+  UINTN   Polls;
+  BOOLEAN Done;
+
+  if (((MmioRead32 (DMA_STATUS) & (DESC_ENABLE | ENGINE_ACTIVE)) != DESC_ENABLE) ||
+      ((MmioRead32 (DMA_HIGH) & 15) != 0) ||
+      (MmioRead32 (DMA_ADDRESS) != (UINT32)(UINTN)List) ||
+      ((MmioRead32 (EVENTS) & (DMA_FAILURE | DATA_OK | DMA_EVENTS)) != 0)) {
+    return Fail (Card, "DMA START");
+  }
+  Done = FALSE;
+  MmioWrite32 (DMA_CONTROL, DESC_CONTROL | DMA_START);
+  for (Polls = 0; Polls < 4000000; Polls++) {
+    Event = MmioRead32 (EVENTS);
+    if ((Event & DMA_FAILURE) != 0) {
+      Card->Failure = (Event & TIMEOUTS) ? "DMA TIMEOUT" : "DMA ERROR";
+      break;
+    }
+    if ((Event & DATA_OK) != 0) {
+      Done = TRUE;
+      break;
+    }
+    if (GetPerformanceCounter () - Begin >= Card->Frequency / 2) {
+      break;
+    }
+  }
+
+  if (!Halt (Card)) {
+    return FALSE;
+  }
+  Event = MmioRead32 (EVENTS);
+  if (Card->Failure != NULL) {
+    return FALSE;
+  }
+  if (!Done) {
+    return Fail (Card, "DMA DEADLINE");
+  }
+  if (((Event & DMA_FAILURE) != 0) || ((Event & DATA_OK) == 0) ||
+      ((MmioRead32 (FIFOCS) & 0x80FF00FFU) != 0) ||
+      ((MmioRead32 (BUSY) & 3) != 0) || ((MmioRead32 (PINS) & BIT16) == 0)) {
+    return Fail (Card, "DMA LATE");
+  }
+  MmioWrite32 (EVENTS, Event & (DMA_EVENTS | TRANSFER));
+  InvalidateDataCacheRange (List, sizeof (*List));
+  if ((List->Head.Transfer.Flags & BIT0) != 0) {
+    return Fail (Card, "DMA OWNER");
+  }
+  InvalidateDataCacheRange (Buffer, Bytes);
+  if (!Guards (128)) {
+    return Fail (Card, "DMA GUARD");
+  }
+  if ((*(UINT64 *)Buffer == START_TAG) ||
+      (*(UINT64 *)((UINT8 *)Buffer + Bytes - sizeof (UINT64)) == END_TAG)) {
+    return Fail (Card, "DMA SHORT");
+  }
+  return TRUE;
+}
+
+VOID
+A05DmaClose (
+  IN OUT A05_CARD  *Card
+  )
+{
+  if (Card->Quarantine || ((MmioRead32 (DMA_STATUS) & ENGINE_ACTIVE) != 0) ||
+      ((MmioRead32 (DMA_CONTROL) & 7) != 0)) {
+    Card->Quarantine = TRUE;
+    Card->Failure    = "DMA STOP";
+    return;
+  }
+  if (!Guards (GUARD_BYTES)) {
+    Card->Quarantine = TRUE;
+    Card->Failure    = "DMA GUARD";
+    return;
+  }
+  if ((MmioRead32 (BUSY) & 3) != 0) {
+    Card->Quarantine = TRUE;
+    if (Card->Failure == NULL) {
+      Card->Failure = "DMA BUSY";
+    }
+    return;
+  }
+  MmioWrite32 (DMA_ADDRESS, SavedAddress);
+  MmioWrite32 (DMA_CONTROL, SavedControl);
+  MmioWrite32 (DMA_STATUS, SavedStatus);
+  Card->Fast = FALSE;
+}

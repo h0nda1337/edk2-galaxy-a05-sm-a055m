@@ -65,6 +65,7 @@
   gA05TokenSpaceGuid.PcdA05UartEnabled
   gA05TokenSpaceGuid.PcdA05BootServices
   gA05TokenSpaceGuid.PcdA05EmmcRead
+  gA05TokenSpaceGuid.PcdA05EmmcDma
 
 [Guids]
   gA05DiagnosticFramebufferGuid

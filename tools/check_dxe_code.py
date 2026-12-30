@@ -1,4 +1,4 @@
-"""Compare executable sections of the A05 minimal profile with a known lab run.
+"""Compare executable sections of an A05 diagnostic with a known lab run.
 
 This is a reproducibility check. It never replaces the full FD and TAR hashes
 used by check_boot_pair, and never changes an image.
@@ -42,9 +42,10 @@ def text_info(image, te=False):
     return executable[0]
 
 
-def inspect_code(data):
+def inspect_code(data, profile="minimal"):
     firmware = inspect_fd(data)
-    require(firmware.profile == "minimal", "Expected A05 minimal without UART")
+    require(profile in ("minimal", "emmc-read", "emmc-dma") and firmware.profile == profile,
+            "Expected the selected native diagnostic without UART")
     sec, dxe = list(files(data[FV_OFFSET:]))
     result = {"A05Sec": text_info(sec[2][1][2], te=True)}
     for _, _, sections in files(unpack_dxe(dxe[2]), inner=True):
@@ -63,10 +64,11 @@ def compare(measured, reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
+    parser.add_argument("--profile", choices=("minimal", "emmc-read", "emmc-dma"), default="minimal")
     parser.add_argument("--reference", type=Path, help="Previously measured JSON report")
     args = parser.parse_args()
     try:
-        report = inspect_code(args.firmware.read_bytes())
+        report = inspect_code(args.firmware.read_bytes(), args.profile)
         if args.reference:
             reference = json.loads(args.reference.read_text(encoding="utf-8"))
             report["full_fd_matches"] = compare(report, reference)

@@ -91,6 +91,10 @@ def check(stock, firmware, others):
             archive = build_tar(boot, profile)
             verify_pair(stock, data, archive, backup, profile)
             reject(f"{profile} relabeled as minimal", inspect_fd, data[:69] + bytes(1) + data[70:])
+            if profile.startswith("emmc-"):
+                reject(f"{profile} transfer method changed", inspect_fd, changed(data, 69))
+                reject(f"{profile} virtual EL", inspect_fd, changed(data, 70))
+                reject(f"{profile} UART", inspect_fd, changed(data, 71))
             for other in NATIVE_PROFILES:
                 if other != profile:
                     reject(f"{profile} as {other}", build_tar, boot, other)

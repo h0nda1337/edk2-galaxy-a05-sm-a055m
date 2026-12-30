@@ -9,6 +9,7 @@
   A05Dxe.c
   ReadTest.h
   ReadTest.c
+  Msdc.h
   Msdc.c
   Screen.c
 

@@ -18,6 +18,7 @@ def mock_table():
         (34, b"persist", 1003728, 98304), (35, b"boot", 1102032, 65536),
         (36, b"vendor_boot", 1167568, 131072), (37, b"init_boot", 1298640, 16384),
         (38, b"recovery", 1315024, 157696),
+        (44, b"super", 1490944, 18022400), (50, b"userdata", 21979136, 0),
     ):
         target.ENTRY.pack_into(raw, 28 + (3 + number) * 132, 0, 2, number, 5, 1, start, sectors,
                                0, 0, name, name + b".img", b"")
@@ -41,6 +42,12 @@ class PitTest(unittest.TestCase):
     def test_observed_formats(self):
         self.assertEqual(target.check_pit(self.factory), "factory")
         self.assertEqual(target.check_pit(self.saved), "saved")
+
+    def test_storage_layout(self):
+        self.assertEqual(target.check_pit(self.saved, storage=True), "saved")
+        for part in (44, 50):
+            with self.assertRaisesRegex(ValueError, "storage PIT"):
+                target.check_pit(change(self.saved, 28 + 132 * (3 + part) + 20), storage=True)
 
     def test_bad_inputs(self):
         for bad in (b"", self.factory[:-1], self.saved[:-1], self.saved + b"\0",
@@ -81,6 +88,18 @@ class AdbTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ro.product.model"):
                 target.read_target("adb", "fixture")
             self.assertEqual(run.call_count, 1)
+
+    def test_storage_requires_both_links_and_controller(self):
+        self.answers.update({"readlink -f /dev/block/by-name/super": "/dev/block/mmcblk0p44",
+                             "readlink -f /dev/block/by-name/userdata": "/dev/block/mmcblk0p50",
+                             "getprop ro.boot.boot_devices": "bootdevice, soc/11230000.mmc, 11230000.mmc"})
+        with patch.object(subprocess, "run", side_effect=self.run_command) as run:
+            self.assertEqual(target.read_target("adb", "fixture", storage=True), 87)
+            self.assertEqual(run.call_count, len(self.answers))
+            for command in ("getprop ro.boot.boot_devices", "readlink -f /dev/block/by-name/super",
+                            "readlink -f /dev/block/by-name/userdata"):
+                with patch.dict(self.answers, {command: "wrong"}), self.assertRaises(ValueError):
+                    target.read_target("adb", "fixture", storage=True)
 
     def test_bad_response(self):
         for command, replacement in (

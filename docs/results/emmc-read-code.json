@@ -1,0 +1,42 @@
+{
+  "profile": "emmc-read",
+  "fd_sha256": "73efb268f5b6dcd5abdd3b6c57fb238fe506eb71bac40f9809256a8d099b54c4",
+  "sec_entry": 560784,
+  "text_sections": {
+    "A05Sec": {
+      "rva": 1024,
+      "bytes": 38400,
+      "sha256": "65da0b39c298f2189de945443678afc6f576dee123cb7b78a259bb9d504ca9fb"
+    },
+    "DxeCore": {
+      "rva": 4096,
+      "bytes": 86016,
+      "sha256": "7e6efea0cc862cca5bb596bd1a8b86eb841462d1927d0c9a56e22576c133ed92"
+    },
+    "PcdDxe": {
+      "rva": 4096,
+      "bytes": 12288,
+      "sha256": "0f3433218c4556d54f234e9bf8219224ddccd40a5f0ed6d8b3bd32b904e61021"
+    },
+    "DevicePathDxe": {
+      "rva": 4096,
+      "bytes": 40960,
+      "sha256": "e3428d60687a3a53274089c69e5775450150ce2bb468d12658eda5fb9500da61"
+    },
+    "ArmCpuDxe": {
+      "rva": 4096,
+      "bytes": 16384,
+      "sha256": "aa5c47588402e86d9db3f8472c20f73d2e57cbd38f1fc99b881211ec9e7e1557"
+    },
+    "SecurityStubDxe": {
+      "rva": 4096,
+      "bytes": 4096,
+      "sha256": "fc83b72e0b8c96efcb0703e384815263f05005a6f4da27b18faec5c023530cbd"
+    },
+    "A05EmmcDxe": {
+      "rva": 4096,
+      "bytes": 12288,
+      "sha256": "8e9f316d3e441a5bc00cac172ec8b2689080fe58a99e8b872604865d29ce1b46"
+    }
+  }
+}

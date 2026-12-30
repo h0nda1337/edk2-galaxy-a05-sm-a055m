@@ -16,7 +16,14 @@ La marca distingue las variantes para evitar errores accidentales. La comprobaci
 
 Usar los [comandos del README](../README.md#verificar-paquetes-en-la-pc). El empaquetador exige el SHA-256 completo de `boot.img` de A055MUBUGDZB2 TCE. Comprueba el [formato Android v4](https://source.android.com/docs/core/architecture/bootloader/boot-image-header) y conserva la primera página de 4096 bytes excepto el campo `kernel_size`. La imagen experimental contiene un único flujo gzip y relleno a página con ceros. Es una imagen experimental sin firma de Samsung.
 
-Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--profile board`. El [diagnóstico de eMMC](emmc.md) usa `--profile emmc-read`, la marca 6 y el módulo propio `A05EmmcDxe` en lugar del último módulo de la imagen mínima. El perfil debe coincidir al generar el boot, empaquetar el TAR y verificar el par. Las imágenes de QEMU y las que tienen UART activado quedan excluidas.
+Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--profile board`. Los [diagnósticos de eMMC](emmc.md) tienen seis módulos y cambian el último controlador de la imagen mínima. El perfil debe coincidir al generar el boot, empaquetar el TAR y verificar el par. Las imágenes de QEMU y las que tienen UART activado quedan excluidas.
+
+| Perfil de almacenamiento | Marca | Último módulo | Comprobación previa |
+| --- | ---: | --- | --- |
+| `--profile emmc-read` | 6 | `A05EmmcDxe` | Lecturas por CPU |
+| `--profile emmc-dma` | 7 | `A05EmmcDmaDxe` | Comparación entre CPU y DMA |
+
+Si se suministra un PIT para estos perfiles, el comprobador exige las entradas de `super` y `userdata`. Si se usa `--serial`, también exige que Android identifique `11230000.mmc` y que ambos enlaces apunten a los números 44 y 50. Esas verificaciones no leen sectores del teléfono.
 
 El verificador admite un único miembro regular llamado `boot.img`, comprueba el fin del TAR y rechaza extensiones, enlaces o contenido adicional. Compara la imagen de restauración completa con el original y los bytes descomprimidos del diagnóstico con el archivo FD. Las dos comparaciones se realizan sobre los archivos locales. Una confirmación del transporte USB no equivale a leer de vuelta la partición.
 

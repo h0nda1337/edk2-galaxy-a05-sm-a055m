@@ -22,7 +22,25 @@ typedef struct {
   BOOLEAN      Open;
   BOOLEAN      GptVerified;
   BOOLEAN      Verified;
+#ifdef A05_MSDC_DMA
+  BOOLEAN      Fast;
+  BOOLEAN      Quarantine;
+#endif
 } A05_CARD;
+
+#ifdef A05_MSDC_DMA
+// Descriptor page, leading guard, payload, trailing guard, PIO reference.
+#define TEST_BYTES   (SIZE_1MB + 4 * SIZE_4KB)
+#define DATA_OFFSET  (2 * SIZE_4KB)
+BOOLEAN
+A05DmaOpen (
+  IN OUT A05_CARD  *Card,
+  IN UINT8         *Allocation
+  );
+#else
+#define TEST_BYTES   (SIZE_1MB + SIZE_4KB)
+#define DATA_OFFSET  0
+#endif
 
 BOOLEAN
 A05CardOpen (

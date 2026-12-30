@@ -268,17 +268,35 @@ Run (
   return TRUE;
 }
 
+STATIC
+VOID
+ShowCard (
+  IN CONST CHAR8  *Method
+  )
+{
+  CHAR8        Text[64];
+  UINT64       Tenths;
+  CONST CHAR8  *Timing;
+
+  Timing = (Card.Timing == 3) ? "HS400" : (Card.Timing == 2) ? "HS200" :
+           (Card.Timing == 1) ? "HS" : "LEGACY";
+  // There are 2^21 sectors of 512 bytes per GiB.
+  Tenths = ((UINT64)Card.SectorCount * 10 + (1U << 20)) >> 21;
+  AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u SECTORS %Lu.%Lu GIB %a %a QD1",
+               Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method);
+  A05Show (0, Text);
+}
+
 VOID
 A05RunReadTest (
   VOID
   )
 {
-  UINT8        *Buffer;
-  UINT8        *Reference;
-  CHAR8        Text[64];
-  UINTN        Row;
-  UINT64       Tenths;
-  CONST CHAR8  *Timing;
+  UINT8  *Allocation;
+  UINT8  *Buffer;
+  UINT8  *Reference;
+  CHAR8  Text[64];
+  UINTN  Row;
 
   if (!FeaturePcdGet (PcdA05EmmcRead) || !A05OpenScreen ()) {
     return;
@@ -287,29 +305,39 @@ A05RunReadTest (
   A05Show (1, "");
   A05Show (2, "");
   A05Show (3, "");
-  Buffer = AllocatePages (EFI_SIZE_TO_PAGES (SIZE_1MB + SIZE_4KB));
-  if (Buffer == NULL) {
+  Allocation = AllocatePages (EFI_SIZE_TO_PAGES (TEST_BYTES));
+  if (Allocation == NULL) {
     A05Show (1, "STOP MEMORY");
     return;
   }
-  Reference = Buffer + SIZE_1MB;
+  Buffer = Allocation + DATA_OFFSET;
+  Reference = Allocation + TEST_BYTES - SIZE_4KB;
   Row = 1;
   if (!A05CardOpen (&Card)) {
     goto Finish;
   }
-  Timing = (Card.Timing == 3) ? "HS400" : (Card.Timing == 2) ? "HS200" :
-           (Card.Timing == 1) ? "HS" : "LEGACY";
-  Tenths = ((UINT64)Card.SectorCount * 10 + SIZE_1MB) / SIZE_2MB;
-  AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u SECTORS %Lu.%Lu GIB %a PIO QD1",
-               Card.SectorCount, Tenths / 10, Tenths % 10, Timing);
-  A05Show (0, Text);
+  ShowCard ("PIO");
   A05Show (1, "CHECKING GPT AND SUPER");
   if (!CheckTable (Buffer)) {
     goto Finish;
   }
 
-  if (EFI_ERROR (Window.ReadBlocks (&Window, Media.MediaId, 0, SIZE_4KB, Reference)) ||
-      !Run (1, "SEQ 1M", SIZE_1MB, 16, FALSE, Buffer, Reference)) {
+  if (EFI_ERROR (Window.ReadBlocks (&Window, Media.MediaId, 0, SIZE_4KB, Reference))) {
+    goto Finish;
+  }
+#ifdef A05_MSDC_DMA
+  A05Show (1, "CHECKING DMA AGAINST PIO");
+  if (!FeaturePcdGet (PcdA05EmmcDma) || !A05DmaOpen (&Card, Allocation) ||
+      EFI_ERROR (Window.ReadBlocks (&Window, Media.MediaId, 0, SIZE_4KB, Buffer))) {
+    goto Finish;
+  }
+  if (CompareMem (Buffer, Reference, SIZE_4KB) != 0) {
+    Card.Failure = "DMA MISMATCH";
+    goto Finish;
+  }
+  ShowCard ("DMA");
+#endif
+  if (!Run (1, "SEQ 1M", SIZE_1MB, 16, FALSE, Buffer, Reference)) {
     goto Finish;
   }
   Row = 2;
@@ -324,10 +352,18 @@ A05RunReadTest (
 
 Finish:
   A05CardClose (&Card);
+  if ((Row == 4) && (Card.Failure != NULL)) {
+    Row = 3;
+  }
   if (Row < 4) {
     AsciiSPrint (Text, sizeof (Text), "STOP  %a", Card.Failure == NULL ? "READ FAILED" : Card.Failure);
     A05Show (Row, Text);
   }
-  ZeroMem (Buffer, SIZE_1MB + SIZE_4KB);
-  FreePages (Buffer, EFI_SIZE_TO_PAGES (SIZE_1MB + SIZE_4KB));
+#ifdef A05_MSDC_DMA
+  if (Card.Quarantine) {
+    return;
+  }
+#endif
+  ZeroMem (Allocation, TEST_BYTES);
+  FreePages (Allocation, EFI_SIZE_TO_PAGES (TEST_BYTES));
 }

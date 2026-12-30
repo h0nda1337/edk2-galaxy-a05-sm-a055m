@@ -131,16 +131,18 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--release", action="store_true", help="Select the RELEASE build target.")
     parser.add_argument("--phone", action="store_true", help="Build the Galaxy A05 SEC-to-DXE diagnostic image.")
-    parser.add_argument("--emmc-read", action="store_true",
-                        help="Select the separate MSDC0 read-only diagnostic, without services or UART")
+    storage = parser.add_mutually_exclusive_group()
+    storage.add_argument("--emmc-read", action="store_true", help="MSDC0 read-only PIO diagnostic")
+    storage.add_argument("--emmc-dma", action="store_true", help="Separate experimental MSDC0 DMA read test")
     parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
                                                "qemu-shell", "qemu-linux", "qemu-ramboot"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
-    if args.emmc_read and (not args.phone or args.services or args.phone_uart):
-        parser.error("--emmc-read requires --phone without --services or --phone-uart.")
+    profile = "emmc-dma" if args.emmc_dma else "emmc-read" if args.emmc_read else None
+    if profile and (not args.phone or args.services or args.phone_uart):
+        parser.error("MSDC diagnostics require --phone without --services or --phone-uart.")
     if args.phone_uart and not args.phone:
         parser.error("--phone-uart requires --phone.")
     if args.services and not args.phone:
@@ -161,8 +163,8 @@ def main():
         parser.error("--jobs must be positive.")
 
     variant = "sec-phone-uart" if args.phone_uart else "sec-phone" if args.phone else "sec-qemu"
-    if args.emmc_read:
-        variant += "-emmc"
+    if profile:
+        variant += "-emmc-dma" if args.emmc_dma else "-emmc"
     if args.services:
         variant += "-services-" + args.services
     workspace = (args.workspace or ROOT / "build" / variant).resolve()
@@ -173,10 +175,14 @@ def main():
         platform = "A05Pkg/GalaxyA05.dsc"
         output = "GalaxyA05"
         image = "GALAXY_A05.fd"
-        if args.emmc_read:
+        if profile:
             options = ["-D", "A05_EMMC_READ=TRUE"]
             output = "GalaxyA05-Emmc"
             image = "GALAXY_A05_EMMC.fd"
+            if args.emmc_dma:
+                options += ["-D", "A05_EMMC_DMA=TRUE"]
+                output += "Dma"
+                image = "GALAXY_A05_EMMC_DMA.fd"
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
         if args.services:
@@ -218,7 +224,7 @@ def main():
     result = workspace / "Build" / output / f"{target}_GCC" / "FV" / image
     if args.phone:
         from inspect_fd import inspect_fd
-        expected = "emmc-read" if args.emmc_read else (args.services or "minimal") + ("-uart" if args.phone_uart else "")
+        expected = profile or (args.services or "minimal") + ("-uart" if args.phone_uart else "")
         report = inspect_fd(result.read_bytes())
         if report.profile != expected:
             parser.error(f"Requested {expected}, built {report.profile}")

@@ -38,10 +38,11 @@ def main():
         result = verify_pair(args.stock_boot.read_bytes(), args.firmware.read_bytes(),
                              diagnostic, restore, args.profile)
         tables = []
+        storage = result.profile.startswith("emmc-")
         for path in args.pit:
             with path.open("rb") as file:
-                tables.append(check_pit(file.read(16385)))
-        battery = read_target(args.adb, args.serial) if args.serial is not None else None
+                tables.append(check_pit(file.read(16385), storage=storage))
+        battery = read_target(args.adb, args.serial, storage=storage) if args.serial is not None else None
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(f"Verified two local single-member archives, profile {result.profile}.")
@@ -54,6 +55,8 @@ def main():
     if battery is not None:
         print(f"ADB: Android booted, SM-A055M TCE A055MUBUGDZB2 unlocked, battery {battery}%. "
               "Links 34-38 match. No partition data or live sizes read.")
+        if storage:
+            print("ADB: internal MSDC0 and links for super (44) and userdata (50) match.")
     print("Read-only checks. No flash, reboot or verification of the installed boot contents.")
 
 

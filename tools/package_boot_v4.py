@@ -15,7 +15,7 @@ STOCK_SHA256 = "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4
 HEADER_SHA256 = "774543f1e79bad54d2f68201010450b9367e7c5d3dbd4aa410e4c5973c979c94"
 BOOT_MAGIC = b"ANDROID!"
 HEADER_SIZE = 1584
-NATIVE_PROFILES = ("minimal", "board", "emmc-read")
+NATIVE_PROFILES = ("minimal", "board", "emmc-read", "emmc-dma")
 
 
 def check_stock(stock):
