@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from check_boot_pair import verify_pair
 from inspect_fd import FD_SIZE, FV_IMAGE, FV_OFFSET, LZMA, SEC, inspect_fd
 from package_boot_tar import build_tar, read_boot_only
-from package_boot_v4 import PAGE, build_image, unpack_candidate
+from package_boot_v4 import NATIVE_PROFILES, PAGE, build_image, unpack_candidate
 
 
 def changed(data, offset):
@@ -85,11 +85,16 @@ def check(stock, firmware, others):
         data = candidate.read_bytes()
         report = inspect_fd(data)
         reject(report.profile, build_image, stock, data)
-        if report.profile == "board":
-            board = build_image(stock, data, "board")
-            reject("board as minimal", build_tar, board)
-            verify_pair(stock, data, build_tar(board, "board"), backup, "board")
-            reject("services relabeled as minimal", inspect_fd, changed(data, 69))
+        if report.profile in NATIVE_PROFILES:
+            profile = report.profile
+            boot = build_image(stock, data, profile)
+            archive = build_tar(boot, profile)
+            verify_pair(stock, data, archive, backup, profile)
+            reject(f"{profile} relabeled as minimal", inspect_fd, data[:69] + bytes(1) + data[70:])
+            for other in NATIVE_PROFILES:
+                if other != profile:
+                    reject(f"{profile} as {other}", build_tar, boot, other)
+                    reject(f"{profile} in {other} pair", verify_pair, stock, data, archive, backup, other)
         elif report.profile.startswith("qemu-"):
             reject("explicit virtual profile", build_image, stock, data, report.profile)
     print("All local packaging checks passed.")

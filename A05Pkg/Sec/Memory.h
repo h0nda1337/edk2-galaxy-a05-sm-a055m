@@ -7,6 +7,7 @@
 #define A05_QEMU_PL011     BIT0
 #define A05_QEMU_FW_CFG    BIT1
 #define A05_QEMU_RAM_BOOT  BIT2
+#define A05_MSDC0_PAGE     BIT3
 
 EFI_STATUS
 EFIAPI
@@ -18,7 +19,7 @@ A05ConfigureMmu (
   IN UINT32                  FvSize,
   IN BOOLEAN                 UseQemuMmio,
   IN BOOLEAN                 UsePhoneUart,
-  IN UINTN                   QemuDevices,
+  IN UINTN                   Devices,
   IN CONST A05_MEMORY_RANGE  *Display
   );
 

@@ -15,6 +15,7 @@ STOCK_SHA256 = "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4
 HEADER_SHA256 = "774543f1e79bad54d2f68201010450b9367e7c5d3dbd4aa410e4c5973c979c94"
 BOOT_MAGIC = b"ANDROID!"
 HEADER_SIZE = 1584
+NATIVE_PROFILES = ("minimal", "board", "emmc-read")
 
 
 def check_stock(stock):
@@ -38,7 +39,7 @@ def check_header(image):
 
 
 def unpack_candidate(image, expected="minimal"):
-    require(expected in ("minimal", "board"), "Only native non-UART profiles can be packaged")
+    require(expected in NATIVE_PROFILES, "Only native non-UART profiles can be packaged")
     size = check_header(image)
     end = PAGE + size
     require(len(image) == end + (-size) % PAGE and not any(image[end:]),
@@ -57,7 +58,7 @@ def unpack_candidate(image, expected="minimal"):
 def build_image(stock, firmware, expected="minimal"):
     check_stock(stock)
     check_header(stock)
-    require(expected in ("minimal", "board") and inspect_fd(firmware).profile == expected,
+    require(expected in NATIVE_PROFILES and inspect_fd(firmware).profile == expected,
             f"Expected the native {expected} profile without UART")
     payload = gzip.compress(firmware, compresslevel=9, mtime=0)
     header = bytearray(stock[:PAGE])
@@ -72,7 +73,7 @@ def main():
     parser.add_argument("--stock-boot", type=Path, required=True)
     parser.add_argument("--firmware", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--profile", choices=("minimal", "board"), default="minimal")
+    parser.add_argument("--profile", choices=NATIVE_PROFILES, default="minimal")
     args = parser.parse_args()
     try:
         image = build_image(args.stock_boot.read_bytes(), args.firmware.read_bytes(), args.profile)

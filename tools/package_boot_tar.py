@@ -7,7 +7,7 @@ from pathlib import Path
 import tarfile
 
 from inspect_fd import require
-from package_boot_v4 import STOCK_SIZE, check_stock, unpack_candidate
+from package_boot_v4 import NATIVE_PROFILES, STOCK_SIZE, check_stock, unpack_candidate
 
 
 def read_boot_only(archive):
@@ -46,7 +46,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boot", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--profile", choices=("minimal", "board"), default="minimal")
+    parser.add_argument("--profile", choices=NATIVE_PROFILES, default="minimal")
     args = parser.parse_args()
     if args.output.suffix.lower() != ".tar":
         parser.error("--output must end in .tar")

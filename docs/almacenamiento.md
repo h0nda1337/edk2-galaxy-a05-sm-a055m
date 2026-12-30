@@ -10,11 +10,13 @@ El 30 de diciembre de 2026 se ejecutó [este programa AArch64](../tools/a05_read
 | Secuencial de 128 KiB | 2048 | 211,446 | 201,650 | 1613 | 0,609 ms | 0,646 ms | 0,722 ms |
 | Aleatoria de 4 KiB | 4096 | 24,694 | 23,550 | 6029 | 0,167 ms | 0,190 ms | 0,226 ms |
 
-La medida procede de llamadas síncronas a `pread` desde el espacio de usuario de Android en F2FS. El p95 es el tiempo en el que terminó el 95 % de las solicitudes de una ronda. Se calcularon los percentiles por rango más cercano y después la mediana entre rondas. El caudal divide los bytes transferidos por el tiempo total de cada recorrido. Cada latencia incluye solo la llamada a `pread`, medida con `CLOCK_MONOTONIC_RAW`. Se comprueban la primera y la última palabra de cada lectura fuera de ese intervalo.
+La medida procede de llamadas síncronas a `pread` desde el espacio de usuario de Android en F2FS. El p95 es el tiempo en el que terminó al menos el 95 % de las solicitudes de una ronda. Se calcularon los percentiles por rango más cercano y después la mediana entre rondas. El caudal divide los bytes transferidos por el tiempo total de cada recorrido. Cada latencia incluye solo la llamada a `pread`, medida con `CLOCK_MONOTONIC_RAW`. Se comprueban la primera y la última palabra de cada lectura fuera de ese intervalo.
 
 El programa crea un único archivo temporal con datos de prueba, lo desvincula antes de llenarlo y escribe 256 MiB una vez. Sincroniza el archivo y solicita descartar sus páginas. Lee con [`O_DIRECT`](https://man7.org/linux/man-pages/man2/open.2.html) y comprueba con [`mincore`](https://man7.org/linux/man-pages/man2/mincore.2.html) que no haya páginas residentes antes y después de cada recorrido. La secuencia de 4 KiB selecciona 4096 páginas distintas del área de 256 MiB en cada ronda. La caché interna de la eMMC y la planificación de Android pueden influir. El tiempo de transferencia USB queda fuera de la medición. Los valores de escritura de `dumpsys diskstats` se excluyen.
 
 ## Referencia para la prueba corta de EDK II
+
+El [candidato experimental de eMMC](emmc.md) muestra las mismas tres filas de lectura, si logra identificar el dispositivo y validar la zona de medida.
 
 Una segunda ejecución por ADB en la misma sesión de One UI usó el recorrido corto del perfil experimental de lectura. [Nueve muestras y cálculos](results/android-emmc-read.json).
 

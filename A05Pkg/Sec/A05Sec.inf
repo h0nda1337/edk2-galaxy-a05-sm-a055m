@@ -10,6 +10,7 @@
   Sec.c
   Services.c
   Services.h
+  Storage.c
   Memory.c
   Memory.h
   MemoryHobsQemu.c
@@ -63,6 +64,7 @@
   gA05TokenSpaceGuid.PcdA05LabShell
   gA05TokenSpaceGuid.PcdA05UartEnabled
   gA05TokenSpaceGuid.PcdA05BootServices
+  gA05TokenSpaceGuid.PcdA05EmmcRead
 
 [Guids]
   gA05DiagnosticFramebufferGuid

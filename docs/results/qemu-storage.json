@@ -1,0 +1,103 @@
+{
+  "profile": "emmc-read",
+  "hardware_test": false,
+  "test": "QEMU 10.0.13, simulated MSDC0. No physical storage or performance results.",
+  "firmware_sha256": {
+    "RELEASE": "aac34d502cd3bc5a3240f7ef0956947d3058bae2a05a7c80341c7f4165a32993",
+    "DEBUG": "3a0cb80e0d396bf3a7da528c6913cb243a3ed4d3a7244fb26c748383d7219a98"
+  },
+  "diagnostic_tar_sha256": "422cdbe7f42e5f1c2a46a6fa9401782bdf3bd2da25e1e1d5b9813cde97cc44b3",
+  "rollback_tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
+  "trees": [
+    "tests/fixtures/a05m-base.dts",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "inputs": [
+    "RELEASE FD",
+    "DEBUG FD",
+    "RELEASE from boot-only TAR"
+  ],
+  "cases_per_input_per_tree": 120,
+  "runs_verified": 720,
+  "outcomes": {
+    "read": 60,
+    "stop": 516,
+    "reject": 144
+  },
+  "nominal_per_run": {
+    "ext_csd": 1,
+    "reads": 405,
+    "window_requests": 401,
+    "bytes": 34625536
+  },
+  "completed": [
+    "ok",
+    "pio",
+    "large",
+    "hs200",
+    "partial"
+  ],
+  "stop_messages": {
+    "off": "HOST NOT READY",
+    "busy": "HOST NOT READY",
+    "dma": "HOST NOT READY",
+    "dat0-low": "HOST NOT READY",
+    "dirty": "HOST NOT READY",
+    "narrow": "HOST NOT READY",
+    "cmd-timeout": "TIMEOUT",
+    "cmd-crc": "CRC OR HOST",
+    "no-command": "DEADLINE",
+    "r1": "CARD R1",
+    "data-crc": "CRC OR HOST",
+    "data-timeout": "TIMEOUT",
+    "stall": "DEADLINE",
+    "short": "DEADLINE",
+    "missing-done": "DEADLINE",
+    "late-crc": "CRC OR HOST",
+    "auto-crc": "CRC OR HOST",
+    "missing-auto": "DEADLINE",
+    "auto-error": "AUTO R1",
+    "boot-area": "EXT CSD",
+    "4k": "EXT CSD",
+    "cmdq": "EXT CSD",
+    "old": "EXT CSD",
+    "small": "EXT CSD",
+    "bad-gpt": "GPT LAYOUT",
+    "bad-crc": "GPT CRC",
+    "bad-array": "GPT ENTRIES",
+    "wrong-super": "GPT ENTRIES",
+    "overlap": "GPT CONFLICT",
+    "no-geometry": "LP GEOMETRY",
+    "unstable": "UNSTABLE READ",
+    "queue-on": "HOST NOT READY",
+    "gated": "HOST NOT READY",
+    "oversized-fifo": "FIFO SIZE",
+    "locked": "CARD R1",
+    "zero": "CARD R1",
+    "auto-zero": "AUTO R1",
+    "prior-error": "PRIOR ERROR",
+    "stale": "STALE EVENT",
+    "wrong-userdata": "GPT ENTRIES",
+    "bad-secondary": "LP GEOMETRY",
+    "geometry-size": "LP GEOMETRY",
+    "geometry-hash": "LP GEOMETRY"
+  },
+  "rejected_before_mmio": [
+    "absent",
+    "sd",
+    "disabled",
+    "moved",
+    "short-reg",
+    "wrong-host",
+    "clock",
+    "no-mmc",
+    "no-screen",
+    "uart-overlap",
+    "reserved-host",
+    "wrong-compatible"
+  ]
+}

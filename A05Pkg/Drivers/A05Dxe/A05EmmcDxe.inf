@@ -1,0 +1,48 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05EmmcDxe
+  FILE_GUID = A5DA9BEA-4FA5-44C6-B343-83378F4AAFD7
+  MODULE_TYPE = DXE_DRIVER
+  ENTRY_POINT = A05DxeEntry
+
+[Sources]
+  A05Dxe.c
+  ReadTest.h
+  ReadTest.c
+  Msdc.c
+  Screen.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  A05DiagnosticLib
+  ArmLib
+  PcdLib
+  SerialPortLib
+  UefiDriverEntryPoint
+  BaseLib
+  BaseMemoryLib
+  HobLib
+  IoLib
+  TimerLib
+  PrintLib
+  MemoryAllocationLib
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05BootServices
+  gA05TokenSpaceGuid.PcdA05EmmcRead
+
+[Protocols]
+  gEfiCpuArchProtocolGuid
+  gEfiPcdProtocolGuid
+
+[Guids]
+  gA05DiagnosticFramebufferGuid
+
+[Depex]
+  gEfiCpuArchProtocolGuid AND gEfiPcdProtocolGuid
+
+[BuildOptions]
+  GCC:*_*_AARCH64_CC_FLAGS = -DA05_EMMC_DIAGNOSTIC

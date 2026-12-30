@@ -6,6 +6,8 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 La [referencia de One UI](docs/almacenamiento.md) midió 285,53 MB/s en lecturas secuenciales de 1 MiB y 0,167 ms de latencia mediana en lecturas aleatorias de 4 KiB. Esas mediciones corresponden a Android en el mismo dispositivo.
 
+El [candidato de lectura de eMMC](docs/emmc.md) cuenta sectores, verifica la tabla de particiones y mide lecturas de bloques en una zona limitada de `super`. El perfil `emmc-read` pasó [720 ensayos virtuales](docs/results/qemu-storage.json). Falta probarlo en el teléfono. La [referencia corta de One UI](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) permite comparar las mismas 400 solicitudes por ronda.
+
 ## Resultados en el emulador
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.

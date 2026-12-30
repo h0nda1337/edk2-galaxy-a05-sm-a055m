@@ -33,6 +33,8 @@ SUCCESS = signature(0xd2940b1f, 0xf2b7aa9f)
 FAILURE = signature(0xd2940b3f, 0xf2b75a1f)
 
 DIAGNOSTIC = (SEC, MMU, DXE, DONE)
+EMMC_DONE = signature(0xd294103f, 0xf2baa23f)
+EMMC = DIAGNOSTIC + (EMMC_DONE,)
 SERVICES = DIAGNOSTIC + (BDS, ARCH_PROTOCOLS, LOAD, APPLICATION, MEMORY,
                          VARIABLE_AND_CLOCK, TIMER, SUCCESS)
 GRAPHICS = signature(0xd2940c3f, 0xf2b8023f)
@@ -63,7 +65,7 @@ LINUX_EXIT = signature(0xd2940dbf, 0xf2b803bf)
 LINUX = SHELL[:-3] + (LINUX_LOAD, LINUX_START, LINUX_EXIT)
 INITRD_COPIED = signature(0xd2940ddf, 0xf2b803df)
 RAM_BOOT = LINUX[:-1] + (INITRD_COPIED, LINUX_EXIT)
-ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR,
+ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR, EMMC_DONE,
                LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED, RAM_READY, RAM_WRITTEN, RESET_CALL)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
@@ -147,7 +149,7 @@ def verify_trace(trace, expected, pool_end=None, *, psci=None):
         timer_test = log[VARIABLE_AND_CLOCK.search(log).end():TIMER.search(log).start()]
         if IRQ not in timer_test:
             raise RuntimeError("The EFI timer test did not observe an interrupt")
-    stages = (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
+    stages = (DXE, DONE, EMMC_DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
               LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, LINUX_LOAD, LINUX_START, LINUX_EXIT,
               INITRD_COPIED, RAM_READY, RAM_WRITTEN, HANDOFF_ERROR, RESET_CALL)
     pcs = {tag: int(tag.search(log)[1], 16) for tag in stages if tag in expected}

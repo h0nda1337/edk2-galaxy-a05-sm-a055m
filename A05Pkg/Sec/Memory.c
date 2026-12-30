@@ -1,5 +1,6 @@
 #include "Memory.h"
 #include <A05RamBoot.h>
+#include <A05Storage.h>
 #include <Library/BaseLib.h>
 #include <Library/A05EarlyMemoryLib.h>
 #include <Library/A05PlatformMmioLib.h>
@@ -20,7 +21,7 @@ A05ConfigureMmu (
   IN UINT32                  FvSize,
   IN BOOLEAN                 UseQemuMmio,
   IN BOOLEAN                 UsePhoneUart,
-  IN UINTN                   QemuDevices,
+  IN UINTN                   Devices,
   IN CONST A05_MEMORY_RANGE  *Display
   )
 {
@@ -67,9 +68,9 @@ A05ConfigureMmu (
   }
 
   // Reuse the system RAM HOBs so firmware reservations stay out of the map.
-  // Image, FV, display, up to three virtual MMIO ranges, optional pair
-  // of read-only guest sources and the terminating zero descriptor.
-  Map = AllocateZeroPool ((Count + 7 + ((QemuDevices & A05_QEMU_RAM_BOOT) ? 2 : 0) +
+  // Image, FV, display, up to three virtual MMIO ranges, optional MSDC page,
+  // optional pair of read-only guest sources and the terminating zero descriptor.
+  Map = AllocateZeroPool ((Count + 7 + ((Devices & A05_MSDC0_PAGE) ? 1 : 0) + ((Devices & A05_QEMU_RAM_BOOT) ? 2 : 0) +
                            Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
   if (Map == NULL) {
     return EFI_OUT_OF_RESOURCES;
@@ -92,14 +93,20 @@ A05ConfigureMmu (
       0x08000000, 0x08000000, 0x08000000, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
-  if ((QemuDevices & A05_QEMU_PL011) != 0) {
+  if ((Devices & A05_QEMU_PL011) != 0) {
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
       0x09000000, 0x09000000, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
-  if ((QemuDevices & A05_QEMU_FW_CFG) != 0) {
+  if ((Devices & A05_QEMU_FW_CFG) != 0) {
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
       0x09020000, 0x09020000, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
+    };
+  }
+  if ((Devices & A05_MSDC0_PAGE) != 0) {
+    // SEC verified the full controller description. Map just the first page.
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      A05_MSDC0_BASE, A05_MSDC0_BASE, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
   for (Device = 0; Device < Mmio.GicCount; Device++) {
@@ -141,7 +148,7 @@ A05ConfigureMmu (
 
     DEBUG ((DEBUG_INFO, "A05 SEC device mapping: 0x%Lx size 0x%Lx\n", Base, Map[Device].Length));
   }
-  if ((QemuDevices & A05_QEMU_RAM_BOOT) != 0) {
+  if ((Devices & A05_QEMU_RAM_BOOT) != 0) {
     // These ranges have already passed A05ValidateRamBoot. Leave them
     // reserved across EBS and allow the firmware to read the inputs only.
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {

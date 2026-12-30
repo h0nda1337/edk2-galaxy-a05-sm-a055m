@@ -7,7 +7,7 @@ from pathlib import Path
 from boot_target import check_pit, read_target
 from inspect_fd import inspect_fd, require
 from package_boot_tar import read_boot_only
-from package_boot_v4 import PAGE, check_stock, unpack_candidate
+from package_boot_v4 import NATIVE_PROFILES, PAGE, check_stock, unpack_candidate
 
 
 def verify_pair(stock, firmware, diagnostic_tar, restore_tar, profile="minimal"):
@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--firmware", type=Path, required=True)
     parser.add_argument("--diagnostic", type=Path, required=True)
     parser.add_argument("--restore", type=Path, required=True)
-    parser.add_argument("--profile", choices=("minimal", "board"), default="minimal")
+    parser.add_argument("--profile", choices=NATIVE_PROFILES, default="minimal")
     parser.add_argument("--pit", action="append", type=Path, default=[],
                         help="Check a local factory or saved SM-A055M PIT. Repeat for multiple files.")
     parser.add_argument("--serial", help="Also read Android properties and partition links via ADB")

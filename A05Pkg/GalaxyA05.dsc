@@ -12,7 +12,10 @@
   DEFINE A05_LAB_SHELL    = FALSE
   DEFINE A05_LAB_LINUX    = FALSE
   DEFINE A05_LAB_RAMBOOT  = FALSE
-!if $(A05_LAB_RAMBOOT) == TRUE
+  DEFINE A05_EMMC_READ    = FALSE
+!if $(A05_EMMC_READ) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-Emmc
+!elseif $(A05_LAB_RAMBOOT) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-LabRamBoot
 !elseif $(A05_LAB_LINUX) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-LabLinux
@@ -108,6 +111,7 @@
   gA05TokenSpaceGuid.PcdA05LabShell|$(A05_LAB_SHELL)
   gA05TokenSpaceGuid.PcdA05LabLinux|$(A05_LAB_LINUX)
   gA05TokenSpaceGuid.PcdA05LabRamBoot|$(A05_LAB_RAMBOOT)
+  gA05TokenSpaceGuid.PcdA05EmmcRead|$(A05_EMMC_READ)
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)
@@ -133,7 +137,11 @@
   }
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
+!if $(A05_EMMC_READ) == TRUE
+  A05Pkg/Drivers/A05Dxe/A05EmmcDxe.inf
+!else
   A05Pkg/Drivers/A05Dxe/A05Dxe.inf
+!endif
 
 !if $(A05_SERVICES) == TRUE
 !include A05Pkg/Services.dsc.inc

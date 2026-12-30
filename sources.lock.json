@@ -10,8 +10,25 @@
     "url": "https://download.qemu.org/qemu-10.0.13.tar.xz",
     "sha256": "4a59b74dac7ead8b162a7c4595dcbbeebe989b90c89cfe6bb4dec5447342f6fa",
     "release_key": "CEACC9E15534EBABB82D3FA03353C9CEF108B584",
-    "changes": "tools/build_virt_gic.py adjusts three virt MMIO windows in a test-only source tree and selects virt plus generic loader. No QEMU code in the FD."
+    "changes": "tools/build_virt_gic.py adjusts three virt MMIO windows in a test-only source tree and selects virt plus generic loader. The optional --msdc-model adds tests/fixtures/a05-msdc.inc only to that tree. No QEMU code in the FD."
   },
+  "msdc_register_references": [
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c",
+      "sha256": "888a2475667e7364d229d743a4ac80c38a77078b03a866a6f08b80077b2609af",
+      "use": "MediaTek controller registers and command responses. Reference only."
+    },
+    {
+      "url": "https://github.com/u-boot/u-boot/blob/v2025.01/drivers/mmc/mtk-sd.c",
+      "sha256": "d4dd8572e75d5da1438b1d96dcd6a8c287a874a79ebed18f0ae7045e5ec4f851",
+      "use": "PIO behaviour and register cross-check. Reference only."
+    },
+    {
+      "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/mtk-mmc-mod.ko",
+      "sha256": "6044c26752708898f2455f3306681cfebafbca7a9543bc94f34851fcee4764a9",
+      "use": "Local identification of board compatibility. No vendor module bundled."
+    }
+  ],
   "debian_control": {
     "url": "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot/debian-installer/arm64/linux",
     "sha256": "0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65",

@@ -16,7 +16,7 @@ La marca distingue las variantes para evitar errores accidentales. La comprobaci
 
 Usar los [comandos del README](../README.md#verificar-paquetes-en-la-pc). El empaquetador exige el SHA-256 completo de `boot.img` de A055MUBUGDZB2 TCE. Comprueba el [formato Android v4](https://source.android.com/docs/core/architecture/bootloader/boot-image-header) y conserva la primera página de 4096 bytes excepto el campo `kernel_size`. La imagen experimental contiene un único flujo gzip y relleno a página con ceros. Es una imagen experimental sin firma de Samsung.
 
-Por defecto se acepta el perfil `minimal`. Para ensayar en la PC los archivos nativos con servicios hay que seleccionar expresamente `--profile board` al generar y verificar el paquete experimental. Las imágenes de QEMU y las que tienen UART activado quedan excluidas en ambos casos.
+Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--profile board`. El [diagnóstico de eMMC](emmc.md) usa `--profile emmc-read`, la marca 6 y el módulo propio `A05EmmcDxe` en lugar del último módulo de la imagen mínima. El perfil debe coincidir al generar el boot, empaquetar el TAR y verificar el par. Las imágenes de QEMU y las que tienen UART activado quedan excluidas.
 
 El verificador admite un único miembro regular llamado `boot.img`, comprueba el fin del TAR y rechaza extensiones, enlaces o contenido adicional. Compara la imagen de restauración completa con el original y los bytes descomprimidos del diagnóstico con el archivo FD. Las dos comparaciones se realizan sobre los archivos locales. Una confirmación del transporte USB no equivale a leer de vuelta la partición.
 

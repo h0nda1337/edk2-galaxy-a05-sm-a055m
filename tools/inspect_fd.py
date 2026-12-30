@@ -24,6 +24,8 @@ MINIMAL = {
     "SecurityStubDxe": "f80697e9-7fd6-4665-8646-88e33ef71dfc",
     "A05Dxe": "56a9c7b0-cbf5-4d2b-ab37-fb62e0fe86b8",
 }
+EMMC_READ = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
+EMMC_READ["A05EmmcDxe"] = "a5da9bea-4fa5-44c6-b343-83378f4aafd7"
 SERVICES = {
     "RuntimeDxe": "b601f8c4-43b7-4784-95b1-f4226cb40cee",
     "VariableRuntimeDxe": "cbd2e4d5-7068-4ff5-b462-9822b4ad8d60",
@@ -187,13 +189,13 @@ def inspect_fd(image):
     require(image[:64] == start, "Invalid Linux arm64 entry or header")
     require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
     services, level, uart = image[69:72]
-    require(services in (0, 1, 2, 3, 4, 5) and uart in (0, 1) and level <= 2 and
+    require(services in (0, 1, 2, 3, 4, 5, 6) and uart in (0, 1) and level <= 2 and
             (not level or (services == 1 and not uart)) and not (services >= 2 and uart),
             "Invalid profile combination")
     require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
     profile = f"qemu-el{level}" if level else ("board" if services else "minimal")
     if services >= 2:
-        profile = {2: "qemu-ram", 3: "qemu-shell", 4: "qemu-linux", 5: "qemu-ramboot"}[services]
+        profile = {2: "qemu-ram", 3: "qemu-shell", 4: "qemu-linux", 5: "qemu-ramboot", 6: "emmc-read"}[services]
     if uart:
         profile += "-uart"
     volume = image[FV_OFFSET:]
@@ -202,6 +204,8 @@ def inspect_fd(image):
             "Unexpected SEC volume contents")
     entry = check_entry(volume, outer[0][2])
     expected = MINIMAL | SERVICES if services else MINIMAL
+    if services == 6:
+        expected = EMMC_READ
     if services in (3, 4, 5):
         expected = expected | CONSOLE | (SHELL if services == 3 else LINUX)
         if services == 5:

@@ -4,6 +4,9 @@
 #include <Library/ArmLib.h>
 #include <Library/PcdLib.h>
 #include <Library/SerialPortLib.h>
+#ifdef A05_EMMC_DIAGNOSTIC
+#include "ReadTest.h"
+#endif
 
 EFI_STATUS
 EFIAPI
@@ -25,6 +28,11 @@ A05DxeEntry (
   if (FeaturePcdGet (PcdA05BootServices)) {
     return EFI_SUCCESS;
   }
+
+#ifdef A05_EMMC_DIAGNOSTIC
+  A05RunReadTest ();
+  __asm__ __volatile__ ("movz xzr, #0xa081\n\tmovk xzr, #0xd511, lsl #16" ::: "memory");
+#endif
 
   // The minimal diagnostic intentionally stops before any interrupt setup.
   for (;;) {
