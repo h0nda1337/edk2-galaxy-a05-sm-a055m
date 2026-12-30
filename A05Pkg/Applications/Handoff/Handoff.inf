@@ -1,0 +1,28 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05Handoff
+  FILE_GUID = C9217E55-360C-47F1-9031-AA8B3A6BADF7
+  MODULE_TYPE = UEFI_APPLICATION
+  ENTRY_POINT = UefiMain
+
+[Sources]
+  Handoff.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  PcdLib
+  UefiApplicationEntryPoint
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05LabShell
+
+[Protocols]
+  gA05MemoryReportProtocolGuid
+  gEfiGraphicsOutputProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiShellParametersProtocolGuid

@@ -123,6 +123,11 @@ def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_
         raise ValueError("Invalid QEMU EL1 entry prefix")
     start = TEST_ENTRY_ADDRESS - prefix_size
     virtualization = "on" if level == 2 or prefix_size else "off"
+    debug = []
+    if trace is not None:
+        debug.extend(["-d", "in_asm,int,guest_errors", "-D", str(trace)])
+    if endpoint is not None:
+        debug.extend(["-qmp", f"unix:{endpoint},server=on,wait=off"])
     sentinels = []
     for address in guards:
         sentinels.extend(["-device", f"loader,addr={address:#x},data={CANARY:#x},data-len=4"])
@@ -130,8 +135,7 @@ def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_
         emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
         "-nic", "none",
         "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", serial,
-        "-dtb", str(machine_dtb), "-d", "in_asm,int,guest_errors", "-D", str(trace),
-        "-monitor", "none", "-qmp", f"unix:{endpoint},server=on,wait=off",
+        "-dtb", str(machine_dtb), "-monitor", "none", *debug,
         "-device", f"loader,file={firmware},addr={KERNEL_ADDRESS:#x},force-raw=on",
         "-device", f"loader,file={fixture},addr={DTB_ADDRESS:#x},force-raw=on",
         "-device", f"loader,file={entry},addr={start:#x},force-raw=on,cpu-num=0",
@@ -153,7 +157,7 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, 
         pcs = verify_trace(trace, expected, None if expanded else pool_end)
         if expected == SERVICES:
             regions = expanded_memory.expected_map(fixture, KERNEL_ADDRESS, DTB_ADDRESS) if expanded else None
-            verify_memory(command, endpoint, fixture, pool_end, regions, pcs)
+            verify_memory(command, endpoint, fixture, pool_end, regions, pcs.values())
             for address in expanded_memory.GUARDS.get(case, ()):
                 if read_word(address) != CANARY:
                     raise RuntimeError(f"Changed reserved page guard at {address:#x}")

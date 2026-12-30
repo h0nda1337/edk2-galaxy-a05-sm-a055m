@@ -40,7 +40,15 @@ SERIAL = signature(0xd2940c5f, 0xf2b8025f)
 SHELL_START = signature(0xd2940c7f, 0xf2b8027f)
 SHELL_EXIT = signature(0xd2940c9f, 0xf2b8029f)
 SHELL = SERVICES[:-1] + (GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS)
-ALL = SHELL + (REJECT, FAILURE)
+LOADER = signature(0xd2940cbf, 0xf2b802bf)
+STALE_KEY = signature(0xd2940cdf, 0xf2b802df)
+EXIT_EVENT = signature(0xd2940cff, 0xf2b802ff)
+EXITED = signature(0xd2940d1f, 0xf2b8031f)
+HANDOFF_OK = signature(0xd2940d3f, 0xf2b8033f)
+HANDOFF_ERROR = signature(0xd2940d5f, 0xf2b8035f)
+HANDOFF = SHELL[:-2] + (LOADER, EXIT_EVENT, EXITED, HANDOFF_OK)
+RETRY = SHELL[:-2] + (LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK)
+ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
 RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
@@ -74,13 +82,15 @@ def read_trace(trace, allow_irq):
             raise RuntimeError(f"Unexpected CPU exception: {event.decode().strip()}")
     if FAILURE.search(log):
         raise RuntimeError("The BDS diagnostic reported an EFI error")
+    if HANDOFF_ERROR.search(log):
+        raise RuntimeError("The OS-loader exercise stopped after an EFI error")
     return log
 
 
 def wait_for_marker(qemu, trace, expected, deadline):
     while True:
         if trace.exists():
-            log = read_trace(trace, SUCCESS in expected)
+            log = read_trace(trace, TIMER in expected)
             if expected[-1].search(log) or REJECT.search(log):
                 return
             if REJECT in expected and SEC.search(log):
@@ -91,18 +101,19 @@ def wait_for_marker(qemu, trace, expected, deadline):
 
 
 def verify_trace(trace, expected, pool_end=None):
-    log = read_trace(trace, SUCCESS in expected)
+    log = read_trace(trace, TIMER in expected)
     found = [(match.start(), tag) for tag in ALL if (match := tag.search(log))]
     if tuple(tag for _, tag in sorted(found)) != expected:
         raise RuntimeError("Unexpected order or missing firmware progress markers")
-    if SUCCESS in expected:
+    if TIMER in expected:
         timer_test = log[VARIABLE_AND_CLOCK.search(log).end():TIMER.search(log).start()]
         if IRQ not in timer_test:
             raise RuntimeError("The EFI timer test did not observe an interrupt")
-    pcs = [int(tag.search(log)[1], 16) for tag in (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS)
-           if tag in expected]
+    stages = (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
+              LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK)
+    pcs = {tag: int(tag.search(log)[1], 16) for tag in stages if tag in expected}
     if pool_end is not None:
-        for pc in pcs:
+        for pc in pcs.values():
             if not pool_end - 0x4000000 <= pc < pool_end:
                 raise RuntimeError(f"Instruction at {pc:#x} outside the selected RAM pool")
     return pcs

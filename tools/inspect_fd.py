@@ -48,6 +48,8 @@ SHELL = {
     "SerialDxe": "9a5163e7-5c29-453f-825c-837a46a81e15",
     "TerminalDxe": "9e863906-a40f-4875-977f-5b93ff237fc6",
     "A05Gop": "e1706c0a-640f-43d1-8dc2-f413149be2e5",
+    "FvSimpleFileSystem": "907125c0-a5f1-11e3-a3fe-a3198b49350c",
+    "A05Handoff": "c9217e55-360c-47f1-9031-aa8b3a6badf7",
     "Shell": "7c04a583-9e3e-4f1c-ad65-e05268d0b4d1",
 }
 
@@ -158,7 +160,7 @@ def check_modules(volume, expected):
         require(tags.count(0x10) == 1 and tags.count(0x15) == 1 and
                 set(tags) <= {0x10, 0x13, 0x15, 0x19}, "Unexpected executable section")
         name = parts[tags.index(0x15)][2].decode("utf-16le").removesuffix("\0")
-        expected_kind = {"DxeCore": 5, "A05SelfTest": 9, "Shell": 9}.get(name, 7)
+        expected_kind = {"DxeCore": 5, "A05SelfTest": 9, "A05Handoff": 9, "Shell": 9}.get(name, 7)
         require(expected.get(name) == str(file_id) and kind == expected_kind,
                 f"Unexpected module or type for {name!r}")
         image = parts[tags.index(0x10)][2]

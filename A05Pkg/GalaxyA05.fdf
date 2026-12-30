@@ -116,6 +116,8 @@ LOCK_STATUS = TRUE
   INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
   INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   INF A05Pkg/Drivers/A05Gop/A05Gop.inf
+  INF MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
+  INF A05Pkg/Applications/Handoff/Handoff.inf
   INF ShellPkg/Application/Shell/Shell.inf
 !endif
 

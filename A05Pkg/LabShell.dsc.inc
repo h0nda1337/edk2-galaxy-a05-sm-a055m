@@ -37,6 +37,8 @@
   }
   MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   A05Pkg/Drivers/A05Gop/A05Gop.inf
+  MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
+  A05Pkg/Applications/Handoff/Handoff.inf
   ShellPkg/Application/Shell/Shell.inf {
     <LibraryClasses>
       ShellCommandLib|ShellPkg/Library/UefiShellCommandLib/UefiShellCommandLib.inf

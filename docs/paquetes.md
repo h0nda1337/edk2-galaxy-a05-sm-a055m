@@ -8,7 +8,7 @@ El compilador llama a [inspect_fd.py](../tools/inspect_fd.py) para validar el re
 
 1. Verifica los 64 bytes de cabecera [Linux arm64](https://docs.kernel.org/arch/arm64/booting.html), la longitud de 3 MiB y el salto al volumen en `FD+0x80000`. Los ocho bytes siguientes contienen `A05P`, versión 1, el indicador de servicios, el nivel de virtualización de laboratorio y el indicador UART. El resto del espacio previo al volumen queda libre para la pila temporal.
 2. Recorre ambos [volúmenes PI](https://uefi.org/specs/PI/1.9/V3_Design_Discussion.html), comprueba las sumas de las cabeceras y exige que la rama inicial del primer volumen apunte a la entrada ejecutable de su [imagen TE](https://uefi.org/specs/PI/1.9/V1_TE_Image.html) AArch64.
-3. Descomprime la sección LZMA con límites de memoria y de tamaño. Contrasta nombre, GUID, orden, tipo y formato PE32+ AArch64 de cada módulo con las listas del inspector. El perfil mínimo admite seis módulos. Los servicios usan dieciocho y el laboratorio de [consola virtual](consola.md) usa veintiséis.
+3. Descomprime la sección LZMA con límites de memoria y de tamaño. Contrasta nombre, GUID, orden, tipo y formato PE32+ AArch64 de cada módulo con las listas del inspector. El perfil mínimo admite seis módulos. Los servicios usan dieciocho y el laboratorio de [consola virtual](consola.md) usa veintiocho.
 
 La marca distingue las variantes para evitar errores accidentales. La comprobación estructural no autentica al autor ni detecta por sí sola cualquier alteración del código. Conservar el SHA-256 del FD probado y compararlo con el del comprobador del par.
 

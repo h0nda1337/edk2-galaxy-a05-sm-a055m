@@ -66,12 +66,16 @@ def check_map(data, inventory, pool_end, regions=None, code=()):
             f"{count} descriptors, SEC pool {base:#x}, test page {allocated:#x}")
 
 
-def verify_memory(command, endpoint, fixture, pool_end, regions=None, code=()):
+def report_register(command):
     registers = command("human-monitor-command", {"command-line": "info registers"})
     result = re.search(r"\bX19=\s*(?:0x)?([0-9a-f]+)", registers, re.I)
     if result is None:
-        raise RuntimeError("Cannot locate the BDS memory report")
-    address = int(result[1], 16)
+        raise RuntimeError("Cannot locate the firmware report in X19")
+    return int(result[1], 16)
+
+
+def verify_memory(command, endpoint, fixture, pool_end, regions=None, code=()):
+    address = report_register(command)
     usable = regions or [(pool_end - POOL, pool_end, False)]
     if address % 8 or not any(lo <= address <= hi - REPORT_BYTES and not blocked
                               for lo, hi, blocked in usable):

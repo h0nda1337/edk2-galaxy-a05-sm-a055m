@@ -171,6 +171,26 @@ A05StartLabShell (
     return Status;
   }
 
+  // Connect only the firmware volume which supplied Shell.efi. The lab
+  // image has no storage bus drivers. Its FV file system is read-only.
+  if (Loaded->DeviceHandle == NULL) {
+    gBS->UnloadImage (Child);
+    return EFI_NOT_FOUND;
+  }
+
+  Status = gBS->ConnectController (Loaded->DeviceHandle, NULL, NULL, FALSE);
+  if (!EFI_ERROR (Status)) {
+    Status = gBS->OpenProtocol (
+                    Loaded->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid, NULL,
+                    NULL, NULL, EFI_OPEN_PROTOCOL_TEST_PROTOCOL
+                    );
+  }
+
+  if (EFI_ERROR (Status)) {
+    gBS->UnloadImage (Child);
+    return Status;
+  }
+
   Loaded->LoadOptions = Options;
   Loaded->LoadOptionsSize = sizeof (Options);
   __asm__ __volatile__ ("movz xzr, #0xa063\n\tmovk xzr, #0xc013, lsl #16" ::: "memory");

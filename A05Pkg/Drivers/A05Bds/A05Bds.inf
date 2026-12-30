@@ -29,6 +29,7 @@
   gEfiUnicodeCollation2ProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiLoadedImageProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
   gEfiSerialIoProtocolGuid
   gEfiSimpleTextInProtocolGuid
   gA05MemoryReportProtocolGuid
