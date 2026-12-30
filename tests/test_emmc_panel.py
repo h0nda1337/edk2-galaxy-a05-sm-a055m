@@ -9,14 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from compare_emmc_read import compare, parse_panel
 from check_msdc_clock_sources import SOURCE, check_source, decode_stop, stock_file
-from read_emmc_photo import decode_cells, panel_font
+from read_emmc_photo import decode_cells, panel_font, sampling_spans
 
 
 def load(name):
     return json.loads((ROOT / "docs/results" / (name + ".json")).read_text(encoding="utf-8"))
 
 
-# Synthetic transcript. No device returned these timings or sector count.
+# Synthetic timings and HS400. Only the sector count matches the second photo.
 EXAMPLE = ["A05 EMMC 122142720 SECTORS 58.2 GIB HS400 DMA QD1",
            "SEQ 1M 200.0 MB/S  P50 5000 US  P95 5200 US",
            "SEQ 128K 180.0 MB/S  P50 710 US  P95 820 US",
@@ -73,6 +73,46 @@ class Panel(unittest.TestCase):
         self.assertEqual(panel["lines"], ["A05 EMMC  READ ONLY  CHECKING HOST", "STOP  HOST CLOCK OR MODE"])
         with self.assertRaisesRegex(ValueError, "stopped"):
             compare(panel["lines"])
+
+    def test_clock_hardware_reads_only_lba_one(self):
+        trace = load("a05-clock-hardware")
+        model = load("qemu-storage-clock")
+        self.assertEqual(trace["release_fd_sha256"], model["firmware_sha256"]["RELEASE"])
+        self.assertEqual(trace["boot_sha256"], model["diagnostic_boot_sha256"])
+        self.assertEqual(trace["diagnostic_tar_sha256"], model["diagnostic_tar_sha256"])
+        self.assertEqual(trace["rollback"]["tar_sha256"], model["rollback_tar_sha256"])
+        self.assertEqual(trace["adb_after_rollback"]["ro.bootimage.build.version.incremental"], trace["build"])
+        panel = load("a05-clock-panel")
+        self.assertEqual([sum(span["characters"] for span in sampling_spans(r))
+                          for r in panel["grid"]["rows"]], list(map(len, panel["cells"])))
+        self.assertEqual([len(row) for row in panel["cells"]], [46, 16, 42, 43])
+        lines = decode_cells(panel["cells"])
+        self.assertEqual(lines, panel["lines"])
+        info = trace["derived_from_control_flow"]
+        count = trace["sector_count"]
+        self.assertEqual(count * trace["sector_size_bytes"], 62_537_072_640)
+        self.assertEqual(trace["measured_capacity_bytes"], count * 512)
+        self.assertEqual(lines[0], f"A05 EMMC {count} SECTORS {count / 2**21:.1f} GIB HS PIO QD1")
+        self.assertEqual(lines[1], "STOP  GPT LAYOUT")
+        cfg = int(info["msdc_cfg_initial"], 16)
+        self.assertEqual(lines[2], f"CFG {cfg:08X}  MODE 1 CKPDN 0 RST 0 CKSTB 1")
+        self.assertEqual(cfg & 0x87, 0x81)
+        self.assertEqual(lines[3], "CMD17 EVT 00001100 R1 00000900 SET 1 BACK 1")
+        self.assertEqual(info["card_commands"], [{"cmd": 8, "kind": "EXT_CSD"}, {"cmd": 17, "lba": 1, "blocks": 1}])
+        self.assertTrue(info["clock_output_requested"] and info["host_config_and_block_count_restored"])
+        self.assertFalse(any(info[k] for k in ("gpt_header_validated", "gpt_array_read", "super_read",
+                                              "dma_started", "card_write_commands")))
+        self.assertIsNone(trace["measured_read_metrics"])
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            compare(lines)
+        with self.assertRaises(ValueError):
+            decode_stop(lines, load("msdc-clock-map"))
+
+    def test_grid_limits(self):
+        for row in ([], [{"characters": 1}] * 3, [{"characters": 57}, {"characters": 2}],
+                    {"characters": 0}, {"characters": True}):
+            with self.assertRaises(ValueError):
+                sampling_spans(row)
 
     def test_ambiguous_text_is_not_guessed(self):
         self.assertEqual(len(panel_font()), 40)

@@ -35,6 +35,17 @@ def decode_cells(samples):
     return lines
 
 
+def sampling_spans(row):
+    """Retain the original grid or use two adjacent spans for lens curvature."""
+    spans = row if isinstance(row, list) else [row]
+    if not 1 <= len(spans) <= 2:
+        raise ValueError("Expected one or two spans per line")
+    lengths = [span["characters"] for span in spans]
+    if any(type(n) is not int or n < 1 for n in lengths) or sum(lengths) > 58:
+        raise ValueError("Invalid line length")
+    return spans
+
+
 def measure(path, grid):
     from PIL import Image, ImageOps
 
@@ -50,22 +61,22 @@ def measure(path, grid):
     # Coordinates are the centres of the cells, starting at the upper left.
     # A character advances by six cells including the inter-character gap.
     for row in grid["rows"]:
-        x0, y0 = row["origin"]
-        dx, dy = row["column"]
-        sx, sy = row["row"]
-        count = row["characters"]
-        if not (1 <= count <= 58 and dx >= 1 and sy >= 1 and dx * sy > sx * dy):
-            raise ValueError("Invalid sampling dimensions")
         masks = []
-        for char in range(count):
-            mask = 0
-            for y in range(7):
-                for x in range(6 * char, 6 * char + 5):
-                    u, v = round(x0 + dx * x + sx * y), round(y0 + dy * x + sy * y)
-                    if not (0 <= u < image.width and 0 <= v < image.height):
-                        raise ValueError("Sampling outside the photograph")
-                    mask = (mask << 1) | int(min(pixels[u, v]) >= threshold)
-            masks.append(f"{mask:09x}")
+        for span in sampling_spans(row):
+            x0, y0 = span["origin"]
+            dx, dy = span["column"]
+            sx, sy = span["row"]
+            if not (dx >= 1 and sy >= 1 and dx * sy > sx * dy):
+                raise ValueError("Invalid sampling dimensions")
+            for char in range(span["characters"]):
+                mask = 0
+                for y in range(7):
+                    for x in range(6 * char, 6 * char + 5):
+                        u, v = round(x0 + dx * x + sx * y), round(y0 + dy * x + sy * y)
+                        if not (0 <= u < image.width and 0 <= v < image.height):
+                            raise ValueError("Sampling outside the photograph")
+                        mask = (mask << 1) | int(min(pixels[u, v]) >= threshold)
+                masks.append(f"{mask:09x}")
         samples.append(masks)
     return {"grid": grid, "cells": samples, "lines": decode_cells(samples)}
 

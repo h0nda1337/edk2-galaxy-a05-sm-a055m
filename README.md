@@ -8,7 +8,7 @@ La [referencia de One UI](docs/almacenamiento.md) midió 285,53 MB/s en lecturas
 
 Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la tabla de particiones y miden lecturas de bloques en una zona limitada de `super`. En QEMU, `emmc-read` pasó [720 ensayos por PIO](docs/results/qemu-storage.json) y `emmc-dma` pasó [1044 ensayos por DMA](docs/results/qemu-storage-dma.json). En la [primera prueba física de `emmc-dma`](docs/hardware-emmc.md), DXE dibujó texto y se detuvo al comprobar el modo y el reloj de MSDC0, antes de leer sectores. Se restauró `boot` y volvió a arrancar Android. La [referencia corta de One UI](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) permite comparar las mismas 400 solicitudes por ronda.
 
-El nuevo [perfil `emmc-clock`](docs/emmc.md#reloj-heredado-de-lk) separa las causas de la parada y puede activar temporalmente la salida de reloj de MSDC0 si el controlador ya está estable y libre. Pasó [1512 pruebas en QEMU](docs/results/qemu-storage-clock.json). Falta probar esta versión en el teléfono.
+**[EDK II ya leyó la eMMC física](docs/hardware-emmc.md#capacidad-y-primera-lectura).** El perfil `emmc-clock` obtuvo 122 142 720 sectores (58,24 GiB) por CMD8 y leyó el LBA 1 por PIO. `STOP  GPT LAYOUT` detuvo la prueba antes de DMA. Volvió a arrancar Android con el `boot` original. Los [1512 casos de QEMU](docs/results/qemu-storage-clock.json) validan la lógica. Faltan mediciones de rendimiento de EDK II en el teléfono. Las [referencias cortas de lectura y escritura](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) corresponden a One UI.
 
 ## Resultados en el emulador
 

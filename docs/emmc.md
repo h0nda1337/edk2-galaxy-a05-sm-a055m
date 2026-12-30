@@ -1,6 +1,6 @@
 # Lectura de la eMMC en el Galaxy A05
 
-**El [primer ensayo físico de `emmc-dma`](hardware-emmc.md) llegó a DXE y mostró `STOP  HOST CLOCK OR MODE`.** La comprobación de MSDC0 detuvo el programa antes de enviar CMD8. La capacidad y el rendimiento físico en EDK II siguen pendientes. El perfil `emmc-read` solo se ha ejecutado en el emulador.
+**El [perfil `emmc-clock` en el A05 real](hardware-emmc.md#capacidad-y-primera-lectura) leyó EXT_CSD y el sector 1 por PIO.** Informó 58,2 GiB en modo HS y se detuvo al validar la cabecera GPT. Aún no hay cifras físicas de caudal ni latencia en EDK II. El ensayo previo `emmc-dma` se detuvo antes de CMD8. El perfil `emmc-read` solo se ha ejecutado en el emulador.
 
 ## Qué mostraría el teléfono
 
@@ -39,7 +39,7 @@ El objetivo de [esta variante](../A05Pkg/Drivers/A05Dxe/MsdcDma.c) es acercar la
 
 ## Reloj heredado de LK
 
-El perfil `emmc-clock` (marca 8) conserva la secuencia de lectura de `emmc-dma` (marca 7) y añade una comprobación de [MSDC_CFG](../A05Pkg/Drivers/A05Dxe/HostClock.c). El [ensayo de la marca 7](hardware-emmc.md) solo permite deducir que falló una de cuatro condiciones. No se conoce el valor físico de ese registro. La marca 8 ensaya una hipótesis concreta.
+El perfil `emmc-clock` (marca 8) conserva la secuencia de lectura de `emmc-dma` (marca 7) y añade una comprobación de [MSDC_CFG](../A05Pkg/Drivers/A05Dxe/HostClock.c). El [ensayo de la marca 7](hardware-emmc.md) solo permite deducir que falló una de cuatro condiciones. La marca 8 observó `0x02200199` en su propio arranque y confirmó que faltaba CKPDN en esa ejecución.
 
 | Estado observado | Acción |
 | --- | --- |

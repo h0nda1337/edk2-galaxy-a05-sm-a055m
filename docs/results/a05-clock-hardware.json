@@ -1,0 +1,64 @@
+{
+  "date_utc": "2026-12-30",
+  "model": "SM-A055M",
+  "sales_code": "TCE",
+  "build": "A055MUBUGDZB2",
+  "profile": "emmc-clock",
+  "source_commit": "bd08a3a34d9c16fd00f48e9eec549a860ba704a9",
+  "release_fd_sha256": "075b4c6d48524254e11654492cc4b45ac1fd94e5c3e057dd8a849d3570594198",
+  "boot_sha256": "2c611a270df179a26f2fc75b231959ff82d81777f3c8385b762b6cf003870c29",
+  "diagnostic_tar_sha256": "136d44510647f1b8ccb685b02e6ee55c60bd08910e655abc6977c38ab6d38a28",
+  "transport": "Samloader 2.2.0 VCOM, boot.img only",
+  "diagnostic": {
+    "utc": "08:59:11",
+    "bytes": 110592,
+    "exit_code": 0
+  },
+  "panel_observation": "a05-clock-panel.json",
+  "derived_from_control_flow": {
+    "stage": "CheckTable",
+    "stop": "GPT LAYOUT",
+    "msdc_cfg_initial": "0x02200199",
+    "clock_output_requested": true,
+    "host_config_and_block_count_restored": true,
+    "ext_csd_timing": 1,
+    "card_commands": [
+      {
+        "cmd": 8,
+        "kind": "EXT_CSD"
+      },
+      {
+        "cmd": 17,
+        "lba": 1,
+        "blocks": 1
+      }
+    ],
+    "sectors_read": 1,
+    "gpt_header_validated": false,
+    "gpt_array_read": false,
+    "super_read": false,
+    "dma_started": false,
+    "card_write_commands": 0
+  },
+  "measured_capacity_bytes": 62537072640,
+  "measured_read_metrics": null,
+  "rollback": {
+    "utc": "09:01:50",
+    "bytes": 33554432,
+    "exit_code": 0,
+    "boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+    "tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f"
+  },
+  "adb_after_rollback": {
+    "utc": "09:03:00",
+    "sys.boot_completed": "1",
+    "ro.build.PDA": "A055MUBUGDZB2",
+    "ro.bootimage.build.version.incremental": "A055MUBUGDZB2",
+    "ro.boot.bootreason": "reboot,download",
+    "device_provisioned": "1",
+    "user_setup_complete": "1"
+  },
+  "installed_partition_read_back": false,
+  "sector_count": 122142720,
+  "sector_size_bytes": 512
+}
