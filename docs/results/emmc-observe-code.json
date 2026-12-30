@@ -1,6 +1,6 @@
 {
   "profile": "emmc-observe",
-  "fd_sha256": "c6acb41709e982351b66155b10280ceff5dd078a190f74c4d1d8bebf7b801b4c",
+  "fd_sha256": "09838db481df4303a7837920e9cd6cdef77051f25e19c65639516c4fb02187d0",
   "sec_entry": 562112,
   "text_sections": {
     "A05Sec": {
@@ -36,7 +36,7 @@
     "A05EmmcObserveDxe": {
       "rva": 4096,
       "bytes": 20480,
-      "sha256": "5b2ae4f0151bc5259aa92e7d45adaba0eda7d60b4ae74502ba95db7574dbb76d"
+      "sha256": "92c618efd7539de9245499fa34e0c916169b523cc1666de4166d763d1410d5c1"
     }
   }
 }

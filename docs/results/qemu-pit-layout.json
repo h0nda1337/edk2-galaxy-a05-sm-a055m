@@ -446,7 +446,7 @@
       }
     },
     "emmc-observe": {
-      "firmware_sha256": "c6acb41709e982351b66155b10280ceff5dd078a190f74c4d1d8bebf7b801b4c",
+      "firmware_sha256": "09838db481df4303a7837920e9cd6cdef77051f25e19c65639516c4fb02187d0",
       "matches_archived_fd": true,
       "runs_verified": 184,
       "outcomes": {

@@ -35,18 +35,32 @@ Se contrastan las [definiciones de EXT_CSD](https://github.com/torvalds/linux/bl
 4. Se comparan 33 MiB por DMA antes de medir. Ya en las tres rondas, cada fila se verifica al salir del cronómetro. Son 99 MiB en total. [ReadTest.c](../A05Pkg/Drivers/A05Dxe/ReadTest.c) vuelve a leer los selectores tras la última fila. Un cambio en los bits observados en cualquiera de las dos comprobaciones produce `CLOCK PATH CHANGED`. Las tres muestras no excluyen cambios transitorios entre ellas.
 5. Solo se muestran cifras después de verificar la restauración del controlador. `BACK 1` se refiere a los registros del host de eMMC. El archivo `boot.img` original se restaura por separado.
 
-Una foto legible de las cuatro líneas permite transcribirlas a texto. Para una parada de GPT o de los selectores se usa la primera orden. La segunda requiere las tres filas completas con p50 y p95 en ns. Ambas admiten también el JSON del [lector de glifos](../tools/read_emmc_photo.py). Una transcripción no acredita su procedencia.
+Una foto legible de las cuatro líneas permite transcribirlas a texto. Para una parada de GPT o de los selectores se usa la primera orden. La segunda requiere las tres filas completas con p50 y p95 en ns. La tercera orden comprueba si los tiempos son compatibles con el contador y el modo de bus. Las tres admiten el JSON del [lector de glifos](../tools/read_emmc_photo.py). Una transcripción no acredita su procedencia.
 
 ```sh
 python3 tools/a05_gpt_report.py local/parada.txt
 python3 tools/compare_emmc_read.py local/lecturas.txt
+python3 tools/audit_emmc_read.py local/lecturas.txt
 ```
+
+## Comprobación de los tiempos
+
+La última fila de un resultado completo termina con `F` y ocho cifras hexadecimales. Es la frecuencia en Hz que usa [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) al pasar de pulsos a nanosegundos. Por ejemplo, `F00C65D40` significa 13 MHz. El reloj de la tarjeta es independiente. La máscara `F` de los errores de GPT solo aparece en una parada. Si alguna fila supera 58 caracteres, el firmware omite todas las cifras y muestra `STOP  PANEL RANGE`.
+
+El [auditor](../tools/audit_emmc_read.py) aplica estas condiciones necesarias a una transcripción. Si hay una contradicción, imprime los motivos, devuelve el código 1 y deja el veredicto de rendimiento en `null`.
+
+* Para cada latencia busca un número entero de pulsos compatible con el redondeo hacia arriba. Para el caudal calcula el intervalo compatible con el redondeo hacia abajo a tres decimales. A 13 MHz, 16 MiB a 289,478 MB/s admiten de 753 436 a 753 438 pulsos. Una latencia de 3 595 693 ns admite 46 744 pulsos, mientras que 3 595 694 ns no corresponde a ningún valor de ese contador.
+* Contrasta el campo [CKMOD del host de 12 bits](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L820-L867) y los [modos anunciados por la eMMC](https://github.com/torvalds/linux/blob/v6.6/include/linux/mmc/mmc.h#L333-L361). Un enlace DDR52 de ocho líneas tiene un techo ideal de 104 MB/s. Una cifra de 289,478 MB/s sería incompatible con ese enlace. El límite de tiempo de transferencia usa la parte entera inferior para admitir la cuantización del contador. No se asume una frecuencia para los PLL.
+* Al menos dos rondas tardaron como máximo la mediana de tiempo de fila. Al menos dos tuvieron un p50 igual o mayor que el publicado. Hay al menos una ronda en común y sus operaciones deben caber en ese tiempo. Se hace el mismo cálculo por separado para el p95. Se comprueba también el límite de doce segundos sumando dos veces el mínimo compatible con cada mediana y al menos una transferencia adicional de cada fila.
+* Si el JSON incluye las celdas muestreadas de la foto, exige que reproduzcan cada carácter. Para una transcripción anterior a la incorporación de la frecuencia se puede indicar `--counter-hz` como hipótesis explícita. Si la frecuencia está impresa, el auditor rechaza cualquier valor distinto.
+
+Las metas siguen siendo las de la [prueba corta de One UI](almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii). Una transcripción coherente que quede por debajo de ellas pasa la comprobación aritmética y conserva `meets_read_targets_if_confirmed=false`. El informe siempre indica `hardware_verified=false`.
 
 ## Ensayos reproducibles sin teléfono
 
 La [matriz](results/qemu-storage-observe.json) incluye 198 casos en EL1 y EL2, dos árboles de dispositivo y tres entradas. Hubo 204 recorridos completos, 1824 paradas previstas y 348 rechazos previos al acceso al periférico. Los casos de inestabilidad cambian el primer byte de la segunda copia o el último de la tercera. También se alteró un selector o una compuerta antes y después del bloque de mediciones. Los cuatro casos ocultaron las cifras. Al modificar otros campos del mismo registro se completaron las lecturas.
 
-Doce ejecuciones adicionales con el [complemento de caché](verificacion-emmc.md#ver-qué-líneas-de-caché-recorre-el-binario) conservaron los 11 688 rangos con barrera de la marca 12. La reproducción del temporizador aplicó 24 secuencias al objeto RELEASE. La [comparación de las 50 entradas](results/qemu-pit-layout.json) cubrió otros 184 arranques de la marca 14. La capacidad, el contenido de EXT_CSD, la GPT, los registros y los tiempos de QEMU son sintéticos. Las muestras EROFS proceden de la imagen de fábrica.
+El panel indicó 62,5 MHz en los casos completos con el contador virtual predeterminado. Doce ejecuciones adicionales con el [complemento de caché](verificacion-emmc.md#ver-qué-líneas-de-caché-recorre-el-binario) usaron el contador virtual a 13 MHz y conservaron los 11 688 rangos con barrera de la marca 12. El panel reprodujo los 13 MHz configurados. La reproducción del temporizador aplicó 24 secuencias al objeto RELEASE. La [comparación de las 50 entradas](results/qemu-pit-layout.json) cubrió otros 184 arranques de la marca 14. La capacidad, el contenido de EXT_CSD, la GPT, los registros y los tiempos de QEMU son sintéticos. Las muestras EROFS proceden de la imagen de fábrica.
 
 Se necesita el [emulador con el modelo MSDC0](emmc.md#repetir-en-la-pc) de esta revisión y su complemento. En Bash, fijar `EDK2`, `STOCK`, `SUPER_IMAGE`, `emu` y `plugin`. Usar directorios nuevos. Para preparar los archivos de prueba locales, seguir la [verificación de paquetes](paquetes.md) con `--profile emmc-observe`. `TAR` designa el diagnóstico RELEASE, `ROLLBACK` la copia de fábrica y `BOOT` el boot.img original.
 
@@ -73,7 +87,7 @@ for input in rel dbg TAR; do
     if [[ $input == TAR ]]; then args+=(--from-boot-tar); fi
     args+=(--a05-emulator "$emu" --profile emmc-observe --super-image "$SUPER_IMAGE")
     python3 tests/check_phone_storage.py "${args[@]}" --report "$log/matrix-$input-$tree.json"
-    python3 tests/check_phone_storage.py "${args[@]}" --case ok --cache-plugin "$plugin" \
+    python3 tests/check_phone_storage.py "${args[@]}" --case ok --guest-counter-hz 13000000 --cache-plugin "$plugin" \
       --report "$log/cache-$input-$tree.json"
   done
 done

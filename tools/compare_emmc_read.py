@@ -19,6 +19,19 @@ def parse_three(lines):
     panel = identity(lines[0])
     if panel["method"] != "DMA":
         raise ValueError("Incomplete A05P9/P10/P11/P12/P14 measurement")
+    # The first P14 build did not print the counter. Accept archived
+    # transcripts without the suffix, while identifying their missing rate.
+    if panel.get("profile") == "emmc-observe":
+        if any(len(line) > 58 for line in lines):
+            raise ValueError("P14 panel exceeds 58 cells")
+        suffix = re.search(r" NS F([0-9A-F]{8})$", lines[-1])
+        panel["counter_hz"] = None
+        if suffix:
+            hz = int(suffix[1], 16)
+            if not 10**6 <= hz <= 10**9:
+                raise ValueError("P14 counter outside the firmware limits")
+            panel["counter_hz"] = hz
+            lines = [*lines[:-1], lines[-1][:-10]]
     rows = []
     for label, line, (pattern, size, count) in zip(LABELS, lines[1:], CANDIDATE, strict=True):
         match = re.fullmatch(label + r" ([0-9]{1,6})\.([0-9]{3}) MB/S P50 ([0-9]{1,10}) P95 ([0-9]{1,10}) NS", line)

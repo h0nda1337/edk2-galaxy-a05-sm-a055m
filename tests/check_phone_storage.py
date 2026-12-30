@@ -475,6 +475,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
                 continue
             form = (r" (\d+\.\d{3}) MB/S P50 (\d+) P95 (\d+) NS" if gpt9 else
                     r" (\d+\.\d) MB/S  P50 (\d+) US  P95 (\d+) US")
+            if observe and label == "RND 4K":
+                form += r" F[0-9A-F]{8}"
             result = re.fullmatch(label + form, text)
             if not result or float(result[1]) <= 0 or not 0 < int(result[2]) <= int(result[3]):
                 raise ValueError(f"Invalid read metrics: {lines}")
@@ -487,6 +489,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             # framebuffer. Never publish virtual speed or count it as a pass
             # against hardware performance targets.
             report = compare(lines)
+            if observe and not report["counter_hz"]:
+                raise ValueError("Missing P14 counter frequency")
             if (report["rounds"] != 3 or report["factory_crc_checked"] != crc or
                     report.get("timed_bytes_compared") != (99 * 2**20 if system else None) or
                     report["payload_compared_bytes"] != (33 * 2**20 if verify else None)):
@@ -595,6 +599,9 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     trace = endpoint.with_suffix(".log")
     command = machine_args(args.a05_emulator, args.firmware, tree, machine, entry, level, 0,
                            endpoint, trace, (BASE - 4, BASE + END - 4, BASE + END))
+    override = getattr(args, "guest_counter_hz", None)
+    if override is not None:
+        command[command.index("-cpu") + 1] += f",cntfrq={override}"
     if args.icount:
         command.extend(["-icount", "shift=0,sleep=off"])
     if args.cache_plugin:
@@ -634,6 +641,10 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {"clock_path_mask": path_mask} if observe else {}
+                if observe and outcome == "read":
+                    work["guest_counter_hz"] = int(lines[-1].rsplit(" F", 1)[1], 16)
+                    if override is not None and work["guest_counter_hz"] != override:
+                        raise ValueError("Reported and injected guest counter rates differ")
                 if pit_replay is not None and outcome == "stop":
                     work["panel"] = lines
                 if args.cache_plugin:
@@ -651,7 +662,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     # No MB/s or latency is exported from an emulated device.
                     counts = []
                     for size, row in zip((1048576, 131072, 4096), lines[1:], strict=True):
-                        timings = re.search(r"P50 ([0-9]+) P95 ([0-9]+) NS$", row)
+                        timings = re.search(r"P50 ([0-9]+) P95 ([0-9]+) NS(?: F[0-9A-F]{8})?$", row)
                         counts.append({"size": size, "p50": int(timings[1]), "p95": int(timings[2])})
                     work["estimated_guest_instructions"] = counts
                 return {"level": level, "case": case, "result": outcome, "ext_csd": counters[2],
@@ -676,6 +687,8 @@ def main():
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
+    parser.add_argument("--guest-counter-hz", type=int,
+                        help="Set the virtual ARM timer frequency for a P14 nominal replay")
     parser.add_argument("--icount", action="store_true",
                         help="Estimate guest instructions for --case ok, not I/O or wall time")
     parser.add_argument("--pair-delay", type=int, default=0,
@@ -707,6 +720,9 @@ def main():
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
         parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe, except for --case sample-absent")
+    if args.guest_counter_hz is not None and (
+            not args.observe or args.case != "ok" or not 10**6 <= args.guest_counter_hz <= 10**9):
+        parser.error("--guest-counter-hz requires emmc-observe, --case ok and 1 MHz..1 GHz")
     if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)

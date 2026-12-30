@@ -3,11 +3,11 @@
   "hardware_test": false,
   "test": "Synthetic MSDC0 and factory EROFS samples, no physical timing",
   "firmware_sha256": {
-    "RELEASE": "c6acb41709e982351b66155b10280ceff5dd078a190f74c4d1d8bebf7b801b4c",
-    "DEBUG": "7292caa0edeacc028c462c8eee0e0f667774ddfd16db859d5120500c17d781a8"
+    "RELEASE": "09838db481df4303a7837920e9cd6cdef77051f25e19c65639516c4fb02187d0",
+    "DEBUG": "5bf9ed17210fe5fcde3c962063c907539ee6c650a9345ce0822e1308ffeffd3e"
   },
-  "diagnostic_boot_sha256": "ab85c81bbce0d417ad476bd8afaac26fab16fac1fae744b14e3b9e4441652be0",
-  "diagnostic_tar_sha256": "96b7e06f838e74c13dc77864fc32dd5c8752a80ad021440e1528820004a2c024",
+  "diagnostic_boot_sha256": "b40f20ba2e5f7c86ef05d5ccfec594deeb1c25ea1f31fad58f20c43e337f7c79",
+  "diagnostic_tar_sha256": "ed1294dbf77b6e508885499dd6cdfc20f1e400d8d20c509e98aaabe40be006fa",
   "rollback_tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
   "fixture_sha256": "268f72ec3a244092d091ec0ecb763019d0a3719c74792821ced51cc32f3607d6",
   "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
@@ -449,6 +449,8 @@
   "timed_bytes_compared": 103809024,
   "timed_reads_per_round": 400,
   "rounds": 3,
+  "matrix_guest_counter_hz": 62500000,
+  "cache_guest_counter_hz": 13000000,
   "cache_runs": 12,
   "cache_trace": {
     "line_bytes": 64,

@@ -94,6 +94,8 @@ class Observe(unittest.TestCase):
     def test_qemu_deltas(self):
         new, old = result("qemu-storage-observe"), result("qemu-storage-system")
         self.assertEqual(new["cache_trace"], old["cache_trace"])
+        self.assertEqual((new["matrix_guest_counter_hz"], new["cache_guest_counter_hz"]),
+                         (62500000, 13000000))
         self.assertEqual(new["rollback_tar_sha256"], old["rollback_tar_sha256"])
         self.assertEqual(new["dtb_sha256"], result("a05-hs400-board")["dtb_sha256"])
         self.assertEqual(new["nominal_per_run"]["reads"], old["nominal_per_run"]["reads"] + 2)

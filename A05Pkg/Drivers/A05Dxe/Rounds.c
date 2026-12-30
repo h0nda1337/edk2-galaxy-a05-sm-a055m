@@ -26,6 +26,9 @@ STATIC CONST READ_PLAN  Plan[] = {
 };
 
 STATIC READ_RESULT  Results[3][ARRAY_SIZE (Plan)];
+#ifdef A05_MSDC_OBSERVE
+STATIC UINT32       CounterHz;
+#endif
 
 STATIC
 UINT64
@@ -168,6 +171,10 @@ A05MeasureRounds (
       }
     }
   }
+#ifdef A05_MSDC_OBSERVE
+  // Measure accepted the same 1 MHz..1 GHz counter for all three rounds.
+  CounterHz = (UINT32)Card->Frequency;
+#endif
   return TRUE;
 }
 
@@ -176,7 +183,13 @@ A05ReportRounds (
   VOID
   )
 {
+#ifdef A05_MSDC_OBSERVE
+  CHAR8   Panel[ARRAY_SIZE (Plan)][64];
+  CHAR8   *Text;
+  UINTN   Length;
+#else
   CHAR8   Text[64];
+#endif
   UINT32  Row;
   UINT64  Rate;
   UINT64  P50;
@@ -186,8 +199,29 @@ A05ReportRounds (
     Rate = Median (Results[0][Row].MilliMBs, Results[1][Row].MilliMBs, Results[2][Row].MilliMBs);
     P50  = Median (Results[0][Row].P50Ns, Results[1][Row].P50Ns, Results[2][Row].P50Ns);
     P95  = Median (Results[0][Row].P95Ns, Results[1][Row].P95Ns, Results[2][Row].P95Ns);
-    AsciiSPrint (Text, sizeof (Text), "%a %Lu.%03Lu MB/S P50 %Lu P95 %Lu NS",
+#ifdef A05_MSDC_OBSERVE
+    Text = Panel[Row];
+#endif
+    AsciiSPrint (Text, 64, "%a %Lu.%03Lu MB/S P50 %Lu P95 %Lu NS",
                  Plan[Row].Label, Rate / 1000, Rate % 1000, P50, P95);
+#ifdef A05_MSDC_OBSERVE
+    // Append the timer rate to the shortest row. A truncated frequency
+    // would change the interpretation of every result. Publish all or none.
+    Length = AsciiStrLen (Text);
+    if (Length > ((Row == 2) ? 48U : 58U)) {
+      A05Show (1, "STOP  PANEL RANGE");
+      return;
+    }
+    if (Row == 2) {
+      AsciiSPrint (Text + Length, sizeof (Panel[Row]) - Length, " F%08X", CounterHz);
+    }
+#else
     A05Show (Row + 1, Text);
+#endif
   }
+#ifdef A05_MSDC_OBSERVE
+  for (Row = 0; Row < ARRAY_SIZE (Panel); Row++) {
+    A05Show (Row + 1, Panel[Row]);
+  }
+#endif
 }

@@ -65,11 +65,13 @@ def summarize(options):
     dtb = json.loads((RESULTS / "a05-hs400-board.json").read_bytes())["dtb_sha256"]
     inputs = expected_inputs(hashes, digest(tar), dtb)
     fixture = digest(FIXTURE.read_bytes())
-    counts, groups = Counter(), {}
+    counts, groups, rates = Counter(), {}, set()
     passed, stopped, rejected = lab.matrix(PROFILE)
     for row in checked_rows(options.matrix, inputs, fixture, False):
         case = row["case"]
         counts[row["result"]] += 1
+        if row["result"] == "read":
+            rates.add(row["guest_counter_hz"])
         if case == "ok" or case in lab.SAMPLE_STOP or case in lab.TIMED_STOP or case in lab.obs.STOP:
             sample = {field: row[field] for field in FAULT_KEYS}
             if case == "ok":
@@ -78,7 +80,11 @@ def summarize(options):
                 fields = ("cfg_before", "host_mmio_writes", "ckpdn_set", "ckpdn_clear", "gate_reads")
                 sample.update(zip(fields, row["clock"][:5], strict=True))
             require(groups.setdefault(case, sample) == sample, "Different counters across runs")
-    cache = [r["cache_trace"] for r in checked_rows(options.cache, inputs, fixture, True)]
+    traces = list(checked_rows(options.cache, inputs, fixture, True))
+    cache_hz = {r["guest_counter_hz"] for r in traces}
+    require(len(rates) == len(cache_hz) == 1 and rates != cache_hz and 13_000_000 in cache_hz,
+            "Expected two distinct guest counter rates, 13 MHz for cache runs")
+    cache = [r["cache_trace"] for r in traces]
     require(len(cache) == 12 and all(item == cache[0] for item in cache), "Inconsistent cache reports")
     return dict(profile=PROFILE, hardware_test=False,
                 test="Synthetic MSDC0 and factory EROFS samples, no physical timing",
@@ -97,6 +103,7 @@ def summarize(options):
                 observation_faults={k: groups[k] for k in lab.obs.STOP},
                 pio_reference_snapshot_bytes=17*2**20, dma_replay_compared_bytes=33*2**20,
                 timed_bytes_compared=99*2**20, timed_reads_per_round=400, rounds=3,
+                matrix_guest_counter_hz=rates.pop(), cache_guest_counter_hz=cache_hz.pop(),
                 cache_runs=len(cache), cache_trace=cache[0])
 
 

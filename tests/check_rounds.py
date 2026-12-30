@@ -148,6 +148,13 @@ def trace(profile, hz, target=None, fault=None):
     if profile == "emmc-observe":
         header = "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3"
     panel = [panel_row(LABELS[i], samples[i], hz, rows[i]) for i in range(3)]
+    if profile == "emmc-observe":
+        from audit_emmc_read import audit
+        panel[2] += f" F{hz:08X}"
+        report = audit([header, *panel])
+        if (report["counter_hz"] != hz or report["counter_source"] != "P14 transcript"
+                or not report["passes_checks"] or report["meets_read_targets_if_confirmed"] != (target is None)):
+            raise ValueError(f"Counter audit failed on the expected panel: {report}")
     verdicts = compare([header, *panel])["rows"]
     if [i for i, r in enumerate(verdicts) if not r["meets_read_target"]] != ([] if not target else [target[0]]):
         raise ValueError(f"Expected a one-tick change to affect only its own row: {target}")
