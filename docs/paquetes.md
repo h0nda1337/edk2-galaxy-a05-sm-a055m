@@ -23,6 +23,13 @@ Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--p
 | `--profile emmc-read` | 6 | `A05EmmcDxe` | Lecturas por CPU |
 | `--profile emmc-dma` | 7 | `A05EmmcDmaDxe` | Comparación entre CPU y DMA |
 | `--profile emmc-clock` | 8 | `A05EmmcClockDxe` | Reloj local de MSDC0, PIO y DMA |
+| `--profile emmc-gpt` | 9 | `A05EmmcGptDxe` | GPT, geometría LP y tres rondas |
+| `--profile emmc-verify` | 10 | `A05EmmcVerifyDxe` | 33 MiB por DMA contra PIO |
+| `--profile emmc-crc` | 11 | `A05EmmcCrcDxe` | CRC de datos de fábrica |
+| `--profile emmc-system` | 12 | `A05EmmcSystemDxe` | Referencia EROFS y 99 MiB comprobados |
+| [`--profile emmc-observe`](observacion-emmc.md) | 14 | `A05EmmcObserveDxe` | Tres lecturas de la cabecera y tres muestras de reloj |
+
+La marca 13 identifica [`qemu-overlap`](dma-solapada.md). El empaquetador la excluye. El inspector comprueba el módulo además de la marca para detectar etiquetas cambiadas.
 
 Si se suministra un PIT para estos perfiles, el comprobador exige las entradas de `super` y `userdata`. Si se usa `--serial`, también exige que Android identifique `11230000.mmc` y que ambos enlaces apunten a los números 44 y 50. Esas verificaciones no leen sectores del teléfono.
 

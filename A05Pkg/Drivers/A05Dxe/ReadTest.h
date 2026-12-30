@@ -39,6 +39,13 @@ typedef struct {
 #ifdef A05_MSDC_GPT
   UINT32       DeviceType;
   UINT32       LayoutVariant;
+#ifdef A05_MSDC_OBSERVE
+  UINT32       Selector;
+  UINT32       Gates;
+  UINT32       TimingByte;
+  UINT32       Revision;
+  UINT32       SwitchTime;
+#endif
 #endif
 #ifdef A05_MSDC_CLOCK
   UINT32       FirstConfig;
@@ -55,6 +62,26 @@ typedef struct {
   BOOLEAN      Quarantine;
 #endif
 } A05_CARD;
+
+#ifdef A05_MSDC_OBSERVE
+BOOLEAN
+A05ObserveClock (
+  IN OUT A05_CARD  *Card,
+  IN BOOLEAN       First
+  );
+
+BOOLEAN
+A05RepeatHeader (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer
+  );
+
+VOID
+A05ShowLink (
+  IN CONST A05_CARD  *Card,
+  IN CONST CHAR8     *Phase
+  );
+#endif
 
 #ifdef A05_MSDC_GPT
 #include <Protocol/BlockIo.h>

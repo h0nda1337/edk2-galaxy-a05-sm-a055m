@@ -284,6 +284,9 @@ ShowCard (
   IN CONST CHAR8  *Method
   )
 {
+#ifdef A05_MSDC_OBSERVE
+  A05ShowLink (&Card, Card.Fast ? "X3" : Method);
+#else
   CHAR8        Text[64];
   UINT64       Tenths;
   CONST CHAR8  *Timing;
@@ -313,6 +316,7 @@ ShowCard (
                Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method);
 #endif
   A05Show (0, Text);
+#endif
 }
 
 VOID
@@ -344,6 +348,11 @@ A05RunReadTest (
   if (!A05CardOpen (&Card)) {
     goto Finish;
   }
+#ifdef A05_MSDC_OBSERVE
+  if (!A05ObserveClock (&Card, TRUE)) {
+    goto Finish;
+  }
+#endif
   ShowCard ("PIO");
   A05Show (1, "CHECKING GPT AND SUPER");
   if (!CheckTable (Buffer)) {
@@ -360,6 +369,11 @@ A05RunReadTest (
 #endif
 #ifdef A05_MSDC_DMA
   A05Show (1, "CHECKING DMA AGAINST PIO");
+#ifdef A05_MSDC_OBSERVE
+  if (!A05ObserveClock (&Card, FALSE)) {
+    goto Finish;
+  }
+#endif
   if (!FeaturePcdGet (PcdA05EmmcDma) || !A05DmaOpen (&Card, Allocation) ||
       EFI_ERROR (Window.ReadBlocks (&Window, Media.MediaId, 0, SIZE_4KB, Buffer))) {
     goto Finish;
@@ -379,6 +393,11 @@ A05RunReadTest (
   if (!A05MeasureRounds (&Card, &Window, Buffer, Reference)) {
     goto Finish;
   }
+#ifdef A05_MSDC_OBSERVE
+  if (!A05ObserveClock (&Card, FALSE)) {
+    goto Finish;
+  }
+#endif
 #else
   if (!Run (1, "SEQ 1M", SIZE_1MB, 16, FALSE, Buffer, Reference)) {
     goto Finish;

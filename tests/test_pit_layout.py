@@ -79,7 +79,7 @@ class PitReplayTest(unittest.TestCase):
         self.assertEqual(data["levels"], [1, 2])
         self.assertEqual(data["assumed_last_lba"], [pit.LAST, pit.LAST-2048])
         self.assertEqual(len(pit.CASES), len(set(pit.CASES)))
-        for profile in pit.PROFILES:
+        for profile in (*pit.PROFILES, "emmc-observe"):
             report = data["profiles"][profile]
             code = json.loads((pit.RESULTS / f"{profile}-code.json").read_bytes())
             self.assertTrue(report["matches_archived_fd"])
@@ -92,10 +92,11 @@ class PitReplayTest(unittest.TestCase):
                 expected = pit.expected(profile, case)
                 if expected in passed:
                     successes += 4
-                    self.assertEqual(result, dict(read=True, dma_starts=417 if profile == "emmc-clock" else 1251))
+                    expected_dma = {"emmc-clock": 417, "emmc-gpt": 1251, "emmc-observe": 1668}
+                    self.assertEqual(result, dict(read=True, dma_starts=expected_dma[profile]))
                 else:
                     self.assertEqual(result["stop"], stopped[expected])
-                    if profile == "emmc-gpt" and expected != "bad-gpt":
+                    if profile != "emmc-clock" and expected != "bad-gpt":
                         self.assertEqual(result["flags"], f"{gpt.FLAGS.get(expected, 0):04X}")
                         self.assertEqual(result["index"], gpt.INDEX.get(expected, 0))
             self.assertEqual(report["outcomes"], dict(read=successes, stop=4*len(pit.CASES)-successes))

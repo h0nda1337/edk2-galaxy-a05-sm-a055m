@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, TIMED_STOP, check_case, make_table,
                                  matrix, verify_clock_mappings)
 import gpt_fixture as gpt
-from inspect_fd import EMMC_CLOCK, EMMC_CRC, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_SYSTEM, EMMC_VERIFY
+from inspect_fd import EMMC_CLOCK, EMMC_CRC, EMMC_DMA, EMMC_GPT, EMMC_OBSERVE, EMMC_READ, EMMC_SYSTEM, EMMC_VERIFY
 
 
 class Storage(unittest.TestCase):
@@ -21,7 +21,8 @@ class Storage(unittest.TestCase):
         for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
                                          ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT),
                                          ("emmc-verify", "-verify", EMMC_VERIFY), ("emmc-crc", "-crc", EMMC_CRC),
-                                         ("emmc-system", "-system", EMMC_SYSTEM)):
+                                         ("emmc-system", "-system", EMMC_SYSTEM),
+                                         ("emmc-observe", "-observe", EMMC_OBSERVE)):
             passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
@@ -39,14 +40,14 @@ class Storage(unittest.TestCase):
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
-            replay = profile in ("emmc-verify", "emmc-crc", "emmc-system")
+            replay = profile in ("emmc-verify", "emmc-crc", "emmc-system", "emmc-observe")
             dma = 1668 if replay else {"emmc-read": 0, "emmc-gpt": 1251}.get(profile, 417)
             pio = 385 if replay else (401 if profile == "emmc-read" else 1)
             self.assertEqual(report["nominal_per_run"]["window_requests"], dma + pio)
             self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
-            if profile in ("emmc-crc", "emmc-system"):
-                system = profile == "emmc-system"
+            if profile in ("emmc-crc", "emmc-system", "emmc-observe"):
+                system = profile in ("emmc-system", "emmc-observe")
                 sample = json.loads((folder / ("android-system-read.json" if system else
                                                "a05-super-reference.json")).read_bytes())
                 self.assertEqual(report["factory_snapshot_sha256"], sample["snapshot_sha256"])

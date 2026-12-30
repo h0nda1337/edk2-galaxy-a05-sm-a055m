@@ -52,6 +52,8 @@ El archivo de fábrica de `CSC_OWO_A055MOWOGDZB2` aporta el orden, los nombres y
 
 Las otras cinco entradas de la PIT quedan fuera del arreglo numerado. La coordenada de `sgpt`, 61 000 000 con longitud 33, cae dentro de la zona que el modelo asigna a `userdata`. Se probó como hipótesis incorrecta para la ubicación de la copia alternativa. **Ninguno de estos cálculos identifica espacio libre para una escritura.** El simulador solo acepta la PIT de fábrica con la huella fijada y mantiene la tabla sintética en un directorio temporal.
 
+La [marca 14](observacion-emmc.md) volvió a probar los 46 diseños con las 50 entradas. Coincidió con la marca 9 en las ocho aceptaciones y en las 38 paradas, incluida la entrada 36. Cada aceptación completó 1668 transferencias DMA en el modelo. Para incluirla en el informe, añadir `--observe "$OBSERVE_FD" --super-image "$SUPER_IMAGE"` al comando que sigue.
+
 Para repetir la comparación, compilar el [modelo MSDC0](emmc.md#repetir-en-la-pc) de esta revisión y usar los dos FD RELEASE, la PIT de fábrica sin modificar y el DTB con overlay 0. El informe distingue la coincidencia de las secciones ejecutables de la coincidencia de cada FD completo.
 
 ```sh

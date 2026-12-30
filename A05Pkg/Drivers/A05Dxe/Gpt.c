@@ -185,6 +185,11 @@ A05ReadGpt (
   if (!A05ReadSectors (Card, 1, 1, Buffer)) {
     return FALSE;
   }
+#ifdef A05_MSDC_OBSERVE
+  if (!A05RepeatHeader (Card, Buffer)) {
+    return FALSE;
+  }
+#endif
   Gpt = (EFI_PARTITION_TABLE_HEADER *)Buffer;
   if (!CheckHeader (Card, Gpt)) {
     return FALSE;

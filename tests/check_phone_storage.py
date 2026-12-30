@@ -14,6 +14,7 @@ import time
 import zlib
 
 import gpt_fixture as gpt
+import observe_fixture as obs
 from dma_cache import verify_cache
 from check_phone_framebuffer import (BASE, END, FIXTURES, expected_pixels, machine_args,
                                      make_fixture, verify_handoff, write_entry)
@@ -123,6 +124,10 @@ PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 10
 
 
 def matrix(profile):
+    if profile == "emmc-observe":
+        passed, stopped, rejected = matrix("emmc-system")
+        stopped.update(obs.STOP)
+        return passed + obs.PASS, stopped, rejected
     if profile == "qemu-overlap":
         passed, stopped, rejected = matrix("emmc-system")
         stopped.update({key: value[0] for key, value in PAIR_STOP.items()})
@@ -346,16 +351,20 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
 def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False,
-               system=False, overlap=False, pit_table=None):
-    profile = ("qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
+               system=False, overlap=False, pit_table=None, path_mask=None):
+    observe = path_mask is not None
+    profile = ("emmc-observe" if observe else "qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
                "emmc-gpt" if gpt9 else
                "emmc-clock" if clock is not None else
                "emmc-dma" if dma is not None else "emmc-read")
     passed, stopped, rejected = matrix(profile)
-    checked = " S99" if system else " F33" if crc else " C33" if verify else ""
+    checked = "" if observe else " S99" if system else " F33" if crc else " C33" if verify else ""
     pio = 385 if verify else 1
     if case not in (*passed, *stopped, *rejected):
         raise ValueError("Unexpected case for selected profile")
+    if observe:
+        complete = case in passed or case == "gated-undo" or case in RESTORE_STOP
+        counters = obs.check(case, lines, counters, dma, clock, path_mask, complete, pit_table is not None, decode_gpt)
     if clock is not None:
         check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9, verify, pit_table)
     base = case.removeprefix("gated-") if clock is not None else case
@@ -364,7 +373,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         raise ValueError(f"Wrong emulator or unexpected register access: {counters}")
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
-        if case in passed or case == "gated-undo" or case in RESTORE_STOP:
+        if case in passed or case == "gated-undo" or case in RESTORE_STOP or (observe and case in obs.AFTER):
             expected_starts = 1668 if verify else 1251 if gpt9 else 417
         elif overlap and case in PAIR_STOP:
             expected_starts = PAIR_STOP[case][1]
@@ -422,12 +431,12 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         stuck = case in PAIR_QUARANTINE
         if ((ext, reads, requests) != (1, 4 + requested, requested)
                 or (config, blocks) != (clock[0], PAIR_QUARANTINE.get(case, 7))
-                or not lines[0].endswith(" S99 X3") or not lines[3].endswith(f"BACK {int(not stuck)}")
+                or not lines[0].endswith(checked + " X3") or not lines[3].endswith(f"BACK {int(not stuck)}")
                 or any("MB/S" in line for line in lines)):
             raise ValueError(f"{case}: wrong stop after partial pair: {lines} {counters} {dma}")
     elif system and case in TIMED_STOP:
         if ((ext, reads, requests, config, blocks) != (1, 389 + starts, 385 + starts, clock[0], 7)
-                or not lines[0].endswith(" S99 X3") or not lines[3].endswith("BACK 1")
+                or not lines[0].endswith(checked + " X3") or not lines[3].endswith("BACK 1")
                 or any("MB/S" in line for line in lines)):
             raise ValueError(f"{case}: timed verification did not discard the complete run")
     elif gpt9 and case in ("round2", "round3", *VERIFY_STOP):
@@ -435,6 +444,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             raise ValueError(f"{case}: missing stop at changed reference")
         if case in VERIFY_STOP and not case.endswith("round1") and " X3" in lines[0]:
             raise ValueError(f"{case}: reported complete qualification on mismatch")
+    elif observe and case in obs.STOP:
+        return  # Exact counters and failure rows were verified by obs.check.
     elif case in stopped and (case != "gated-undo" or gpt9):
         if case == "gated-undo":
             return
@@ -455,6 +466,8 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             mode = "HS" if case in gpt.GATED else mode
             header = (f"A05 EMMC {capacity} {capacity / 2**21:.1f} GIB {mode} DMA QD1 "
                       f"T57 V{gpt.VARIANT.get(case, 0):02X}{checked} X3")
+        if observe:
+            header = obs.header(case, clock[0], True, pit_table is not None)
         if lines[0] != header:
             raise ValueError(f"Missing EXT_CSD result: {lines}")
         for text, label in zip(lines[1:], ("SEQ 1M", "SEQ 128K", "RND 4K"), strict=True):
@@ -547,6 +560,10 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
         table, expected_case = pit_replay
     path_gpt.write_bytes(table)
     env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
+    observe = getattr(args, "observe", False)
+    env.pop("A05_TEST_OBSERVE", None)
+    if observe:
+        env["A05_TEST_OBSERVE"] = "1"
     env.pop("A05_TEST_PIT_LAYOUT", None)
     if pit_replay is not None:
         env["A05_TEST_PIT_LAYOUT"] = "1"
@@ -604,8 +621,9 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
+                path_mask = read_word(DEVICE + 0xf88) if observe else None
                 check_case(expected_case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system,
-                           args.overlap, table if pit_replay is not None else None)
+                           args.overlap, table if pit_replay is not None else None, path_mask)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -615,7 +633,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     save_png(args.capture, [frame[y:y + 720 * 4] for y in range(0, len(frame), STRIDE)])
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
-                work = {}
+                work = {"clock_path_mask": path_mask} if observe else {}
                 if pit_replay is not None and outcome == "stop":
                     work["panel"] = lines
                 if args.cache_plugin:
@@ -653,7 +671,8 @@ def main():
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
                                     CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
-                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP) + tuple(PAIR_STOP)))
+                                    tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP) +
+                                    tuple(PAIR_STOP) + obs.PASS + tuple(obs.STOP)))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
@@ -662,14 +681,18 @@ def main():
     parser.add_argument("--pair-delay", type=int, default=0,
                         help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 13")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 14")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system", "qemu-overlap")
+    profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system",
+                "qemu-overlap", "emmc-observe")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
     binary = args.firmware.read_bytes()
+    origin = {"format": "boot-tar" if args.from_boot_tar else "fd",
+              "input_sha256": hashlib.sha256(binary).hexdigest(),
+              "fixture_sha256": hashlib.sha256((FIXTURES / "a05-msdc.inc").read_bytes()).hexdigest()}
     if args.from_boot_tar:
         binary = unpack_candidate(read_boot_only(binary), args.profile or "emmc-read")
     info = inspect_fd(binary)
@@ -678,12 +701,13 @@ def main():
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
     args.overlap = info.profile == "qemu-overlap"
-    args.system = info.profile == "emmc-system" or args.overlap
+    args.observe = info.profile == "emmc-observe"
+    args.system = info.profile == "emmc-system" or args.overlap or args.observe
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap, except for --case sample-absent")
-    if args.pair_delay and (not args.system or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe, except for --case sample-absent")
+    if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)
                               or args.capture or
@@ -707,6 +731,14 @@ def main():
         # Execute exactly the bytes inspected above, including in raw FD mode.
         args.firmware = folder / "image.fd"
         args.firmware.write_bytes(binary)
+        if args.dtb:
+            # Bind the report to the exact unmodified input, like the FD.
+            source = args.dtb.read_bytes()
+            args.dtb = folder / "input.dtb"
+            args.dtb.write_bytes(source)
+            origin["dtb_sha256"] = hashlib.sha256(source).hexdigest()
+        else:
+            origin["dtb_sha256"] = None
         sample = {}
         if args.super_image:
             if args.system:
@@ -726,7 +758,7 @@ def main():
     if args.report:
         with args.report.open("x", encoding="utf-8") as f:
             json.dump({"hardware_test": False, "firmware_sha256": info.sha256, "profile": info.profile,
-                       "test": "synthetic MSDC0, no host disk, no speed claims", **sample, "cases": rows}, f, indent=2)
+                       "test": "synthetic MSDC0, no host disk, no speed claims", "origin": origin, **sample, "cases": rows}, f, indent=2)
             f.write("\n")
 
 

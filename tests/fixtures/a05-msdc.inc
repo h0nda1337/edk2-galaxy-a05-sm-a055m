@@ -18,6 +18,8 @@ typedef struct {
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
     bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
+    bool observe_test;
+    uint32_t path_reads;
     uint32_t window, capacity;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
@@ -77,16 +79,28 @@ static uint32_t a05_card_word(A05Card *s)
         case 12:  result = a05_case(s, "cmdq") ? 0x01000000 : 0; break;
         case 60:  result = a05_case(s, "4k") ? 0x100 : 0; break;
         case 176: result = a05_case(s, "boot-area") ? 0x49000000 : 0x48000000; break;
-        case 184: result = a05_case(s, "hs200") ? 0x200 :
+        case 184: result = a05_case(s, "drive") ? 0x3100 : a05_case(s, "hs200") ? 0x200 :
                            (s->pit_test || g_str_has_prefix(s->fault, "observed")) ? 0x100 : 0x300; break;
-        case 192: result = a05_case(s, "old") ? 4 : 8; break;
-        case 196: result = 0x57; break;
+        case 192: result = a05_case(s, "old") ? 4 : a05_case(s, "drive") ? 7 : 8; break;
+        case 196: result = a05_case(s, "drive") ? 0x17 : 0x57; break;
+        case 248: result = a05_case(s, "drive") ? 0xff : s->observe_test ? 3 : 0; break;
         case 212: result = a05_case(s, "small") ? 4096 :
                            a05_case(s, "large") ? 244277248 : 122142720; break;
         default: break;
         }
     } else if (pos < 34 * 512) {
         result = ldl_le_p(s->gpt + pos);
+        if (s->observe_test && pos >= 512 && pos < 1024) {
+            if (a05_case(s, "empty-header")) {
+                result = 0;
+            } else if (a05_case(s, "erased-header")) {
+                result = UINT32_MAX;
+            } else if (s->reads == 2 && pos == 512 && a05_case(s, "header-second")) {
+                result ^= 1;
+            } else if (s->reads == 3 && pos == 1020 && a05_case(s, "header-third")) {
+                result ^= 0x80000000U;
+            }
+        }
     } else if (s->argument == A05_SUPER + 8 || s->argument == A05_SUPER + 16) {
         /* Two synthetic sectors follow the 34 sector GPT in the fixture. */
         unsigned copy = s->argument == A05_SUPER + 8 ? 0 : 1;
@@ -412,6 +426,46 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
     case 0x10c8: flag = 4; raw = 0x76543210; break;
     default: a05_bad(s, off, 0); return 0;
     }
+    if (s->observe_test && s->ext) {
+        uint32_t bit;
+        /* Three disjoint snapshots. No reads in a timed transaction. */
+        if (s->ext != 1 || s->active || s->dma_running || s->starts != s->stops) {
+            a05_bad(s, off, 0);
+        }
+        if (s->reads == 0 && !s->starts) {
+            bit = flag;
+        } else if (s->requests == 385 && !s->starts) {
+            bit = flag << 3;
+            if (off == 0x70 && a05_case(s, "source-before-dma")) {
+                raw ^= 0x100;
+            }
+            if (off == 0x1094 && a05_case(s, "gate-before-dma")) {
+                raw ^= 4;
+            }
+        } else if (s->requests == 2053 && s->starts == 1668) {
+            bit = flag << 6;
+            if (off == 0x10c8 && a05_case(s, "gate-after-dma")) {
+                raw ^= 0x200;
+            }
+            if (off == 0x70 && a05_case(s, "source-after-dma")) {
+                raw ^= 1;
+            }
+        } else {
+            a05_bad(s, off, 0);
+            return 0;
+        }
+        if (s->path_reads & bit) {
+            a05_bad(s, off, 0);
+        }
+        s->path_reads |= bit;
+        if (off == 0x70 && a05_case(s, "drive")) {
+            raw = 0xdead0103;
+        }
+        if (off == 0x70 && a05_case(s, "other-selector")) {
+            raw ^= s->starts ? 0x4000 : s->reads ? 0x40000 : 0;
+        }
+        return raw;
+    }
     if (!s->clock_test || s->ext || s->reads || (s->observed_gates & flag)) {
         a05_bad(s, off, 0);
     }
@@ -537,6 +591,7 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf7c: return s->hold_completion;
     case 0xf80: return s->second_min;
     case 0xf84: return s->second_max;
+    case 0xf88: return s->path_reads;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -615,11 +670,12 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         uint32_t array = s->gpt_test && a05_case(s, "shifted") ? 3 : 2;
         uint32_t span = (s->gpt_test || s->pit_test) && a05_case(s, "compact") ? 13 :
                         s->gpt_test && a05_case(s, "shifted") ? 25 : 32;
-        bool table = (s->reads == 0 && s->argument == 1 && s->count == 1) ||
-                     (s->reads == 1 && s->argument == array && s->count == span);
-        bool geometry = (s->reads == 2 || s->reads == 3) && s->count == 1 &&
-                        s->argument == A05_SUPER + 8 * (s->reads - 1);
-        bool window = s->reads >= 4 && s->argument >= s->window &&
+        uint32_t headers = s->observe_test ? 3 : 1;
+        bool table = (s->reads < headers && s->argument == 1 && s->count == 1) ||
+                     (s->reads == headers && s->argument == array && s->count == span);
+        bool geometry = (s->reads == headers + 1 || s->reads == headers + 2) && s->count == 1 &&
+                        s->argument == A05_SUPER + 8 * (s->reads - headers);
+        bool window = s->reads >= headers + 3 && s->argument >= s->window &&
                       end <= s->window + A05_WINDOW && a05_request_ok(s);
         if (s->ext != 1 || !(table || geometry || window)) {
             a05_bad(s, off, v);
@@ -694,6 +750,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->pit_test = getenv("A05_TEST_PIT_LAYOUT") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
+    s->observe_test = getenv("A05_TEST_OBSERVE") != NULL;
     const char *delay = getenv("A05_TEST_PAIR_DELAY");
     if (delay) {
         char *end;

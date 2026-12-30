@@ -271,6 +271,11 @@ A05CardOpen (
 #ifdef A05_MSDC_GPT
   Card->DeviceType = Ext.Csd.DeviceType;
 #endif
+#ifdef A05_MSDC_OBSERVE
+  Card->TimingByte = Ext.Csd.HsTiming;
+  Card->Revision   = Ext.Csd.ExtCsdRev;
+  Card->SwitchTime = Ext.Csd.GenericCmd6Time;
+#endif
   // EXT_CSD[15] is CMDQ_MODE_EN in eMMC 5.1.
   if ((Ext.Csd.ExtCsdRev < 7) || (Ext.Csd.ExtCsdRev > 8)) {
     return Stop (Card, "EXT CSD VERSION");

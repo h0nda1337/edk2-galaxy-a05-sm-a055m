@@ -20,7 +20,7 @@ from qd1_limits import COUNTER, NS, counter_hz, limits
 BEGIN, COUNTER_READ, BLOCK, END, PREPARE, COMPARE = range(6)
 PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"),
             "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99"),
-            "qemu-overlap": ("Overlap", " S99")}
+            "qemu-overlap": ("Overlap", " S99"), "emmc-observe": ("Observe", " S99")}
 FAILURES = {"bad-frequency": "READ PLAN", "high-frequency": "READ PLAN",
             "reference": "DMA MISMATCH", "unstable": "UNSTABLE READ", "io": "IO",
             "zero": "TIMING LIMIT", "request": "TIMING LIMIT", "row": "TIMING LIMIT",
@@ -42,8 +42,8 @@ def link(edk2, fd, exe):
     code = inspect_code(fd.read_bytes(), info.profile)["text_sections"][driver]
     if code != text_info((out / (driver + ".efi")).read_bytes()):
         raise ValueError("Driver executable differs from the FD")
-    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM", "OVERLAP")
-    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6, "Overlap": 7}[version]
+    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM", "OBSERVE" if version == "Observe" else "OVERLAP")
+    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6, "Overlap": 7, "Observe": 7}[version]
     flags = ["-DA05_MSDC_" + name for name in defines[:enabled]]
     subprocess.run(["aarch64-linux-gnu-gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-fshort-wchar", "-std=gnu11", "-ffunction-sections", "-fdata-sections", *flags,
@@ -84,7 +84,7 @@ def trace(profile, hz, target=None, fault=None):
     # Include a 64-bit wrap inside the first timed transfer.
     start = 2**64 - 20
     now = start
-    staged = profile in ("emmc-system", "qemu-overlap")
+    staged = profile in ("emmc-system", "qemu-overlap", "emmc-observe")
 
     def event(kind, arg=0, size=0, error=0):
         data.extend(struct.pack("<4Q", kind, arg % 2**64, size, error))
@@ -145,6 +145,8 @@ def trace(profile, hz, target=None, fault=None):
             if fault == "rounds":
                 return finish()
     header = "A05 EMMC 122142720 58.2 GIB HS400 DMA QD1 T57 V00" + PROFILES[profile][1] + " X3"
+    if profile == "emmc-observe":
+        header = "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3"
     panel = [panel_row(LABELS[i], samples[i], hz, rows[i]) for i in range(3)]
     verdicts = compare([header, *panel])["rows"]
     if [i for i, r in enumerate(verdicts) if not r["meets_read_target"]] != ([] if not target else [target[0]]):

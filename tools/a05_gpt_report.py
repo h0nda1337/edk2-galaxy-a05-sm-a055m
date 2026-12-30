@@ -1,9 +1,11 @@
-"""Decode a four-line SM-A055M A05P9/P10/P11/P12 status panel, without opening any disk."""
+"""Decode a four-line SM-A055M A05P9/P10/P11/P12/P14 status panel, without opening any disk."""
 
 import argparse
 import json
 from pathlib import Path
 import re
+
+from check_msdc_clock_sources import ROOT, decode_selectors
 
 FAILURES = (
     "revision", "header_size", "reserved", "my_lba", "alternate_lba",
@@ -13,18 +15,51 @@ FAILURES = (
 HEX = r"([0-9A-F]{8})"
 
 
+def observe_identity(line):
+    match = re.fullmatch(r"A05P14 ([0-9]{8,10}) H([0-9A-F]{2}) T([0-9A-F]{2}) R([78]) "
+                         r"L([0-9A-F]{2}) C([0-9A-F]{8}) P([0-9A-F]{4}) G([0-3]) V([0-7]) (PIO|X3)", line)
+    if not match or len(line) > 58:
+        raise ValueError("Expected the A05P14 link header")
+    sectors, timing, kind, rev, switch, cfg, top, gates, variant, phase = match.groups()
+    sectors = int(sectors)
+    timing, switch, cfg, top = (int(field, 16) for field in (timing, switch, cfg, top))
+    if not 21979136 + 34 <= sectors <= 0xffffffff or timing & 15 > 3:
+        raise ValueError("Invalid A05P14 card or parent selector")
+    if cfg & 0x25 != 1 or (phase == "PIO" and variant != "0"):
+        raise ValueError("Invalid A05P14 controller or phase")
+    mode = ("LEGACY", "HS", "HS200", "HS400")[timing & 15]
+    card = card_info("DMA" if phase == "X3" else "PIO", mode, sectors, kind, variant,
+                     " S99 X3" if phase == "X3" else None)
+    # The panel shows parent selectors, not a frequency or rail measurement.
+    report = json.loads((ROOT / "docs/results/msdc-clock-map.json").read_bytes())
+    # G is a two-bit integer, with the host gate in bit zero.
+    selectors = decode_selectors(top, (int(gates) & 1, int(gates) >> 1), report)
+    card.update(profile="emmc-observe", link_observation=dict(
+        hs_timing=timing, drive_strength_code=timing >> 4, ext_csd_rev=int(rev),
+        generic_cmd6_ms=10 * switch if switch else None, msdc_cfg=cfg, top=top,
+        selectors=selectors,
+        gate_status=int(gates), actual_hz=None, signal_uv=None))
+    return card
+
+
 def identity(line):
+    if line.startswith("A05P14 "):
+        return observe_identity(line)
     header = re.fullmatch(r"A05 EMMC ([0-9]{8,10}) ([0-9]{1,4}\.[0-9]) GIB "
                           r"(LEGACY|HS|HS200|HS400) (PIO|DMA) QD1 T([0-9A-F]{2}) V(0[0-7])((?: [CF]33| S99)? X3)?", line)
     if not header:
-        raise ValueError("Expected an A05P9/P10/P11/P12 eMMC header")
+        raise ValueError("Expected an A05P9/P10/P11/P12/P14 eMMC header")
     sectors, gib, mode, method, kind, variant, rounds = header.groups()
     sectors = int(sectors)
     tenths = (sectors * 10 + 2**20) >> 21
     if not 21979136 + 34 <= sectors <= 0xffffffff or gib != f"{tenths // 10}.{tenths % 10}":
-        raise ValueError("Invalid A05P9/P10/P11/P12 sector count or capacity")
+        raise ValueError("Invalid A05P9/P10/P11/P12/P14 sector count or capacity")
     if (method == "DMA") != bool(rounds) or (method == "PIO" and variant != "00"):
-        raise ValueError("Invalid A05P9/P10/P11/P12 phase")
+        raise ValueError("Invalid A05P9/P10/P11/P12/P14 phase")
+    return card_info(method, mode, sectors, kind, variant, rounds)
+
+
+def card_info(method, mode, sectors, kind, variant, rounds):
     device = int(kind, 16)
     return dict(method=method, timing=mode, sectors=sectors, bytes=sectors * 512, device_type=kind,
                 hs200_advertised=bool(device & 0x30), hs400_advertised=bool(device & 0xc0),
@@ -35,18 +70,42 @@ def identity(line):
                 variant=int(variant, 16) if rounds else None)
 
 
+def observe_stop(card, lines):
+    reason = lines[1].removeprefix("STOP ")
+    cfg = re.fullmatch(f"CFG {HEX} MODE ([01]) CKPDN ([01]) RST ([01]) CKSTB ([01])", lines[2])
+    cmd = re.fullmatch(f"CMD(17|18) EVT {HEX} R1 {HEX} SET ([01]) BACK ([01])", lines[3])
+    first = card["link_observation"]["msdc_cfg"]
+    if (not cfg or int(cfg[1], 16) != first or
+            tuple(map(int, cfg.groups()[1:])) != tuple(first >> bit & 1 for bit in (0, 1, 2, 7))):
+        raise ValueError("Inconsistent A05P14 host snapshot")
+    is_gpt = reason.startswith("GPT ")
+    if (not cmd or int(cmd[4]) != 1 - (first >> 1 & 1) or
+            (is_gpt and (cmd[1] != "17" or card["method"] != "PIO")) or
+            (not is_gpt and cmd[1] != "18")):
+        raise ValueError("Inconsistent A05P14 command or clock transition")
+    return dict(source="transcript, unverified origin", card=card, stop=reason,
+                command=int(cmd[1]), events=int(cmd[2], 16), r1=int(cmd[3], 16),
+                output_requested=cmd[4] == "1", host_restored=cmd[5] == "1", read_metrics=None)
+
+
 def decode(lines):
     lines = [" ".join(line.upper().split()) for line in lines if line.strip()]
     if len(lines) != 4:
         raise ValueError("Expected four lines")
     card = identity(lines[0])
+    if (card.get("profile") == "emmc-observe" and
+            lines[1] in ("STOP GPT UNSTABLE 2", "STOP GPT UNSTABLE 3", "STOP GPT ALL ZERO",
+                         "STOP GPT ALL FF", "STOP GPT SIGNATURE", "STOP CLOCK PATH CHANGED")):
+        return observe_stop(card, lines)
     stop = re.fullmatch(r"STOP GPT (HEADER|ANCHOR|RANGE|EXTENSION|OVERLAP|ARRAY CRC) "
                         r"F([0-3][0-9A-F]{3}) I([0-9]{1,3}) SET ([01]) BACK ([01])", lines[1])
     head = re.fullmatch(f"REV {HEX} SIZE {HEX} MY {HEX} ALT {HEX}", lines[2])
     body = re.fullmatch(f"U {HEX} {HEX} A {HEX} N {HEX} E {HEX}", lines[3])
     if not (stop and head and body) or card["method"] != "PIO":
-        raise ValueError("Expected an A05P9/P10/P11/P12 GPT stop after CMD17")
+        raise ValueError("Expected an A05P9/P10/P11/P12/P14 GPT stop after CMD17")
     reason, mask, item, clock, restored = stop.groups()
+    if "link_observation" in card and int(clock) != 1 - (card["link_observation"]["msdc_cfg"] >> 1 & 1):
+        raise ValueError("Inconsistent initial CKPDN and GPT stop")
     flags, index = int(mask, 16), int(item)
     rev, size, my, alt, first, last, start, count, stride = (
         int(s, 16) for s in (*head.groups(), *body.groups()))

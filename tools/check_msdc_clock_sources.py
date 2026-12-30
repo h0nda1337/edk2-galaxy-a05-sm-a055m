@@ -125,6 +125,18 @@ def check_source(report, source):
         require(field in source, "Wrong status address or bit")
 
 
+def decode_selectors(top, bits, report):
+    require(not top & ~int(report["mask"], 16), "Unexpected bits outside the TOP mask")
+    selectors = []
+    for gate, bit in zip(report["gates"], bits, strict=True):
+        selected = top >> gate["shift"] & ((1 << gate["width"]) - 1)
+        selectors.append({
+            "name": gate["mux"], "index": selected, "input": gate["parents"][selected],
+            "mux_gate_bit": (top >> gate["gate_bit"]) & 1, "infra_gate_bit": int(bit),
+        })
+    return selectors
+
+
 def decode_stop(lines, report):
     """Interpret a pre-command STOP. Do not turn selectors into frequencies."""
     rows = [" ".join(s.upper().split()) for s in lines if s.strip()]
@@ -136,20 +148,12 @@ def decode_stop(lines, report):
     first, top = int(config[1], 16), int(clock[2], 16)
     require([int(b) for b in config.groups()[1:]] == [(first >> i) & 1 for i in (0, 1, 2, 7)],
             "CFG and the four decoded bits disagree")
-    require(not top & ~int(report["mask"], 16), "Unexpected bits outside the TOP mask")
-    result = {
+    return {
         "input": "unverified panel transcript", "stop": rows[1][5:],
         "initial_cfg": config[1], "last_checked_cfg": clock[1],
         "output_requested": clock[4] == "1", "restore_confirmed": clock[5] == "1",
-        "selectors": [],
+        "selectors": decode_selectors(top, clock[3], report),
     }
-    for gate, bit in zip(report["gates"], clock[3], strict=True):
-        selected = top >> gate["shift"] & ((1 << gate["width"]) - 1)
-        result["selectors"].append({
-            "name": gate["mux"], "index": selected, "input": gate["parents"][selected],
-            "mux_gate_bit": (top >> gate["gate_bit"]) & 1, "infra_gate_bit": int(bit),
-        })
-    return result
 
 
 def main():
