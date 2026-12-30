@@ -28,7 +28,7 @@ En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), 
 
 - Las cuatro sondas pasaron en QEMU virt. AAVMF cargó `A05Bringup.efi` como `EFI/BOOT/BOOTAA64.EFI` en QEMU AARCH64 e imprimió `A05 UEFI bring-up: application entry reached.`
 - `python tools/inventory_adb.py` reproduce el inventario de solo lectura en `config/SM-A055M-adb.json`. Android reportó `mt6768`, SoC `MT6769V/CZ` y estado `unlocked`. Los nombres de nodos orientan la investigación de GIC, temporizador, PSCI, UART, eMMC y framebuffer. Sus propiedades de hardware siguen pendientes porque Android denegó la lectura del DTB y de los nodos consultados.
-- Se reconstruyeron los bancos y las reservas de un arranque de Android. Quedan por confirmar el mapa recibido por el firmware propio, el estado de CPU al entrar y un canal de diagnóstico físico. La prueba AAVMF usa el firmware de QEMU.
+- El [cotejo por ADB](docs/emulacion.md#comparar-el-arranque-de-android-con-el-ensayo-de-qemu) confirmó que el overlay de QEMU reproduce los 20 bancos de RAM no vacíos y las 24 reservas registradas por LK durante un arranque de Android. Quedan por confirmar el mapa recibido por el firmware propio, el estado de CPU al entrar y un canal de diagnóstico físico. La prueba AAVMF usa el firmware de QEMU.
 
 Para examinar un DTB local con device-tree-compiler instalado, ejecutar `python3 tools/inspect_dtb.py archivo.dtb`. El inspector informa regiones de memoria, reservas del encabezado FDT, nodos de memoria reservada y propiedades de GIC, PSCI, UART y MMC. Las reservas dinámicas aparecen con dirección pendiente. El mapa UEFI debe usar el DTB que entrega el cargador, con sus ajustes y overlays aplicados.
 

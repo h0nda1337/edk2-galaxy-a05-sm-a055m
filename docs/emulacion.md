@@ -43,6 +43,20 @@ El [cargador genérico](https://www.qemu.org/docs/master/system/generic-loader.h
 
 Por cada árbol y compilación se verifican 38 casos. En 18 la aplicación devuelve éxito, en 4 el arnés simula una detención temprana y en 16 SEC rechaza una entrada inválida. Con ambos árboles en DEBUG y RELEASE se verificaron 152 casos, incluidas 72 ejecuciones satisfactorias. Entre las marcas de la aplicación debe aparecer una IRQ. También se comprueban el orden de las 12 marcas, la ubicación de DXE, BDS y la aplicación en RAM, la integridad del DTB y los bytes de la superficie con sus guardas.
 
+## Comparar el arranque de Android con el ensayo de QEMU
+
+[check_lk_handoff.py](../tools/check_lk_handoff.py) compara un solo registro conservado de LK con los bytes del overlay compilado mediante `dtc` y `fdtget`. Seleccionar explícitamente el serial del SM-A055M en una sesión de Android ya iniciada. En WSL se puede añadir `--adb adb.exe` para usar la conexión de Windows.
+
+```sh
+python3 tools/check_lk_handoff.py --serial "$ANDROID_SERIAL"
+```
+
+El lector comprueba el modelo, la compilación de Android y de arranque `A055MUBUGDZB2`, así como los índices de DTB y DTBO. Después consulta `SYSTEM_LAST_KMSG` y el tamaño de las propiedades visibles en `/proc/device-tree`. Solo imprime un resumen de campos técnicos. El registro puede proceder de un arranque anterior. La herramienta no reinicia ni escribe en el dispositivo.
+
+También se puede pasar un archivo de texto local con `--log RUTA_PRIVADA` en lugar de `--serial`. Debe contener un único traspaso completo con el salto final a K64. En ese modo se omite la consulta a Android. Mantener los registros originales fuera de Git.
+
+En el equipo probado coincidieron las 21 entradas de RAM, una de longitud cero, las 24 reservas, 17 con `no-map`, y el ramdisk de 12 436 757 bytes. Coincidieron también la base del framebuffer, el indicador de detección, la frecuencia registrada, la reserva de vídeo y el nombre de panel. Tanto el destino anunciado por LK como la última línea de salto indicaron `0x40080000`. La reserva `dtb_addr_mrdump` empieza en `0x4bc80000`. El valor real de `x0` al entrar en el firmware propio sigue pendiente de medición.
+
 ## Cuánta RAM ve el firmware
 
 | Medición del caso `native` | Resultado |

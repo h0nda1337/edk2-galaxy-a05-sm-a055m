@@ -13,6 +13,22 @@ El árbol de fábrica tiene `atag,videolfb-islcm_inited = 0`. Tras arrancar Andr
 
 El módulo `lib/modules/mediatek-drm.ko` del ramdisk de proveedor de esta compilación contiene `_parse_tag_videolfb`. La función consulta la propiedad nativa y lee la dirección a partir del byte 0, la frecuencia a partir del 12, el tamaño a partir del 16 y el nombre a partir del 20. El SHA-256 del módulo examinado localmente es `1afb3c7f21f6e1e96550056c551d7f00586c2dc58ba32506e0b750aea8c68058`. El campo de detección del panel en el byte 8 se interpreta siguiendo la [estructura del proyecto CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/OppoReno5LitePkg/Library/OppoHandoffLib/OppoHandoffLib.c) y el registro de LK. Esta interpretación sigue pendiente de confirmación con el DTB de entrada del A05.
 
+## Geometría del panel en Android
+
+El registro de LK identifica el panel `n28_ft8057s_dsi_vdo_hdp_dsbj_mantix`. Su identificador también figura en el árbol de fábrica y en `panel-wt-n28-dsbj-ft8057s-hdp-vdo.ko` del ramdisk de proveedor. El módulo examinado tiene SHA-256 `9ef984bc8345005af39999fda9bd82599346aafce59e0fd47dfe06ce695f0b40`. El modo predeterminado describe 720 × 1600, con reloj de 103 740 kHz y totales de 894 × 1934, unos 60 Hz. Android reportó el mismo tamaño físico mediante `wm size`.
+
+Para repetir la comprobación con los dos módulos locales de esa versión se pueden consultar los símbolos con las herramientas de GNU para AArch64.
+
+```sh
+aarch64-linux-gnu-objdump -t "$PANEL" | grep default_mode
+aarch64-linux-gnu-objdump -sj .rodata --start-address=0x5a0 --stop-address=0x5c0 "$PANEL"
+aarch64-linux-gnu-objdump -d --disassemble=mtk_crtc_fill_fb_para "$DRM"
+```
+
+En esta versión el símbolo `default_mode` está en `.rodata+0x5a0`. Los primeros campos de [drm_display_mode](https://github.com/torvalds/linux/blob/v6.6/include/drm/drm_modes.h) son el reloj y las temporizaciones horizontales y verticales en little endian. En el módulo de pantalla, `mtk_crtc_fill_fb_para` lee la etiqueta de LK y redondea cada dimensión a múltiplos de 32. Con cuatro bytes por píxel, 736 píxeles por fila dan 2944 bytes. La cuenta de tres superficies de 1600 filas da 14 131 200 bytes y cabe en la reserva de 16 449 536.
+
+Esto justifica probar en [QEMU](consola.md) tanto 2880 como 2944 bytes por fila. Aún queda por medir qué superficie se presenta en pantalla al entrar desde LK y en qué orden se almacenan los canales de color. El diagnóstico mínimo sigue usando solo el primer MiB.
+
 ## Qué permite una escritura
 
 1. En una placa compatible con `mediatek,MT6768`, usar primero la propiedad nativa de 60 bytes en little endian. Exigir la dirección y el tamaño de LK y el campo de detección igual a 1. Si la propiedad está presente pero es inválida, omitir toda escritura.
