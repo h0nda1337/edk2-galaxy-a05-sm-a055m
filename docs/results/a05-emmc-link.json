@@ -1,0 +1,203 @@
+{
+  "source": "Wire-time lower bounds only, no EDK II timing measurement",
+  "board": {
+    "build": "A055MUBUGDZB2",
+    "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+    "compatible": "mediatek,mt6768-mmc",
+    "bus_bits": 8,
+    "maximum_hz": 200000000,
+    "modes_1v8": [
+      "DDR52",
+      "HS200",
+      "HS400"
+    ],
+    "divider_bits": 12
+  },
+  "inherited": {
+    "profile": "emmc-clock",
+    "cfg": "0x02200199",
+    "mode": 1,
+    "ckmod": 2,
+    "ckdiv": 1,
+    "hs_timing": 1,
+    "inferred_mode": "DDR52",
+    "actual_hz": null,
+    "card_device_type": null,
+    "measured_MB_s": null
+  },
+  "rows": [
+    {
+      "operation": "read",
+      "size": 1048576,
+      "required_MB_s_rounded_up": 291.614,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 10082462,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS200": {
+          "payload_min_ns": 5242880,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS400": {
+          "payload_min_ns": 2621440,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 974329,
+        "p95": 1229637,
+        "mean_from_rate": 1000859
+      }
+    },
+    {
+      "operation": "read",
+      "size": 131072,
+      "required_MB_s_rounded_up": 218.903,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 1260308,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS200": {
+          "payload_min_ns": 655360,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS400": {
+          "payload_min_ns": 327680,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 271090,
+        "p95": 326858,
+        "mean_from_rate": 279376
+      }
+    },
+    {
+      "operation": "read",
+      "size": 4096,
+      "required_MB_s_rounded_up": 23.386,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 39385,
+          "excluded_by": []
+        },
+        "HS200": {
+          "payload_min_ns": 20480,
+          "excluded_by": []
+        },
+        "HS400": {
+          "payload_min_ns": 10240,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 164914,
+        "p95": 221760,
+        "mean_from_rate": 181664
+      }
+    },
+    {
+      "operation": "write",
+      "size": 1048576,
+      "required_MB_s_rounded_up": 224.913,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 10082462,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS200": {
+          "payload_min_ns": 5242880,
+          "excluded_by": [
+            "rate",
+            "p50"
+          ]
+        },
+        "HS400": {
+          "payload_min_ns": 2621440,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 2040714,
+        "p95": 3393637,
+        "mean_from_rate": 2204635
+      }
+    },
+    {
+      "operation": "write",
+      "size": 131072,
+      "required_MB_s_rounded_up": 212.329,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 1260308,
+          "excluded_by": [
+            "rate",
+            "p50",
+            "p95"
+          ]
+        },
+        "HS200": {
+          "payload_min_ns": 655360,
+          "excluded_by": [
+            "p50"
+          ]
+        },
+        "HS400": {
+          "payload_min_ns": 327680,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 289627,
+        "p95": 362243,
+        "mean_from_rate": 398971
+      }
+    },
+    {
+      "operation": "write",
+      "size": 4096,
+      "required_MB_s_rounded_up": 35.882,
+      "limits": {
+        "DDR52": {
+          "payload_min_ns": 39385,
+          "excluded_by": []
+        },
+        "HS200": {
+          "payload_min_ns": 20480,
+          "excluded_by": []
+        },
+        "HS400": {
+          "payload_min_ns": 10240,
+          "excluded_by": []
+        }
+      },
+      "hs400_remaining_ns": {
+        "p50": 103914,
+        "p95": 129991,
+        "mean_from_rate": 108251
+      }
+    }
+  ]
+}

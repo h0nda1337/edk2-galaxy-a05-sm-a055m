@@ -12,6 +12,8 @@ Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la
 
 El [perfil `emmc-gpt`](docs/gpt.md) agrega diagnósticos de cabecera, validación de solapamientos y tres rondas de lectura con mediana de caudal, p50 y p95. Pasó [1980 casos en QEMU](docs/results/qemu-storage-gpt.json).
 
+El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. Sigue pendiente la medición física de rendimiento.
+
 ## Resultados en el emulador
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.

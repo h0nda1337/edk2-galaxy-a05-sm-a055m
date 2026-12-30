@@ -28,6 +28,7 @@ def identity(line):
     device = int(kind, 16)
     return dict(method=method, timing=mode, sectors=sectors, bytes=sectors * 512, device_type=kind,
                 hs200_advertised=bool(device & 0x30), hs400_advertised=bool(device & 0xc0),
+                hs200_1v8_advertised=bool(device & 0x10), hs400_1v8_advertised=bool(device & 0x40),
                 variant=int(variant, 16) if rounds else None)
 
 

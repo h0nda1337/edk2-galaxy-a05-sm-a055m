@@ -141,6 +141,10 @@ class Panel(unittest.TestCase):
         report = compare(lines)
         self.assertTrue(report["all_read_targets_met"])
         self.assertTrue(report["hs400_advertised"] and report["hs200_advertised"])
+        self.assertTrue(report["hs200_1v8_advertised"] and report["hs400_1v8_advertised"])
+        other_voltage = compare([s.replace("T57", "TA3") for s in lines])
+        self.assertTrue(other_voltage["hs200_advertised"] and other_voltage["hs400_advertised"])
+        self.assertFalse(other_voltage["hs200_1v8_advertised"] or other_voltage["hs400_1v8_advertised"])
         self.assertEqual((report["rounds"], report["variant"]), (3, 1))
         self.assertEqual(report["rows"][2]["p95_delta_us"], 0)
         for old, new in (("289.478", "289.477"), ("598770", "598771"), ("232000", "232001")):

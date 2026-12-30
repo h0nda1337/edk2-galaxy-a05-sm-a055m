@@ -11,7 +11,7 @@ La [prueba física anterior](hardware-emmc.md#capacidad-y-primera-lectura) ident
 
 ## Cómo interpretar la pantalla
 
-En la cabecera, `T` es el valor hexadecimal de DEVICE_TYPE, byte 196 de EXT_CSD. Los [bits de capacidad de Linux](https://github.com/torvalds/linux/blob/v6.6/include/linux/mmc/mmc.h#L329-L358) distinguen los modos que admite la tarjeta del modo activo, indicado por HS_TIMING. Con ocho líneas a 52 MHz, incluso el doble flanco daría un máximo teórico de 104 MB/s antes de la sobrecarga. Los 289,478 MB/s de lectura secuencial de One UI requieren superar ese modo. La marca 9 no cambia el voltaje, la frecuencia ni el modo de transferencia.
+En la cabecera, `T` es el valor hexadecimal de DEVICE_TYPE, byte 196 de EXT_CSD. Los [bits de capacidad de Linux](https://github.com/torvalds/linux/blob/v6.6/include/linux/mmc/mmc.h#L329-L358) distinguen los modos que admite la tarjeta del modo activo, indicado por HS_TIMING. Con ocho líneas a 52 MHz, incluso el doble flanco daría un máximo teórico de 104 MB/s antes de la sobrecarga. Los 289,478 MB/s de lectura secuencial de One UI requieren superar ese modo. La marca 9 no cambia el voltaje, la frecuencia ni el modo de transferencia. [Análisis del registro físico, límites por fila y margen de latencia](enlace-emmc.md).
 
 Si la cabecera pasa y se llega a DMA, `V` marca diferencias admitidas respecto a la marca 8. Se suman 1 si cambia la longitud de cabecera, 2 si cambia el inicio del arreglo y 4 si cambia el tamaño de cada entrada. En la cabecera inicial de PIO todavía no se ha analizado la tabla.
 
