@@ -1,6 +1,7 @@
 """Decode A05 firmware progress and errors from a QEMU instruction trace."""
 
 import re
+import struct
 import time
 
 SEC_WORDS = (0xd2940a7f, 0xf2abd83f)
@@ -37,6 +38,21 @@ SERVICES = DIAGNOSTIC + (BDS, ARCH_PROTOCOLS, LOAD, APPLICATION, MEMORY,
 ALL = SERVICES + (REJECT, FAILURE)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
+RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
+
+
+def decode_block(match):
+    # A small TCG-only build can omit Capstone. Its -d in_asm still records
+    # every translated instruction as bytes, in lines of at most 32 bytes.
+    data = match[2].replace(b"OBJD-T: ", b"").replace(b"\n", b"")
+    if b"94d2" not in data:  # All A05 markers start with a movz xzr, #0xa05N.
+        return b""
+    code = bytes.fromhex(data.decode("ascii"))
+    if len(code) % 4:
+        raise RuntimeError("Truncated AArch64 translation block")
+    pc = int(match[1], 16)
+    return b"".join(b"0x%x: %08x\n" % (pc + i * 4, word)
+                    for i, (word,) in enumerate(struct.iter_unpack("<I", code)))
 
 
 def read_trace(trace, allow_irq):
@@ -44,6 +60,10 @@ def read_trace(trace, allow_irq):
         raise RuntimeError("Excessive trace before firmware completion")
     with trace.open("rb") as file:
         log = file.read(MAX_TRACE)
+    if b"OBJD-T: " in log:
+        log = RAW_BLOCK.sub(decode_block, log)
+    if re.search(rb"Invalid (?:read|write) at addr", log):
+        raise RuntimeError("Firmware accessed an unmapped emulated device")
     for event in re.findall(rb"Taking exception [^\n]+\n", log):
         if not allow_irq or event.strip() != IRQ:
             raise RuntimeError(f"Unexpected CPU exception: {event.decode().strip()}")

@@ -6,6 +6,12 @@
     "commit": "2970e5699ba6267f3384ffab20f96647578aebc8",
     "modified": false
   },
+  "qemu_board_test": {
+    "url": "https://download.qemu.org/qemu-10.0.13.tar.xz",
+    "sha256": "4a59b74dac7ead8b162a7c4595dcbbeebe989b90c89cfe6bb4dec5447342f6fa",
+    "release_key": "CEACC9E15534EBABB82D3FA03353C9CEF108B584",
+    "changes": "tools/build_virt_gic.py adjusts three virt MMIO windows in a test-only source tree and selects virt plus generic loader. No QEMU code in the FD."
+  },
   "samsung_kernel": {
     "official_portal": "https://opensource.samsung.com/",
     "model": "SM-A055M",

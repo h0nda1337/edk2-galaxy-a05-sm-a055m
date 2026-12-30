@@ -68,7 +68,7 @@ def make_fixture(source, output):
     subprocess.run(["fdtoverlay", "-i", source, "-o", output, overlay], check=True)
 
 
-def write_entry(path, hold=None):
+def write_entry(path, hold=None, prefix=b""):
     # QEMU-only harness, separate from the FD. Observe CurrentEL before the
     # handoff, then set x0..x3 as LK would for an AArch64 Linux Image.
     code = [
@@ -101,7 +101,7 @@ def write_entry(path, hold=None):
     if DTB_ADDRESS & 0xffff or displacement % 4 or not -(1 << 27) <= displacement < 1 << 27:
         raise ValueError("Unencodable A05 test addresses")
     code.append(0x14000000 | ((displacement // 4) & 0x03ffffff))
-    path.write_bytes(struct.pack(f"<{len(code)}I", *code))
+    path.write_bytes(prefix + struct.pack(f"<{len(code)}I", *code))
 
 
 def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject):
@@ -250,19 +250,23 @@ def configure_case(path, case):
 
 
 def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
-             services=False, reject=False):
+             services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0):
     reject = reject or case in REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
-    virtualization = "on" if level == 2 else "off"
+    if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
+        raise ValueError("Invalid QEMU EL1 entry prefix")
+    start = TEST_ENTRY_ADDRESS - prefix_size
+    virtualization = "on" if level == 2 or prefix_size else "off"
     with subprocess.Popen([
-        "qemu-system-aarch64", "-machine", f"virt,gic-version=3,virtualization={virtualization}",
+        emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
+        "-nic", "none",
         "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", "none",
-        "-dtb", str(machine_dtb), "-d", "in_asm,int", "-D", str(trace),
+        "-dtb", str(machine_dtb), "-d", "in_asm,int,guest_errors", "-D", str(trace),
         "-monitor", "none", "-qmp", f"unix:{endpoint},server=on,wait=off",
         "-device", f"loader,file={firmware},addr={KERNEL_ADDRESS:#x},force-raw=on",
         "-device", f"loader,file={fixture},addr={DTB_ADDRESS:#x},force-raw=on",
-        "-device", f"loader,file={entry},addr={TEST_ENTRY_ADDRESS:#x},force-raw=on,cpu-num=0",
+        "-device", f"loader,file={entry},addr={start:#x},force-raw=on,cpu-num=0",
         "-device", f"loader,addr={BASE - 4:#x},data={CANARY:#x},data-len=4",
         "-device", f"loader,addr={BASE + END - 4:#x},data={CANARY:#x},data-len=4",
         "-device", f"loader,addr={BASE + END:#x},data={CANARY:#x},data-len=4",

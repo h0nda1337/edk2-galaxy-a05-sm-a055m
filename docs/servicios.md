@@ -15,11 +15,11 @@ Las variables se guardan en RAM y el reloj se inicializa a partir de `SOURCE_DAT
 
 | Perfil | GICD | GICR | Método PSCI | Alcance de la prueba en QEMU |
 | --- | --- | --- | --- | --- |
-| `board` | `0x0c000000` | `0x0c040000` | SMC | Paradas controladas en SEC y tras la MMU, errores de entrada |
+| `board` | `0x0c000000` | `0x0c040000` | SMC | Paradas y errores con QEMU estándar. Aplicación EFI en EL1 y EL2 con [el emulador adaptado](emulacion.md) |
 | `qemu-el1` | `0x08000000` | `0x080a0000` | HVC | Arranque de la aplicación desde EL1 |
 | `qemu-el2` | `0x08000000` | `0x080a0000` | SMC | Arranque de la aplicación desde EL2 |
 
-El perfil de la placa usa el DTB de Samsung con los cambios de LK reconstruidos. QEMU no emula el GIC en las direcciones del A05. Por eso el arnés detiene el perfil `board` antes de despachar el controlador de interrupciones y jamás le atribuye una ejecución de la aplicación. Los otros dos perfiles conservan la descripción de RAM y pantalla del A05 y sustituyen los datos del GIC, del temporizador y de PSCI con los que la [máquina virt](https://www.qemu.org/docs/master/system/arm/virt.html) exporta en su DTB. **Ningún perfil de QEMU es instalable en el teléfono.**
+El perfil de la placa usa el DTB de Samsung con los cambios de LK reconstruidos. Con QEMU estándar el arnés detiene el perfil `board` antes de despachar el controlador de interrupciones. Con `--a05-emulator` comprueba primero que el modelo ofrece las ventanas del A05. Los otros dos perfiles conservan la descripción de RAM y pantalla del A05 y sustituyen los datos del GIC, del temporizador y de PSCI con los que la [máquina virt](https://www.qemu.org/docs/master/system/arm/virt.html) exporta en su DTB. **Los perfiles de QEMU son exclusivos para la PC.**
 
 ## Reproducción en Linux
 

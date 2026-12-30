@@ -14,13 +14,41 @@ def put(path, node, name, *values, kind="x"):
     subprocess.run(["fdtput", "-t", kind, path, node, name, *values], check=True)
 
 
+def read(tree, node, name, kind="x"):
+    return subprocess.check_output(
+        ["fdtget", "-t", kind, tree, node, name], text=True,
+    ).split()
+
+
+def check_board_model(directory, emulator):
+    """Check the emulator independently of the tree passed to the firmware."""
+    machine = directory / "model.dtb"
+    subprocess.run([
+        emulator, "-cpu", CPU, "-m", "4096", "-display", "none", "-nic", "none",
+        "-machine", f"virt,gic-version=3,virtualization=on,dumpdtb={machine}",
+    ], check=True)
+    nodes = subprocess.check_output(["fdtget", "-l", machine, "/"], text=True).split()
+    if ("intc@c000000" not in nodes or
+            "arm,gic-v3" not in read(machine, "/intc@c000000", "compatible", "s") or
+            read(machine, "/intc@c000000", "reg") != "0 c000000 0 40000 0 c040000 0 200000".split() or
+            read(machine, "/psci", "method", "s") != ["smc"] or
+            read(machine, "/timer", "interrupts") != "1 d 4 1 e 4 1 b 4 1 a 4 1 c 4".split()):
+        raise ValueError("Expected a virt machine with the A05 GIC windows, timer PPIs and SMC")
+    obj = directory / "prefix.o"
+    binary = directory / "prefix.bin"
+    subprocess.run(["aarch64-linux-gnu-as", "-o", obj, FIXTURES / "el2-to-el1.S"], check=True)
+    subprocess.run(["aarch64-linux-gnu-objcopy", "-O", "binary", "-j", ".text", obj, binary],
+                   check=True)
+    return binary.read_bytes()
+
+
 def virtual_devices(directory, tree, level):
     """Use this QEMU's actual GIC, timer and PSCI values, preserving the LK map."""
     machine = directory / f"virt-el{level}.dtb"
     mode = "on" if level == 2 else "off"
     if not machine.exists():
         subprocess.run([
-            "qemu-system-aarch64", "-cpu", CPU, "-m", "4096", "-display", "none",
+            "qemu-system-aarch64", "-cpu", CPU, "-m", "4096", "-display", "none", "-nic", "none",
             "-machine", f"virt,gic-version=3,virtualization={mode},dumpdtb={machine}",
         ], check=True)
     for original, target, prop, kind in (
@@ -29,13 +57,11 @@ def virtual_devices(directory, tree, level):
         ("/timer", "/timer", "interrupts", "x"),
         ("/psci", "/psci", "method", "s"),
     ):
-        values = subprocess.check_output(
-            ["fdtget", "-t", kind, machine, original, prop], text=True,
-        ).split()
-        put(tree, target, prop, *values, kind=kind)
+        put(tree, target, prop, *read(machine, original, prop, kind), kind=kind)
 
 
-def exercise(directory, firmware, board, mode):
+def exercise(directory, firmware, board, mode, board_model=None):
+    prefix = check_board_model(directory, board_model) if board_model else b""
     machine = directory / "machine.dtb"
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                     FIXTURES / "a05m-base.dts"], check=True)
@@ -46,10 +72,10 @@ def exercise(directory, firmware, board, mode):
     fixture = directory / "services.dtb"
     levels = (1, 2) if mode == "board" else (int(mode[-1]),)
     for level in levels:
-        # No virtual device exists at Samsung's GIC addresses. The board build
-        # must stop before driver dispatch. Never claim a board BDS result.
+        # Stock virt has no GIC at the Samsung addresses. Only execute board
+        # service drivers with a model which passed the independent DTB check.
         valid = ["hold-sec", "hold-mmu"]
-        if mode != "board":
+        if mode != "board" or board_model:
             valid.extend(["native", "split", "bad-tag", "no-reservation",
                           "other-owner", "relocate-pool", "padded-dtb"])
         rejected = ["wrong-map", "wrong-conduit", "multiple-conduits", "bad-timer",
@@ -84,10 +110,12 @@ def exercise(directory, firmware, board, mode):
                 put(fixture, "/psci", "status", "disabled", kind="s")
             elif case == "wrong-gic-cells":
                 put(fixture, "/interrupt-controller", "#interrupt-cells", "2")
-            write_entry(entry, hold_location(firmware, case))
             actual_el = 3 - level if case == "wrong-el" else level
+            handoff = prefix if actual_el == 1 else b""
+            write_entry(entry, hold_location(firmware, case), handoff)
             run_case(directory, firmware, fixture, machine, entry, case, actual_el,
-                     services=True, reject=case in rejected)
+                     services=True, reject=case in rejected,
+                     emulator=board_model or "qemu-system-aarch64", prefix_size=len(handoff))
 
 
 def main():
@@ -95,9 +123,14 @@ def main():
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--profile", choices=("board", "qemu-el1", "qemu-el2"), required=True)
+    parser.add_argument("--a05-emulator", type=Path,
+                        help="Use a separate virt build with A05 GIC addresses for --profile board")
     args = parser.parse_args()
+    if args.a05_emulator and args.profile != "board":
+        parser.error("--a05-emulator requires --profile board")
     with tempfile.TemporaryDirectory() as temporary:
-        exercise(Path(temporary), args.firmware.resolve(strict=True), args.dtb, args.profile)
+        model = args.a05_emulator.resolve(strict=True) if args.a05_emulator else None
+        exercise(Path(temporary), args.firmware.resolve(strict=True), args.dtb, args.profile, model)
 
 
 if __name__ == "__main__":
