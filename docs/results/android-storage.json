@@ -1,0 +1,192 @@
+{
+  "source": "Android userspace, F2FS, direct pread",
+  "queue_depth": 1,
+  "temporary_file_bytes": 268435456,
+  "median_of_rounds": [
+    {
+      "pattern": "sequential",
+      "size": 1048576,
+      "MB_s": 285.534,
+      "MiB_s": 272.306,
+      "iops": 272.306,
+      "p50_ns": 3631307,
+      "p95_ns": 4017231,
+      "p99_ns": 4207308
+    },
+    {
+      "pattern": "sequential",
+      "size": 131072,
+      "MB_s": 211.446,
+      "MiB_s": 201.65,
+      "iops": 1613.203,
+      "p50_ns": 609307,
+      "p95_ns": 646231,
+      "p99_ns": 721615
+    },
+    {
+      "pattern": "random",
+      "size": 4096,
+      "MB_s": 24.694,
+      "MiB_s": 23.55,
+      "iops": 6028.835,
+      "p50_ns": 166769,
+      "p95_ns": 189538,
+      "p99_ns": 226230
+    }
+  ],
+  "samples": [
+    {
+      "round": 1,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 256,
+      "wall_ns": 940118462,
+      "read_ns": 939923616,
+      "min_ns": 3493615,
+      "p50_ns": 3625539,
+      "p95_ns": 4017231,
+      "p99_ns": 4193308,
+      "max_ns": 4972000,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 1,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 2048,
+      "wall_ns": 1272287307,
+      "read_ns": 1270836695,
+      "min_ns": 592923,
+      "p50_ns": 615385,
+      "p95_ns": 645231,
+      "p99_ns": 690462,
+      "max_ns": 1225000,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 1,
+      "pattern": "random",
+      "size": 4096,
+      "count": 4096,
+      "wall_ns": 679769154,
+      "read_ns": 677006363,
+      "min_ns": 146077,
+      "p50_ns": 166692,
+      "p95_ns": 189538,
+      "p99_ns": 228000,
+      "max_ns": 743076,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 256,
+      "wall_ns": 941527384,
+      "read_ns": 941354539,
+      "min_ns": 3599769,
+      "p50_ns": 3642154,
+      "p95_ns": 4040384,
+      "p99_ns": 4207308,
+      "max_ns": 4330539,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 2048,
+      "wall_ns": 1269524077,
+      "read_ns": 1268115401,
+      "min_ns": 594462,
+      "p50_ns": 609307,
+      "p95_ns": 648616,
+      "p99_ns": 725539,
+      "max_ns": 1421846,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "random",
+      "size": 4096,
+      "count": 4096,
+      "wall_ns": 676276000,
+      "read_ns": 673595181,
+      "min_ns": 148385,
+      "p50_ns": 167000,
+      "p95_ns": 178693,
+      "p99_ns": 223384,
+      "max_ns": 614153,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 256,
+      "wall_ns": 939628231,
+      "read_ns": 939456614,
+      "min_ns": 3603462,
+      "p50_ns": 3631307,
+      "p95_ns": 3934154,
+      "p99_ns": 4214154,
+      "max_ns": 4565846,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 2048,
+      "wall_ns": 1264122154,
+      "read_ns": 1262774239,
+      "min_ns": 593538,
+      "p50_ns": 605769,
+      "p95_ns": 646231,
+      "p99_ns": 721615,
+      "max_ns": 1164308,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "random",
+      "size": 4096,
+      "count": 4096,
+      "wall_ns": 679401616,
+      "read_ns": 676768260,
+      "min_ns": 146461,
+      "p50_ns": 166769,
+      "p95_ns": 189769,
+      "p99_ns": 226230,
+      "max_ns": 749846,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    }
+  ]
+}

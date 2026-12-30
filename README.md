@@ -4,7 +4,9 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 **EDK II llegó a DXE en un SM-A055M real.** En el [ensayo físico del 30 de diciembre de 2026](docs/hardware.md) el panel mostró una franja de SEC, dos tras activar la MMU y cuatro del controlador `A05Dxe`. Se restauró el `boot` original y ADB confirmó el regreso a Android. El diagnóstico físico usa 64 MiB para DXE y se detiene ahí. [Mediciones de las franjas](docs/results/a05-dxe-bands.json) · [Identidad del código probado](docs/results/a05-dxe-code.json)
 
-### Resultados en el emulador
+La [referencia de One UI](docs/almacenamiento.md) midió 285,53 MB/s en lecturas secuenciales de 1 MiB y 0,167 ms de latencia mediana en lecturas aleatorias de 4 KiB. Esas mediciones corresponden a Android en el mismo dispositivo.
+
+## Resultados en el emulador
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
 
