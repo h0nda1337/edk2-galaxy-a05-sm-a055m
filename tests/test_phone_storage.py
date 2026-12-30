@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table,
                                  matrix, verify_clock_mappings)
 import gpt_fixture as gpt
-from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_VERIFY
+from inspect_fd import EMMC_CLOCK, EMMC_CRC, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_VERIFY
 
 
 class Storage(unittest.TestCase):
@@ -20,7 +20,7 @@ class Storage(unittest.TestCase):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
         for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
                                          ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT),
-                                         ("emmc-verify", "-verify", EMMC_VERIFY)):
+                                         ("emmc-verify", "-verify", EMMC_VERIFY), ("emmc-crc", "-crc", EMMC_CRC)):
             passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
@@ -38,11 +38,20 @@ class Storage(unittest.TestCase):
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
-            dma = {"emmc-read": 0, "emmc-gpt": 1251, "emmc-verify": 1668}.get(profile, 417)
-            pio = {"emmc-read": 401, "emmc-verify": 385}.get(profile, 1)
+            dma = {"emmc-read": 0, "emmc-gpt": 1251, "emmc-verify": 1668, "emmc-crc": 1668}.get(profile, 417)
+            pio = {"emmc-read": 401, "emmc-verify": 385, "emmc-crc": 385}.get(profile, 1)
             self.assertEqual(report["nominal_per_run"]["window_requests"], dma + pio)
             self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
+            if profile == "emmc-crc":
+                sample = json.loads((folder / "a05-super-reference.json").read_bytes())
+                self.assertEqual(report["factory_snapshot_sha256"], sample["snapshot_sha256"])
+                self.assertEqual(report["expected_crc32"], sample["crc32"])
+                self.assertEqual(set(report["shared_faults"]),
+                                 {"sample-absent", "sample-seq", "sample-rnd", "verify-shadow"})
+                for fault in report["shared_faults"].values():
+                    self.assertEqual((fault["window_requests"], fault["dma_starts"], fault["dma_stops"]),
+                                     (385, 0, 0))
 
     def test_dma_instruction_counts_are_emulation_only(self):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
@@ -77,6 +86,12 @@ class Storage(unittest.TestCase):
         counters = [0xa0550001, 0, 1, 2057, 2053, words, clock[0], 7]
         engine = [1668, 1668, 0x3400, 0x2000, 0x51234560, 0]
         check_case("ok", lines, counters, engine, clock, True, True)
+        factory = [lines[0].replace(" C33", " F33"), *lines[1:]]
+        check_case("ok", factory, counters, engine, clock, True, True, True)
+        with self.assertRaises(ValueError):
+            check_case("ok", lines, counters, engine, clock, True, True, True)
+        with self.assertRaises(ValueError):
+            check_case("ok", factory, counters, engine, clock, True, True)
         for target, index in [(counters, 3), (counters, 4), (counters, 5), (engine, 0), (engine, 1)]:
             target[index] -= 1
             with self.assertRaises(ValueError):

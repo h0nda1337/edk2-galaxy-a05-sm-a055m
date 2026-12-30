@@ -140,6 +140,14 @@ class Panel(unittest.TestCase):
                  "RND 4K 21.344 MB/S P50 175154 P95 232000 NS"]
         report = compare(lines)
         self.assertTrue(report["all_read_targets_met"])
+        for tag, verified, matched in (("", None, False), (" C33", 33 * 2**20, False), (" F33", 33 * 2**20, True)):
+            tagged = compare([lines[0].replace(" X3", tag + " X3"), *lines[1:]])
+            self.assertEqual(tagged["payload_compared_bytes"], verified)
+            self.assertEqual(tagged["factory_crc_checked"], matched)
+            self.assertEqual(tagged["source"], "transcript, unverified origin")
+        for tag in (" F32", " F33 C33", " C33 F33", " F33 F33", " X33"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                compare([lines[0].replace(" X3", tag + " X3"), *lines[1:]])
         self.assertTrue(report["hs400_advertised"] and report["hs200_advertised"])
         self.assertTrue(report["hs200_1v8_advertised"] and report["hs400_1v8_advertised"])
         other_voltage = compare([s.replace("T57", "TA3") for s in lines])

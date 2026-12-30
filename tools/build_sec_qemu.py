@@ -137,13 +137,15 @@ def main():
     storage.add_argument("--emmc-clock", action="store_true", help="DMA diagnostic with guarded MSDC0 clock output")
     storage.add_argument("--emmc-gpt", action="store_true", help="Clock diagnostic with GPT checks and three read rounds")
     storage.add_argument("--emmc-verify", action="store_true", help="Check the complete DMA read plan against PIO first")
+    storage.add_argument("--emmc-crc", action="store_true", help="Also require CRCs of the A055MUBUGDZB2 reference data")
     parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
                                                "qemu-shell", "qemu-linux", "qemu-ramboot"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
-    profile = ("emmc-verify" if args.emmc_verify else "emmc-gpt" if args.emmc_gpt
+    profile = ("emmc-crc" if args.emmc_crc else "emmc-verify" if args.emmc_verify
+               else "emmc-gpt" if args.emmc_gpt
                else "emmc-clock" if args.emmc_clock
                else "emmc-dma" if args.emmc_dma
                else "emmc-read" if args.emmc_read else None)
@@ -189,7 +191,7 @@ def main():
                 suffix = profile.removeprefix("emmc-").upper()
                 output += suffix.title()
                 image = f"GALAXY_A05_EMMC_{suffix}.fd"
-                for feature in ("DMA", "CLOCK", "GPT", "VERIFY"):
+                for feature in ("DMA", "CLOCK", "GPT", "VERIFY", "CRC"):
                     options += ["-D", f"A05_EMMC_{feature}=TRUE"]
                     if feature == suffix:
                         break

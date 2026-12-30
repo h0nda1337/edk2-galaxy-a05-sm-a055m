@@ -34,6 +34,8 @@ EMMC_GPT = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_GPT["A05EmmcGptDxe"] = "c2c3fd3f-4d42-4948-b600-9a10a794a91c"
 EMMC_VERIFY = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_VERIFY["A05EmmcVerifyDxe"] = "923105dd-33d6-45b6-a34f-1dad3ef12aa3"
+EMMC_CRC = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
+EMMC_CRC["A05EmmcCrcDxe"] = "e2202cd0-1890-422a-82d8-d8c318c629b8"
 SERVICES = {
     "RuntimeDxe": "b601f8c4-43b7-4784-95b1-f4226cb40cee",
     "VariableRuntimeDxe": "cbd2e4d5-7068-4ff5-b462-9822b4ad8d60",
@@ -197,7 +199,7 @@ def inspect_fd(image):
     require(image[:64] == start, "Invalid Linux arm64 entry or header")
     require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
     services, level, uart = image[69:72]
-    require(services in range(11) and uart in (0, 1) and level <= 2 and
+    require(services in range(12) and uart in (0, 1) and level <= 2 and
             (not level or (services == 1 and not uart)) and not (services >= 2 and uart),
             "Invalid profile combination")
     require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
@@ -205,7 +207,7 @@ def inspect_fd(image):
     if services >= 2:
         profile = {2: "qemu-ram", 3: "qemu-shell", 4: "qemu-linux", 5: "qemu-ramboot",
                    6: "emmc-read", 7: "emmc-dma", 8: "emmc-clock", 9: "emmc-gpt",
-                   10: "emmc-verify"}[services]
+                   10: "emmc-verify", 11: "emmc-crc"}[services]
     if uart:
         profile += "-uart"
     volume = image[FV_OFFSET:]
@@ -224,6 +226,8 @@ def inspect_fd(image):
         expected = EMMC_GPT
     elif services == 10:
         expected = EMMC_VERIFY
+    elif services == 11:
+        expected = EMMC_CRC
     if services in (3, 4, 5):
         expected = expected | CONSOLE | (SHELL if services == 3 else LINUX)
         if services == 5:

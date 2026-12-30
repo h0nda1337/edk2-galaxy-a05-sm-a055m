@@ -1,0 +1,22 @@
+{
+  "build": "A055MUBUGDZB2",
+  "model": "SM-A055M",
+  "hardware_test": false,
+  "profile": "emmc-crc",
+  "scope": "Factory window only. No device data, no authentication or speed claim.",
+  "super_first_lba": 1490944,
+  "window_first_lba": 1492992,
+  "sector_bytes": 512,
+  "window_bytes": 268435456,
+  "window_sha256": "d11e7ef88c691ccd079715333d7f23302329470454e84aa8ffc26887d43f50f2",
+  "window_chunks": 4,
+  "page_bytes": 4096,
+  "random_pages": 256,
+  "distinct_pages": 4342,
+  "snapshot_bytes": 17825792,
+  "snapshot_sha256": "990f9224e900bdc169272458ff15335cd246e789491fe4c35b59496156b426b7",
+  "crc32": {
+    "linear_16MiB": "c2c13fe2",
+    "random_1MiB": "5eb6ae1f"
+  }
+}

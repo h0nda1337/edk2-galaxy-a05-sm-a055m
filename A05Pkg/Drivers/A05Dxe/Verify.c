@@ -1,6 +1,7 @@
 // A05P10. Qualify the exact transfer sizes and LBAs with an independent
 // PIO copy before calling the three-round timer. No card write path.
 #include "ReadTest.h"
+#include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/TimerLib.h>
@@ -97,6 +98,20 @@ A05CheckPayload (
       Card->Failure = "PIO MISMATCH";
       return FALSE;
     }
+#ifdef A05_MSDC_CRC
+    // The two independent expected CRCs cover the exact raw sample of
+    // A055MUBUGDZB2, including page order and overlap. Never use these
+    // checksums as a substitute for image authentication.
+    A05Show (1, "CHECK FACTORY SAMPLE");
+    if (CalculateCrc32 (Snapshot, LINEAR_BYTES) != 0xC2C13FE2U) {
+      Card->Failure = "FACTORY SEQ CRC";
+      return FALSE;
+    }
+    if (CalculateCrc32 (Snapshot + LINEAR_BYTES, SIZE_1MB) != 0x5EB6AE1FU) {
+      Card->Failure = "FACTORY RND CRC";
+      return FALSE;
+    }
+#endif
     return TRUE;
   }
 

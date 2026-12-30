@@ -10,6 +10,9 @@ typedef struct {
     MemoryRegion clock_io;
     const char *fault;
     uint8_t *gpt;
+    uint8_t *sample;
+    uint32_t *sample_index;
+    uint32_t flip_at;
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
@@ -36,6 +39,24 @@ static void a05_bad(A05Card *s, hwaddr offset, uint32_t value)
         error_report("A05 test: unexpected register access 0x%" HWADDR_PRIx
                      " (value 0x%x)", offset, value);
     }
+}
+
+/* The optional reference contains 16 MiB of linear data, then exactly
+ * 256 pages in the order of the test. No backing disk is opened. */
+static uint32_t a05_window_word(A05Card *s, uint32_t pos)
+{
+    uint32_t offset = pos - (A05_SUPER + 2048) * 512;
+    if (!s->sample) {
+        return 0x5a051234U ^ pos;
+    }
+    if (offset >= A05_WINDOW * 512 || !s->sample_index[offset / 4096]) {
+        a05_bad(s, 0x1c, pos);
+        return 0;
+    }
+    uint32_t index = s->sample_index[offset / 4096] - 1;
+    uint32_t value = ldl_le_p(s->sample + index * 4096 + (offset & 4095));
+    /* Model a shared wrong byte, even if both PIO and DMA agree. */
+    return value ^ (offset == s->flip_at);
 }
 
 static uint32_t a05_card_word(A05Card *s)
@@ -65,7 +86,7 @@ static uint32_t a05_card_word(A05Card *s)
         unsigned copy = s->argument == A05_SUPER + 8 ? 0 : 1;
         result = ldl_le_p(s->gpt + (34 + copy) * 512 + (pos & 511));
     } else {
-        result = 0x5a051234U ^ pos;
+        result = a05_window_word(s, pos);
         if (!s->verify_test && a05_case(s, "unstable") && s->requests > 1) {
             result ^= 0x81;
         }
@@ -258,7 +279,7 @@ static void a05_dma_begin(A05Card *s)
     bool first = true;
     while (s->remain) {
         for (i = 0; i < sizeof(buf); i += 4) {
-            uint32_t value = 0x5a051234U ^ (s->position + i);
+            uint32_t value = a05_window_word(s, s->position + i);
             if (corrupt || (middle && s->remain - i == midpoint)) {
                 value ^= 1;
             }
@@ -601,6 +622,30 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
+    const char *sample = getenv("A05_TEST_SAMPLE");
+    if (sample) {
+        uint32_t page = 8191;
+        if (!s->verify_test || !g_file_get_contents(sample, (char **)&s->sample, &len, NULL) ||
+            len != 17 * MiB) {
+            error_report("A05: expected the 17 MiB checked reference");
+            exit(1);
+        }
+        s->sample_index = g_new0(uint32_t, 65536);
+        for (unsigned i = 0; i < 4096; ++i) {
+            s->sample_index[i] = i + 1;
+        }
+        for (unsigned i = 0; i < 256; ++i) {
+            page = (1664525U * page + 1013904223U) & 65535;
+            if (page < 4096 && memcmp(s->sample + page * 4096,
+                                      s->sample + (4096 + i) * 4096, 4096)) {
+                error_report("A05: inconsistent repeated page in the reference");
+                exit(1);
+            }
+            s->sample_index[page] = 4096 + i + 1;
+        }
+        s->flip_at = a05_case(s, "sample-seq") ? 8 * MiB + 64 :
+                     a05_case(s, "sample-rnd") ? 11602U * 4096 + 64 : UINT32_MAX;
+    }
     s->gated = a05_case(s, "gated") || (s->clock_test && g_str_has_prefix(s->fault, "gated-"));
     if (s->gated && !a05_case(s, "gated")) {
         s->fault += strlen("gated-");

@@ -20,23 +20,23 @@ LABELS = ("SEQ 1M", "SEQ 128K", "RND 4K")
 def parse_three(lines):
     panel = identity(lines[0])
     if panel["method"] != "DMA":
-        raise ValueError("Incomplete A05P9/P10 measurement")
+        raise ValueError("Incomplete A05P9/P10/P11 measurement")
     rows = []
     for label, line, (pattern, size, count) in zip(LABELS, lines[1:], CANDIDATE, strict=True):
         match = re.fullmatch(label + r" ([0-9]{1,6})\.([0-9]{3}) MB/S P50 ([0-9]{1,10}) P95 ([0-9]{1,10}) NS", line)
         if not match:
-            raise ValueError(f"Incomplete A05P9/P10 measurement: {label}")
+            raise ValueError(f"Incomplete A05P9/P10/P11 measurement: {label}")
         rate = int(match[1]) * 1000 + int(match[2])
         p50, p95 = int(match[3]), int(match[4])
         if rate <= 0 or not 0 < p50 <= p95 <= 10**9:
-            raise ValueError(f"Invalid A05P9/P10 timing: {label}")
+            raise ValueError(f"Invalid A05P9/P10/P11 timing: {label}")
         # Each percentile and the rate are separate medians, so do not
         # assume the p50 and p95 came from one round. At least two of the
         # three rates and two of each latency must meet their own medians.
         for pct, latency in ((50, p50), (95, p95)):
             at_least = count - (count * pct + 99) // 100 + 1
             if rate * at_least * (latency - 1) >= count * size * 10**6:
-                raise ValueError(f"Impossible A05P9/P10 throughput and p{pct}: {label}")
+                raise ValueError(f"Impossible A05P9/P10/P11 throughput and p{pct}: {label}")
         rows.append(dict(pattern=pattern, size=size, count=count, MB_s=rate / 1000,
                          p50_us=p50 / 1000, p95_us=p95 / 1000))
     return {**panel, "rounds": 3, "rows": rows}

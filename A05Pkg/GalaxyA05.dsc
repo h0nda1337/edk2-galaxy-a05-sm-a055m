@@ -17,7 +17,10 @@
   DEFINE A05_EMMC_CLOCK   = FALSE
   DEFINE A05_EMMC_GPT     = FALSE
   DEFINE A05_EMMC_VERIFY  = FALSE
-!if $(A05_EMMC_VERIFY) == TRUE
+  DEFINE A05_EMMC_CRC     = FALSE
+!if $(A05_EMMC_CRC) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcCrc
+!elseif $(A05_EMMC_VERIFY) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcVerify
 !elseif $(A05_EMMC_GPT) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcGpt
@@ -158,7 +161,9 @@
   }
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_VERIFY) == TRUE
+!if $(A05_EMMC_CRC) == TRUE
+  A05Pkg/Drivers/A05Dxe/A05EmmcCrcDxe.inf
+!elseif $(A05_EMMC_VERIFY) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcVerifyDxe.inf
 !elseif $(A05_EMMC_GPT) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcGptDxe.inf
