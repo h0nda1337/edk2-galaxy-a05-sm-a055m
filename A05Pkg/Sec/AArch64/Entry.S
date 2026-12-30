@@ -83,7 +83,7 @@ ASM_FUNC(_ModuleEntryPoint)
   bl    ASM_PFX(A05RelocateSec)
   cbnz  x0, .Lreject
   // Preserve the display range and inventory on the old stack inside the FD.
-  sub   sp, sp, #48
+  sub   sp, sp, #64
   mov   x22, sp
   mov   x0, x19
   mov   x1, x20

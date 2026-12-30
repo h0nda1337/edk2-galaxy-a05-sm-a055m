@@ -1,14 +1,42 @@
-// Boot exactly one application from the in-memory firmware volume.
-// Never enumerate storage or external boot targets.
-#include <PiDxe.h>
-#include <A05MemoryReport.h>
+// Boot the in-memory self-test. Only the virtual console profile continues
+// to a second embedded application, the TianoCore shell.
+#include "Bds.h"
 #include <Protocol/Bds.h>
 #include <Library/ArmLib.h>
 #include <Library/DxeServicesLib.h>
+#include <Library/MemoryAllocationLib.h>
+#include <Library/PcdLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
 STATIC EFI_HANDLE  mImageHandle;
 STATIC A05_MEMORY_REPORT  mReport;
+
+// Supply the complete FV path so the DXE loader can resolve the original
+// firmware volume and apply the platform's image policy to both applications.
+EFI_STATUS
+A05LoadFirmwareApp (
+  IN  CONST EFI_GUID  *File,
+  OUT EFI_HANDLE      *Child
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Path;
+  EFI_STATUS                Status;
+
+  *Child = NULL;
+  Status = GetFileDevicePathFromAnyFv (File, EFI_SECTION_PE32, 0, &Path);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  Status = gBS->LoadImage (FALSE, mImageHandle, Path, NULL, 0, Child);
+  gBS->FreePool (Path);
+  if (EFI_ERROR (Status) && (*Child != NULL)) {
+    gBS->UnloadImage (*Child);
+    *Child = NULL;
+  }
+
+  return Status;
+}
 
 STATIC
 EFI_STATUS
@@ -55,10 +83,25 @@ StartDiagnostic (
   VOID
   )
 {
-  VOID        *Image;
-  UINTN       Size;
   EFI_HANDLE  Child;
   EFI_STATUS  Status;
+
+  // Boot services may disappear while the vendor string remains in the
+  // system table. Keep a runtime copy and cover the update with its CRC.
+  gST->FirmwareVendor = AllocateRuntimeCopyPool (
+                          FixedPcdGetSize (PcdFirmwareVendor),
+                          FixedPcdGetPtr (PcdFirmwareVendor)
+                          );
+  if (gST->FirmwareVendor == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  gST->FirmwareRevision = FixedPcdGet32 (PcdFirmwareRevision);
+  gST->Hdr.CRC32 = 0;
+  Status = gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
 
   Status = CheckArchitecturalProtocols ();
   if (EFI_ERROR (Status)) {
@@ -66,19 +109,8 @@ StartDiagnostic (
   }
 
   __asm__ __volatile__ ("movz xzr, #0xa056\n\tmovk xzr, #0xbd52, lsl #16" ::: "memory");
-  Status = GetSectionFromAnyFv (&gA05SelfTestFileGuid, EFI_SECTION_PE32, 0, &Image, &Size);
+  Status = A05LoadFirmwareApp (&gA05SelfTestFileGuid, &Child);
   if (EFI_ERROR (Status)) {
-    return Status;
-  }
-
-  Child = NULL;
-  Status = gBS->LoadImage (FALSE, mImageHandle, NULL, Image, Size, &Child);
-  gBS->FreePool (Image);
-  if (EFI_ERROR (Status)) {
-    if (Child != NULL) {
-      gBS->UnloadImage (Child);
-    }
-
     return Status;
   }
 
@@ -98,6 +130,11 @@ A05Boot (
   (VOID)This;
   __asm__ __volatile__ ("movz xzr, #0xa055\n\tmovk xzr, #0xbd51, lsl #16" ::: "memory");
   Status = StartDiagnostic ();
+  if (FeaturePcdGet (PcdA05LabShell) && (Status == EFI_SUCCESS) &&
+      (mReport.Signature == A05_REPORT_SIGNATURE)) {
+    Status = A05StartLabShell (&mReport);
+  }
+
   if ((Status == EFI_SUCCESS) && (mReport.Signature == A05_REPORT_SIGNATURE)) {
     ArmDisableInterrupts ();
     // Keep the report address in a preserved register at the final park.

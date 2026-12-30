@@ -1,0 +1,32 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05Gop
+  FILE_GUID = E1706C0A-640F-43D1-8DC2-F413149BE2E5
+  MODULE_TYPE = DXE_DRIVER
+  ENTRY_POINT = A05InstallGop
+
+[Sources]
+  Gop.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  FrameBufferBltLib
+  HobLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gA05DiagnosticFramebufferGuid
+  gA05GopModeGuid
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+  gEfiDevicePathProtocolGuid
+
+[Depex]
+  TRUE

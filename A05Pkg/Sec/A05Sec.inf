@@ -13,6 +13,7 @@
   Memory.c
   Memory.h
   MemoryHobsQemu.c
+  Display.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -54,9 +55,11 @@
 
 [FeaturePcd]
   gA05TokenSpaceGuid.PcdA05LabRam
+  gA05TokenSpaceGuid.PcdA05LabShell
   gA05TokenSpaceGuid.PcdA05UartEnabled
   gA05TokenSpaceGuid.PcdA05BootServices
 
 [Guids]
   gA05DiagnosticFramebufferGuid
   gA05MemoryInventoryGuid
+  gA05GopModeGuid

@@ -14,6 +14,7 @@ A05ConfigureMmu (
   IN UINT32                  FvSize,
   IN BOOLEAN                 UseQemuMmio,
   IN BOOLEAN                 UsePhoneUart,
+  IN BOOLEAN                 UseQemuConsole,
   IN CONST A05_MEMORY_RANGE  *Display
   );
 

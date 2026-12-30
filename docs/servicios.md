@@ -1,6 +1,6 @@
 # BDS y prueba de los servicios UEFI
 
-El perfil mínimo se detiene en DXE. Los perfiles de servicios dejan que DXE Core continúe hasta BDS, la fase de selección de arranque. El controlador [A05Bds](../A05Pkg/Drivers/A05Bds/Bds.c) busca una sola aplicación en el volumen de firmware de la placa, sin buscar sistemas operativos ni acceder a discos. La separación de etapas se inspira en la [experiencia del CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/NATIVE_FIRMWARE.md).
+El perfil mínimo se detiene en DXE. Los perfiles de servicios dejan que DXE Core continúe hasta BDS, la fase de selección de arranque. El controlador [A05Bds](../A05Pkg/Drivers/A05Bds/Bds.c) carga la aplicación de diagnóstico desde su ruta completa en el volumen de firmware de la placa. El perfil de consola inicia también la Shell de TianoCore desde el mismo volumen. La separación de etapas se inspira en la [experiencia del CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/NATIVE_FIRMWARE.md).
 
 ## Qué ejecuta la prueba
 
@@ -19,6 +19,7 @@ Las variables se guardan en RAM y el reloj se inicializa a partir de `SOURCE_DAT
 | `qemu-el1` | `0x08000000` | `0x080a0000` | HVC | Arranque de la aplicación desde EL1 |
 | `qemu-el2` | `0x08000000` | `0x080a0000` | SMC | Arranque de la aplicación desde EL2 |
 | `qemu-ram` | `0x0c000000` | `0x0c040000` | SMC | [RAM ampliada](emulacion.md#ram-ampliada-en-el-emulador) en EL1 y EL2, solo con el emulador adaptado |
+| `qemu-shell` | `0x0c000000` | `0x0c040000` | SMC | [UEFI Shell y GOP](consola.md) en EL1 y EL2 con el emulador adaptado |
 
 El perfil de la placa usa el DTB de Samsung con los cambios de LK reconstruidos. Con QEMU estándar el arnés detiene el perfil `board` antes de despachar el controlador de interrupciones. Con `--a05-emulator` comprueba primero que el modelo ofrece las ventanas del A05. Los perfiles `qemu-el1` y `qemu-el2` conservan la descripción de RAM y pantalla del A05 y sustituyen los datos del GIC, del temporizador y de PSCI con los que la [máquina virt](https://www.qemu.org/docs/master/system/arm/virt.html) exporta en su DTB. **Los perfiles de QEMU son exclusivos para la PC.**
 

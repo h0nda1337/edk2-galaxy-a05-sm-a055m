@@ -78,7 +78,7 @@ def prepare_qemu(workspace, edk2):
         "  Status = A05ConfigureMmu ((CONST VOID *)(UINTN)PcdGet64 (PcdDeviceTreeInitialBaseAddress),\n"
         "                               PcdGet64 (PcdFdBaseAddress), PcdGet32 (PcdFdSize),\n"
         "                               PcdGet64 (PcdFvBaseAddress), PcdGet32 (PcdFvSize), "
-        "TRUE, FALSE, &Display);\n"
+        "TRUE, FALSE, FALSE, &Display);\n"
         "  if (EFI_ERROR (Status)) {\n"
         "    CpuDeadLoop ();\n"
         "  }\n"
@@ -131,7 +131,7 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--release", action="store_true", help="Select the RELEASE build target.")
     parser.add_argument("--phone", action="store_true", help="Build the Galaxy A05 SEC-to-DXE diagnostic image.")
-    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram"),
+    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram", "qemu-shell"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
@@ -169,14 +169,17 @@ def main():
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
         if args.services:
-            level = {"board": 0, "qemu-el1": 1, "qemu-el2": 2, "qemu-ram": 0}[args.services]
+            level = {"qemu-el1": 1, "qemu-el2": 2}.get(args.services, 0)
             output = f"GalaxyA05-Services-{level}"
             image = f"A05_LAB_EL{level}.fd" if level else "GALAXY_A05_SERVICES.fd"
             options += ["-D", "A05_SERVICES=TRUE", "-D", f"A05_VIRTUAL_EL={level}"]
-            if args.services == "qemu-ram":
-                output = "GalaxyA05-LabRam"
-                image = "A05_LAB_RAM.fd"
+            if args.services in ("qemu-ram", "qemu-shell"):
+                lab = args.services.removeprefix("qemu-")
+                output = "GalaxyA05-Lab" + lab.title()
+                image = f"A05_LAB_{lab.upper()}.fd"
                 options += ["-D", "A05_LAB_RAM=TRUE"]
+                if lab == "shell":
+                    options += ["-D", "A05_LAB_SHELL=TRUE"]
     else:
         prepare_qemu(workspace, edk2)
         platform = "ArmVirtPkg/ArmVirtQemuKernel.dsc"

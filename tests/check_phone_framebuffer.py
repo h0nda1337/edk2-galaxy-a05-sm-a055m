@@ -1,11 +1,8 @@
 """Check ARM64 entry, the original LK tree and each diagnostic stripe in QEMU."""
 
 import argparse
-import json
 from pathlib import Path
-import re
 import shutil
-import socket
 import struct
 import subprocess
 import tempfile
@@ -13,6 +10,7 @@ import time
 
 import expanded_memory
 from memory_report import verify_memory
+from qemu_monitor import monitor
 from qemu_signals import (DIAGNOSTIC, MMU_WORDS, REJECT, SEC_WORDS, SERVICES,
                           verify_trace, wait_for_marker)
 
@@ -108,73 +106,66 @@ def write_entry(path, hold=None, prefix=b""):
     path.write_bytes(prefix + struct.pack(f"<{len(code)}I", *code))
 
 
+def verify_handoff(command, read_word, endpoint, fixture, level, case):
+    observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
+    if observed != level << 2:
+        raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
+    tree = fixture.read_bytes()
+    dump = endpoint.with_suffix(".tree")
+    command("pmemsave", {"val": DTB_ADDRESS, "size": len(tree), "filename": str(dump)})
+    if dump.read_bytes() != tree:
+        raise RuntimeError(f"{case}: firmware changed LK's DTB")
+
+
+def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
+                 endpoint, trace, guards, serial="none"):
+    if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
+        raise ValueError("Invalid QEMU EL1 entry prefix")
+    start = TEST_ENTRY_ADDRESS - prefix_size
+    virtualization = "on" if level == 2 or prefix_size else "off"
+    sentinels = []
+    for address in guards:
+        sentinels.extend(["-device", f"loader,addr={address:#x},data={CANARY:#x},data-len=4"])
+    return [
+        emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
+        "-nic", "none",
+        "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", serial,
+        "-dtb", str(machine_dtb), "-d", "in_asm,int,guest_errors", "-D", str(trace),
+        "-monitor", "none", "-qmp", f"unix:{endpoint},server=on,wait=off",
+        "-device", f"loader,file={firmware},addr={KERNEL_ADDRESS:#x},force-raw=on",
+        "-device", f"loader,file={fixture},addr={DTB_ADDRESS:#x},force-raw=on",
+        "-device", f"loader,file={entry},addr={start:#x},force-raw=on,cpu-num=0",
+        *sentinels,
+    ]
+
+
 def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded):
     deadline = time.monotonic() + TIMEOUT
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        while True:
-            try:
-                client.connect(str(endpoint))
-                break
-            except (FileNotFoundError, ConnectionRefusedError):
-                if qemu.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError("QEMU did not open its monitor") from None
-                time.sleep(0.05)
-        client.settimeout(2)
-        with client.makefile("rwb") as stream:
-            json.loads(stream.readline())
-
-            def command(name, args=None):
-                request = {"execute": name}
-                if args is not None:
-                    request["arguments"] = args
-                stream.write(json.dumps(request).encode() + b"\n")
-                stream.flush()
-                while True:
-                    result = json.loads(stream.readline())
-                    if "return" in result:
-                        return result["return"]
-                    if "error" in result:
-                        raise RuntimeError(result["error"])
-
-            def read_word(address):
-                info = command("human-monitor-command", {"command-line": f"xp /1wx {address:#x}"})
-                word = re.search(r":\s*(0x[0-9a-f]+)", info, re.I)
-                if word is None:
-                    raise RuntimeError(f"QEMU could not read framebuffer memory: {info}")
-                return int(word[1], 16)
-
-            command("qmp_capabilities")
-            expected = SERVICES if services else DIAGNOSTIC
-            if reject:
-                expected = (REJECT,)
-            else:
-                expected = expected[:{"hold-sec": 1, "hold-mmu": 2}.get(case, len(expected))]
-            wait_for_marker(qemu, trace, expected, deadline)
-            command("stop")
-            pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
-            pcs = verify_trace(trace, expected, None if expanded else pool_end)
-            if expected == SERVICES:
-                regions = expanded_memory.expected_map(fixture, KERNEL_ADDRESS, DTB_ADDRESS) if expanded else None
-                verify_memory(command, endpoint, fixture, pool_end, regions, pcs)
-                for address in expanded_memory.GUARDS.get(case, ()):
-                    if read_word(address) != CANARY:
-                        raise RuntimeError(f"Changed reserved page guard at {address:#x}")
-            observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
-            if observed != level << 2:
-                raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
-            tree = fixture.read_bytes()
-            dump = endpoint.with_suffix(".tree")
-            command("pmemsave", {"val": DTB_ADDRESS, "size": len(tree), "filename": str(dump)})
-            if dump.read_bytes() != tree:
-                raise RuntimeError(f"{case}: firmware changed LK's DTB")
-            dump = endpoint.with_suffix(".pixels")
-            command("pmemsave", {"val": BASE - 4, "size": END + 8, "filename": str(dump)})
-            expected = expected_pixels(case, services)
-            actual = dump.read_bytes()
-            if actual != expected:
-                mismatch = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b),
-                                min(len(actual), len(expected)))
-                raise RuntimeError(f"Unexpected byte or guard at {BASE - 4 + mismatch:#x}")
+    with monitor(qemu, endpoint, deadline) as (command, read_word):
+        expected = SERVICES if services else DIAGNOSTIC
+        if reject:
+            expected = (REJECT,)
+        else:
+            expected = expected[:{"hold-sec": 1, "hold-mmu": 2}.get(case, len(expected))]
+        wait_for_marker(qemu, trace, expected, deadline)
+        command("stop")
+        pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
+        pcs = verify_trace(trace, expected, None if expanded else pool_end)
+        if expected == SERVICES:
+            regions = expanded_memory.expected_map(fixture, KERNEL_ADDRESS, DTB_ADDRESS) if expanded else None
+            verify_memory(command, endpoint, fixture, pool_end, regions, pcs)
+            for address in expanded_memory.GUARDS.get(case, ()):
+                if read_word(address) != CANARY:
+                    raise RuntimeError(f"Changed reserved page guard at {address:#x}")
+        verify_handoff(command, read_word, endpoint, fixture, level, case)
+        dump = endpoint.with_suffix(".pixels")
+        command("pmemsave", {"val": BASE - 4, "size": END + 8, "filename": str(dump)})
+        expected = expected_pixels(case, services)
+        actual = dump.read_bytes()
+        if actual != expected:
+            mismatch = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b),
+                            min(len(actual), len(expected)))
+            raise RuntimeError(f"Unexpected byte or guard at {BASE - 4 + mismatch:#x}")
 
 
 def configure_case(path, case):
@@ -281,27 +272,10 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
     reject = reject or case in REJECT_CASES + UART_REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
-    if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
-        raise ValueError("Invalid QEMU EL1 entry prefix")
-    start = TEST_ENTRY_ADDRESS - prefix_size
-    virtualization = "on" if level == 2 or prefix_size else "off"
-    guards = []
-    for address in expanded_memory.GUARDS.get(case, ()):
-        guards.extend(["-device", f"loader,addr={address:#x},data={CANARY:#x},data-len=4"])
-    with subprocess.Popen([
-        emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
-        "-nic", "none",
-        "-cpu", CPU, "-m", "4096", "-display", "none", "-serial", "none",
-        "-dtb", str(machine_dtb), "-d", "in_asm,int,guest_errors", "-D", str(trace),
-        "-monitor", "none", "-qmp", f"unix:{endpoint},server=on,wait=off",
-        "-device", f"loader,file={firmware},addr={KERNEL_ADDRESS:#x},force-raw=on",
-        "-device", f"loader,file={fixture},addr={DTB_ADDRESS:#x},force-raw=on",
-        "-device", f"loader,file={entry},addr={start:#x},force-raw=on,cpu-num=0",
-        "-device", f"loader,addr={BASE - 4:#x},data={CANARY:#x},data-len=4",
-        "-device", f"loader,addr={BASE + END - 4:#x},data={CANARY:#x},data-len=4",
-        "-device", f"loader,addr={BASE + END:#x},data={CANARY:#x},data-len=4",
-        *guards,
-    ]) as qemu:
+    guards = (BASE - 4, BASE + END - 4, BASE + END, *expanded_memory.GUARDS.get(case, ()))
+    args = machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
+                        endpoint, trace, guards)
+    with subprocess.Popen(args) as qemu:
         try:
             check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded)
         finally:

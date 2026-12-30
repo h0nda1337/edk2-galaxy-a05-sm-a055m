@@ -35,7 +35,12 @@ FAILURE = signature(0xd2940b3f, 0xf2b75a1f)
 DIAGNOSTIC = (SEC, MMU, DXE, DONE)
 SERVICES = DIAGNOSTIC + (BDS, ARCH_PROTOCOLS, LOAD, APPLICATION, MEMORY,
                          VARIABLE_AND_CLOCK, TIMER, SUCCESS)
-ALL = SERVICES + (REJECT, FAILURE)
+GRAPHICS = signature(0xd2940c3f, 0xf2b8023f)
+SERIAL = signature(0xd2940c5f, 0xf2b8025f)
+SHELL_START = signature(0xd2940c7f, 0xf2b8027f)
+SHELL_EXIT = signature(0xd2940c9f, 0xf2b8029f)
+SHELL = SERVICES[:-1] + (GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS)
+ALL = SHELL + (REJECT, FAILURE)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
 RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
@@ -45,7 +50,7 @@ def decode_block(match):
     # A small TCG-only build can omit Capstone. Its -d in_asm still records
     # every translated instruction as bytes, in lines of at most 32 bytes.
     data = match[2].replace(b"OBJD-T: ", b"").replace(b"\n", b"")
-    if b"94d2" not in data:  # All A05 markers start with a movz xzr, #0xa05N.
+    if b"94d2" not in data:  # All A05 markers start with a movz xzr, #0xa0NN.
         return b""
     code = bytes.fromhex(data.decode("ascii"))
     if len(code) % 4:
@@ -94,7 +99,7 @@ def verify_trace(trace, expected, pool_end=None):
         timer_test = log[VARIABLE_AND_CLOCK.search(log).end():TIMER.search(log).start()]
         if IRQ not in timer_test:
             raise RuntimeError("The EFI timer test did not observe an interrupt")
-    pcs = [int(tag.search(log)[1], 16) for tag in (DXE, DONE, BDS, APPLICATION, SUCCESS)
+    pcs = [int(tag.search(log)[1], 16) for tag in (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS)
            if tag in expected]
     if pool_end is not None:
         for pc in pcs:

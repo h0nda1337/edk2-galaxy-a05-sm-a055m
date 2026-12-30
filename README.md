@@ -1,6 +1,6 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El [perfil de servicios de la placa](docs/servicios.md) llega a BDS, ejecuta una aplicación EFI y recibe su retorno satisfactorio en EL1 y EL2 con [QEMU adaptado al mapa del GIC del A05](docs/emulacion.md). El arranque de EDK II en el teléfono sigue sin confirmarse.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El [perfil de servicios de la placa](docs/servicios.md) llega a BDS, ejecuta una aplicación EFI y recibe su retorno satisfactorio en EL1 y EL2 con [QEMU adaptado al mapa del GIC del A05](docs/emulacion.md). El perfil [qemu-shell](docs/consola.md) abre la UEFI Shell 2.2 y muestra la [salida de `memmap` y `ver`](docs/assets/qemu-shell.png) en una pantalla virtual de 720 × 1600. El arranque de EDK II en el teléfono sigue sin confirmarse.
 
 > **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Los registros muestran después un borrado completo desde el menú de Recovery y, en otra sesión, un reinicio normal. ADB confirmó que Android volvió a arrancar. Restaurar solo `boot` no garantiza conservar los datos.
 
@@ -22,7 +22,7 @@ Si el enlazador ELF de Windows falla, se puede usar `--wsl-elf-linker Debian` co
 - Código propio del proyecto en `A05Pkg`, `tools` y `tests`. El proyecto se desarrolla sin BootShim. La procedencia de los drivers se documentará al incorporarlos.
 - [Samsung Open Source Release Center](https://opensource.samsung.com/), fuente prevista para contrastar la descripción de la placa con el firmware de fábrica.
 
-En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos que suman 3,546 GiB. El perfil de placa limita DXE a 64 MiB. El [ensayo de RAM ampliada](docs/emulacion.md#ram-ampliada-en-el-emulador) permite a la aplicación EFI usar unos 3 597 MiB en la máquina virtual. El siguiente hito físico es verificar la entrada del cargador de Samsung y observar una marca de diagnóstico.
+En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos que suman 3,546 GiB. El perfil de placa limita DXE a 64 MiB. El [ensayo de RAM ampliada](docs/emulacion.md#ram-ampliada-en-el-emulador) permite a la aplicación EFI usar unos 3 597 MiB en la máquina virtual. Con la Shell abierta se midieron [unos 3 592 MiB libres](docs/consola.md#cómo-interpretar-la-ram). El siguiente hito físico es verificar la entrada del cargador de Samsung y observar una marca de diagnóstico.
 
 ## Validación
 

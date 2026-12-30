@@ -9,7 +9,10 @@
   DEFINE A05_SERVICES     = FALSE
   DEFINE A05_VIRTUAL_EL   = 0
   DEFINE A05_LAB_RAM      = FALSE
-!if $(A05_LAB_RAM) == TRUE
+  DEFINE A05_LAB_SHELL    = FALSE
+!if $(A05_LAB_SHELL) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-LabShell
+!elseif $(A05_LAB_RAM) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-LabRam
 !elseif $(A05_SERVICES) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-Services-$(A05_VIRTUAL_EL)
@@ -96,11 +99,14 @@
   gA05TokenSpaceGuid.PcdA05UartEnabled|$(A05_UART)
   gA05TokenSpaceGuid.PcdA05BootServices|$(A05_SERVICES)
   gA05TokenSpaceGuid.PcdA05LabRam|$(A05_LAB_RAM)
+  gA05TokenSpaceGuid.PcdA05LabShell|$(A05_LAB_SHELL)
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x10000
   gArmPlatformTokenSpaceGuid.PcdSystemMemoryUefiRegionSize|0x04000000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor|L"A05 EDK II"
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareRevision|0x00000001
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"SM-A055M laboratory"
   gEfiMdeModulePkgTokenSpaceGuid.PcdImageProtectionPolicy|0x3
   gEfiMdeModulePkgTokenSpaceGuid.PcdDxeNxMemoryProtectionPolicy|0xC000000000007FD5
@@ -123,4 +129,8 @@
 
 !if $(A05_SERVICES) == TRUE
 !include A05Pkg/Services.dsc.inc
+!endif
+
+!if $(A05_LAB_SHELL) == TRUE
+!include A05Pkg/LabShell.dsc.inc
 !endif

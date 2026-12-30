@@ -2,7 +2,9 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
-!if $(A05_LAB_RAM) == TRUE
+!if $(A05_LAB_SHELL) == TRUE
+[FD.A05_LAB_SHELL]
+!elseif $(A05_LAB_RAM) == TRUE
 [FD.A05_LAB_RAM]
 !elseif $(A05_SERVICES) == FALSE
 [FD.GALAXY_A05]
@@ -31,7 +33,9 @@ DATA = {
   0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00,
   # A05P v1 after the 64-byte Image header. Host-side profile checks only.
   0x41, 0x30, 0x35, 0x50, 0x01,
-!if $(A05_LAB_RAM) == TRUE
+!if $(A05_LAB_SHELL) == TRUE
+  0x03,
+!elseif $(A05_LAB_RAM) == TRUE
   0x02,
 !elseif $(A05_SERVICES) == TRUE
   0x01,
@@ -103,6 +107,16 @@ LOCK_STATUS = TRUE
   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
   INF A05Pkg/Drivers/A05Bds/A05Bds.inf
   INF A05Pkg/Applications/SelfTest/SelfTest.inf
+!endif
+!if $(A05_LAB_SHELL) == TRUE
+  INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
+  INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
+  INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+  INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+  INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
+  INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
+  INF A05Pkg/Drivers/A05Gop/A05Gop.inf
+  INF ShellPkg/Application/Shell/Shell.inf
 !endif
 
 # Reuse only the official file-format rules, with no virtual board drivers.

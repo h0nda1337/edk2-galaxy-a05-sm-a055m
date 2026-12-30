@@ -40,6 +40,18 @@ SERVICES = {
 }
 
 
+SHELL = {
+    "EnglishDxe": "cd3bafb6-50fb-4fe8-8e4e-ab74d2c1a600",
+    "HiiDatabase": "348c4d62-bfbd-4882-9ece-c80bb1c4783b",
+    "ConSplitterDxe": "408edcec-cf6d-477c-a5a8-b4844e3de281",
+    "GraphicsConsoleDxe": "cccb0c28-4b24-11d5-9a5a-0090273fc14d",
+    "SerialDxe": "9a5163e7-5c29-453f-825c-837a46a81e15",
+    "TerminalDxe": "9e863906-a40f-4875-977f-5b93ff237fc6",
+    "A05Gop": "e1706c0a-640f-43d1-8dc2-f413149be2e5",
+    "Shell": "7c04a583-9e3e-4f1c-ad65-e05268d0b4d1",
+}
+
+
 @dataclass(frozen=True)
 class Firmware:
     profile: str
@@ -146,7 +158,7 @@ def check_modules(volume, expected):
         require(tags.count(0x10) == 1 and tags.count(0x15) == 1 and
                 set(tags) <= {0x10, 0x13, 0x15, 0x19}, "Unexpected executable section")
         name = parts[tags.index(0x15)][2].decode("utf-16le").removesuffix("\0")
-        expected_kind = {"DxeCore": 5, "A05SelfTest": 9}.get(name, 7)
+        expected_kind = {"DxeCore": 5, "A05SelfTest": 9, "Shell": 9}.get(name, 7)
         require(expected.get(name) == str(file_id) and kind == expected_kind,
                 f"Unexpected module or type for {name!r}")
         image = parts[tags.index(0x10)][2]
@@ -166,13 +178,13 @@ def inspect_fd(image):
     require(image[:64] == start, "Invalid Linux arm64 entry or header")
     require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
     services, level, uart = image[69:72]
-    require(services in (0, 1, 2) and uart in (0, 1) and level <= 2 and
-            (not level or (services == 1 and not uart)) and not (services == 2 and uart),
+    require(services in (0, 1, 2, 3) and uart in (0, 1) and level <= 2 and
+            (not level or (services == 1 and not uart)) and not (services >= 2 and uart),
             "Invalid profile combination")
     require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
     profile = f"qemu-el{level}" if level else ("board" if services else "minimal")
-    if services == 2:
-        profile = "qemu-ram"
+    if services >= 2:
+        profile = {2: "qemu-ram", 3: "qemu-shell"}[services]
     if uart:
         profile += "-uart"
     volume = image[FV_OFFSET:]
@@ -180,7 +192,10 @@ def inspect_fd(image):
     require([(key, kind) for key, kind, _ in outer] == [(SEC, 3), (FV_IMAGE, 11)],
             "Unexpected SEC volume contents")
     entry = check_entry(volume, outer[0][2])
-    modules = check_modules(unpack_dxe(outer[1][2]), MINIMAL | SERVICES if services else MINIMAL)
+    expected = MINIMAL | SERVICES if services else MINIMAL
+    if services == 3:
+        expected = expected | SHELL
+    modules = check_modules(unpack_dxe(outer[1][2]), expected)
     return Firmware(profile, entry, modules, hashlib.sha256(image).hexdigest())
 
 

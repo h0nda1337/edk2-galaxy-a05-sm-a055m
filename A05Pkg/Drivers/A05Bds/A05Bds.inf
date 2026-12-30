@@ -7,18 +7,30 @@
 
 [Sources]
   Bds.c
+  Bds.h
+  Console.c
 
 [Packages]
   MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ShellPkg/ShellPkg.dec
   A05Pkg/A05Pkg.dec
 
 [LibraryClasses]
   ArmLib
   DxeServicesLib
+  MemoryAllocationLib
+  PcdLib
+  PrintLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
 
 [Protocols]
+  gEfiUnicodeCollation2ProtocolGuid
+  gEfiGraphicsOutputProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiSerialIoProtocolGuid
+  gEfiSimpleTextInProtocolGuid
   gA05MemoryReportProtocolGuid
   gEfiSecurityArchProtocolGuid
   gEfiCpuArchProtocolGuid
@@ -36,6 +48,17 @@
 
 [Guids]
   gA05SelfTestFileGuid
+  gEfiConsoleInDeviceGuid
+  gEfiConsoleOutDeviceGuid
+  gEfiStandardErrorDeviceGuid
+  gUefiShellFileGuid
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareRevision
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05LabShell
 
 [Depex]
   TRUE

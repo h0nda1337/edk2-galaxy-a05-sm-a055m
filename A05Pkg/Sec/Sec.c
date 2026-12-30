@@ -2,6 +2,7 @@
 // consumed before the new translation tables take effect.
 #include <PiPei.h>
 #include <A05MemoryReport.h>
+#include <A05Display.h>
 #include <Pi/PiBootMode.h>
 #include <AArch64/AArch64.h>
 #include <Library/ArmLib.h>
@@ -46,9 +47,10 @@ STATIC_ASSERT (STACK_SIZE < POOL_SIZE, "SEC stack does not fit the pool");
 typedef struct {
   A05_MEMORY_RANGE      Display;
   A05_MEMORY_INVENTORY  Inventory;
+  A05_DISPLAY_MODE      Mode;
 } A05_HANDOFF;
 
-STATIC_ASSERT (sizeof (A05_HANDOFF) == 48, "Entry.S reserves one handoff");
+STATIC_ASSERT (sizeof (A05_HANDOFF) == 64, "Entry.S reserves one handoff");
 STATIC_ASSERT (LOW_END <= A05_LK_FB_BASE, "Pool and display windows overlap");
 
 RETURN_STATUS
@@ -265,7 +267,14 @@ A05SelectPool (
   Handoff->Inventory.PoolBase = Pool.Base;
   Handoff->Inventory.PoolSize = Pool.Size;
   if (A05ReadFramebuffer (Fdt, &Layout, &Handoff->Display)) {
+    if (FeaturePcdGet (PcdA05LabShell) &&
+        (!FeaturePcdGet (PcdA05LabRam) || !A05CheckMode (Fdt, &Handoff->Mode))) {
+      return 0;
+    }
+
     A05PaintStage (&Handoff->Display, A05StageSec);
+  } else if (FeaturePcdGet (PcdA05LabShell)) {
+    return 0;
   }
 
   __asm__ __volatile__ ("movz xzr, #0xa053\n\tmovk xzr, #0x5ec1, lsl #16" ::: "memory");
@@ -306,6 +315,11 @@ A05SecMain (
     return;
   }
 
+  if (FeaturePcdGet (PcdA05LabShell) &&
+      (BuildGuidDataHob (&gA05GopModeGuid, &Handoff->Mode, sizeof (Handoff->Mode)) == NULL)) {
+    return;
+  }
+
   if (FeaturePcdGet (PcdA05LabRam)) {
     A05_MEMORY_RANGE  LabDisplay;
 
@@ -323,7 +337,8 @@ A05SecMain (
       );
   }
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
-                            FeaturePcdGet (PcdA05UartEnabled), &Handoff->Display);
+                            FeaturePcdGet (PcdA05UartEnabled), FeaturePcdGet (PcdA05LabShell),
+                            &Handoff->Display);
   if (EFI_ERROR (Status)) {
     return;
   }
