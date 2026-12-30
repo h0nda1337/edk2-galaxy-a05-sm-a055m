@@ -125,8 +125,12 @@ A05MeasureRounds (
 
   Start = GetPerformanceCounter ();
   for (Pass = 0; Pass < ARRAY_SIZE (Results); Pass++) {
-    // The caller already compared the first DMA read to the PIO page.
-    if (Pass != 0) {
+    // Profile 9 supplies the first page in its caller. Profile 10 reads
+    // another reference after the complete untimed verification pass.
+#ifndef A05_MSDC_VERIFY
+    if (Pass != 0)
+#endif
+    {
       if (EFI_ERROR (Window->ReadBlocks (Window, Window->Media->MediaId, 0, SIZE_4KB, Buffer))) {
         return FALSE;
       }

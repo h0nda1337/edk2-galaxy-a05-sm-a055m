@@ -42,6 +42,30 @@ class Storage(unittest.TestCase):
             self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
 
+    def test_verify_replay_precedes_every_timed_round(self):
+        # Synthetic timing fields. The assertions cover the independent
+        # counters, workload and evidence marker, not the displayed rates.
+        lines = ["A05 EMMC 122142720 58.2 GIB HS400 DMA QD1 T57 V00 C33 X3",
+                 "SEQ 1M 125.000 MB/S P50 7500000 P95 9000000 NS",
+                 "SEQ 128K 105.000 MB/S P50 1100000 P95 1300000 NS",
+                 "RND 4K 12.000 MB/S P50 300000 P95 350000 NS"]
+        clock = [0x300083, 14912, 0, 0, 0, 4123]
+        # EXT_CSD, GPT, LP geometry, five reference pages, 17 MiB PIO,
+        # 33 MiB DMA validation and three timed runs of 33 MiB each.
+        words = ((1 + 1 + 32 + 2) * 512 + 5 * 4096 + (17 + 33 * 4) * 2**20) // 4
+        counters = [0xa0550001, 0, 1, 2057, 2053, words, clock[0], 7]
+        engine = [1668, 1668, 0x3400, 0x2000, 0x51234560, 0]
+        check_case("ok", lines, counters, engine, clock, True, True)
+        for target, index in [(counters, 3), (counters, 4), (counters, 5), (engine, 0), (engine, 1)]:
+            target[index] -= 1
+            with self.assertRaises(ValueError):
+                check_case("ok", lines, counters, engine, clock, True, True)
+            target[index] += 1
+        with self.assertRaises(ValueError):
+            check_case("ok", [lines[0].replace(" C33", ""), *lines[1:]], counters, engine, clock, True, True)
+        with self.assertRaises(ValueError):
+            check_case("ok", lines, counters, engine, clock, True)
+
     def test_extended_gpt_bounds_and_crcs(self):
         for case in gpt.PASS:
             with self.subTest(case=case):

@@ -13,7 +13,7 @@ typedef struct {
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
-    bool clock_test, gated, gpt_test;
+    bool clock_test, gated, gpt_test, verify_test;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
     uint64_t table, mair;
@@ -66,8 +66,13 @@ static uint32_t a05_card_word(A05Card *s)
         result = ldl_le_p(s->gpt + (34 + copy) * 512 + (pos & 511));
     } else {
         result = 0x5a051234U ^ pos;
-        if (a05_case(s, "unstable") && s->requests > 1) {
+        if (!s->verify_test && a05_case(s, "unstable") && s->requests > 1) {
             result ^= 0x81;
+        }
+        if (s->verify_test && s->remain == 2048 &&
+            ((s->requests == 1 && a05_case(s, "pio-shadow")) ||
+             (s->requests == 385 && a05_case(s, "verify-shadow")))) {
+            result ^= 1;
         }
     }
     s->words++;
@@ -92,10 +97,23 @@ static uint32_t a05_card_word(A05Card *s)
 static bool a05_request_ok(A05Card *s)
 {
     uint32_t offset = 0, blocks = 8, index = s->requests;
+    if (s->verify_test && index) {
+        if (index <= 384) {
+            if (index <= 128) {
+                blocks = 256;
+                offset = (index - 1) * blocks;
+            } else {
+                s->page = (1664525U * s->page + 1013904223U) & 65535;
+                offset = s->page * 8;
+            }
+            return s->count == blocks && s->argument == A05_SUPER + 2048 + offset;
+        }
+        index -= 384;
+    }
     if (s->dma_test && index) {
         /* One PIO reference, a DMA comparison, then pairs of halves. */
         if (s->gpt_test) {
-            if (index > 3 * 417) {
+            if (index > (s->verify_test ? 4 : 3) * 417) {
                 return false;
             }
             index = 1 + (index - 1) % 417;
@@ -197,7 +215,7 @@ static void a05_dma_begin(A05Card *s)
 
     /* s->requests includes the present request. Even/odd halves of
      * logical reads must address adjacent halves of the same allocation. */
-    unsigned request = s->gpt_test ? 2 + (s->requests - 2) % 417 : s->requests;
+    unsigned request = s->gpt_test ? 2 + (s->starts % 417) : s->requests;
     if (request >= 3 && request <= 34 && !(request & 1)) {
         target += 524288;
     }
@@ -220,14 +238,28 @@ static void a05_dma_begin(A05Card *s)
                   a05_case(s, "dma-bd") ? 1 << 17 : 1 << 15;
         return;
     }
+    unsigned preflight = s->verify_test ? 417 : 0;
+    bool corrupt = a05_case(s, "dma-corrupt") ||
+        (a05_case(s, "verify-round1") && s->starts == 418) ||
+        (a05_case(s, "round2") && s->starts == preflight + 418) ||
+        (a05_case(s, "round3") && s->starts == preflight + 835) ||
+        (a05_case(s, "unstable") && s->starts > preflight + 1);
+    /* Flip a single bit in the middle, leaving sentinels, CRC interrupt,
+     * both guards and descriptor ownership looking successful. */
+    bool middle = s->verify_test &&
+        ((s->starts == 2 && a05_case(s, "verify-first")) ||
+         (s->starts == 3 && a05_case(s, "verify-second")) ||
+         (s->starts == 33 && a05_case(s, "verify-last-1m")) ||
+         (s->starts == 34 && a05_case(s, "verify-128k")) ||
+         (s->starts == 161 && a05_case(s, "verify-last-128k")) ||
+         (s->starts == 162 && a05_case(s, "verify-4k")) ||
+         (s->starts == 417 && a05_case(s, "verify-last-4k")));
+    uint32_t midpoint = s->remain / 2;
     bool first = true;
     while (s->remain) {
         for (i = 0; i < sizeof(buf); i += 4) {
             uint32_t value = 0x5a051234U ^ (s->position + i);
-            if (a05_case(s, "dma-corrupt") ||
-                (a05_case(s, "round2") && s->starts == 418) ||
-                (a05_case(s, "round3") && s->starts == 835) ||
-                (a05_case(s, "unstable") && s->requests > 2)) {
+            if (corrupt || (middle && s->remain - i == midpoint)) {
                 value ^= 1;
             }
             stl_le_p(buf + i, value);
@@ -467,7 +499,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     cmd = v & 63;
     raw = cmd | 0x02000080U | (cmd == 18 ? 0x20001000U : 0x800U);
     if (v != raw || s->active || s->dma_running || (s->cfg & 0xa7) != 0x83 ||
-        ((!(s->cfg & 8)) != (s->dma_test && s->requests >= 1)) || s->irq ||
+        ((!(s->cfg & 8)) != (s->dma_test && s->requests >= (s->verify_test ? 385 : 1))) || s->irq ||
         (cmd != 8 && cmd != 17 && cmd != 18) || s->count < 1 ||
         s->count > 2048 || ((s->count > 1) != (cmd == 18))) {
         a05_bad(s, off, v);
@@ -561,6 +593,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     }
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
+    s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->gated = a05_case(s, "gated") || (s->clock_test && g_str_has_prefix(s->fault, "gated-"));
     if (s->gated && !a05_case(s, "gated")) {
         s->fault += strlen("gated-");

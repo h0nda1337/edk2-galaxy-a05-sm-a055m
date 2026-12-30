@@ -136,13 +136,15 @@ def main():
     storage.add_argument("--emmc-dma", action="store_true", help="Separate experimental MSDC0 DMA read test")
     storage.add_argument("--emmc-clock", action="store_true", help="DMA diagnostic with guarded MSDC0 clock output")
     storage.add_argument("--emmc-gpt", action="store_true", help="Clock diagnostic with GPT checks and three read rounds")
+    storage.add_argument("--emmc-verify", action="store_true", help="Check the complete DMA read plan against PIO first")
     parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
                                                "qemu-shell", "qemu-linux", "qemu-ramboot"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
-    profile = ("emmc-gpt" if args.emmc_gpt else "emmc-clock" if args.emmc_clock
+    profile = ("emmc-verify" if args.emmc_verify else "emmc-gpt" if args.emmc_gpt
+               else "emmc-clock" if args.emmc_clock
                else "emmc-dma" if args.emmc_dma
                else "emmc-read" if args.emmc_read else None)
     if profile and (not args.phone or args.services or args.phone_uart):
@@ -183,15 +185,14 @@ def main():
             options = ["-D", "A05_EMMC_READ=TRUE"]
             output = "GalaxyA05-Emmc"
             image = "GALAXY_A05_EMMC.fd"
-            if args.emmc_dma or args.emmc_clock or args.emmc_gpt:
-                options += ["-D", "A05_EMMC_DMA=TRUE"]
-                suffix = "Gpt" if args.emmc_gpt else "Clock" if args.emmc_clock else "Dma"
-                output += suffix
-                image = f"GALAXY_A05_EMMC_{suffix.upper()}.fd"
-                if args.emmc_clock or args.emmc_gpt:
-                    options += ["-D", "A05_EMMC_CLOCK=TRUE"]
-                if args.emmc_gpt:
-                    options += ["-D", "A05_EMMC_GPT=TRUE"]
+            if profile != "emmc-read":
+                suffix = profile.removeprefix("emmc-").upper()
+                output += suffix.title()
+                image = f"GALAXY_A05_EMMC_{suffix}.fd"
+                for feature in ("DMA", "CLOCK", "GPT", "VERIFY"):
+                    options += ["-D", f"A05_EMMC_{feature}=TRUE"]
+                    if feature == suffix:
+                        break
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
         if args.services:

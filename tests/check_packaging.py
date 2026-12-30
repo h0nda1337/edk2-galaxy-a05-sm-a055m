@@ -93,7 +93,7 @@ def check(stock, firmware, others):
             reject(f"{profile} relabeled as minimal", inspect_fd, data[:69] + bytes(1) + data[70:])
             if profile.startswith("emmc-"):
                 reject(f"{profile} transfer method changed", inspect_fd, changed(data, 69))
-                for label in (6, 7, 8, 9):
+                for label in (6, 7, 8, 9, 10):
                     if data[69] != label:
                         reject(f"{profile} with label {label}", inspect_fd, data[:69] + bytes([label]) + data[70:])
                 reject(f"{profile} virtual EL", inspect_fd, changed(data, 70))

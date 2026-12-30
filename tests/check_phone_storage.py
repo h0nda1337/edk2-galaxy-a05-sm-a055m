@@ -81,20 +81,33 @@ CLOCK_ATTEMPT = ("gated", "gated-pio", "gated-relock", "gated-undo", "gated-cmd-
                  "gated-cmd-crc", "gated-dma-crc", "gated-dma-no-stop", "gated-dma-left") + CLOCK_BLOCK
 CLOCK_NO_UNDO = ("gated-ignored", "gated-bounce", "gated-dma-no-stop", "gated-dma-left")
 
+# Each case identifies the last permitted DMA start. A logical 1 MiB call
+# completes both halves before the independent byte comparison.
+VERIFY_STOP = {
+    "pio-shadow": ("PIO MISMATCH", 0),
+    "verify-first": ("DATA 1M", 3), "verify-second": ("DATA 1M", 3),
+    "verify-last-1m": ("DATA 1M", 33), "verify-128k": ("DATA 128K", 34),
+    "verify-last-128k": ("DATA 128K", 161), "verify-4k": ("DATA 4K", 162),
+    "verify-last-4k": ("DATA 4K", 417), "verify-shadow": ("DATA 4K", 417),
+    "verify-round1": ("DMA MISMATCH", 418),
+}
+
 
 def matrix(profile):
     passed, stopped, rejected = PASS, STOP.copy(), DT_ERRORS
-    if profile in ("emmc-dma", "emmc-clock", "emmc-gpt"):
+    if profile in ("emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify"):
         rejected += DMA_DT_ERRORS
         stopped.update(DMA_STOP)
-    if profile in ("emmc-clock", "emmc-gpt"):
+    if profile in ("emmc-clock", "emmc-gpt", "emmc-verify"):
         passed += CLOCK_PASS
         rejected += CLOCK_DT_ERRORS
         del stopped["gated"]
         stopped.update(CLOCK_STOP)
-    if profile == "emmc-gpt":
+    if profile in ("emmc-gpt", "emmc-verify"):
         passed += gpt.PASS
         stopped.update(gpt.STOP)
+    if profile == "emmc-verify":
+        stopped.update({name: result[0] for name, result in VERIFY_STOP.items()})
     return passed, stopped, rejected
 
 
@@ -226,7 +239,7 @@ def decode(data):
     return lines
 
 
-def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=False):
+def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=False, verify=False):
     initial, writes, on, off, gates, samples = clock
     _, _, ext, reads, requests, words, config, blocks = counters
     attempted = case in CLOCK_ATTEMPT or case in gpt.GATED
@@ -255,7 +268,7 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
             raise ValueError(f"{case}: invalid card identity on GPT failure: {lines}")
         return
     if case == "gated-undo":
-        total = 1252 if gpt9 else 418
+        total = 2053 if verify else 1252 if gpt9 else 418
         if lines[1 if gpt9 else 3] != "STOP  HOST RESTORE" or (ext, reads, requests, blocks) != (1, 4 + total, total, 7):
             raise ValueError(f"Unreported failed restore: {lines} {counters}")
         if gates or config != initial | 2:
@@ -288,14 +301,15 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
     if case in CLOCK_BLOCK and config != (initial & ~0x80 if case == "gated-lost" else initial):
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
-def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
-    profile = ("emmc-gpt" if gpt9 else "emmc-clock" if clock is not None else
+def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False):
+    profile = ("emmc-verify" if verify else "emmc-gpt" if gpt9 else "emmc-clock" if clock is not None else
                "emmc-dma" if dma is not None else "emmc-read")
     passed, stopped, rejected = matrix(profile)
+    pio = 385 if verify else 1
     if case not in (*passed, *stopped, *rejected):
         raise ValueError("Unexpected case for selected profile")
     if clock is not None:
-        check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9)
+        check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9, verify)
     base = case.removeprefix("gated-") if clock is not None else case
     signature, bad, ext, reads, requests, words, config, blocks = counters
     if signature != 0xa0550001 or bad:
@@ -303,12 +317,14 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
         if case in passed or case == "gated-undo":
-            expected_starts = 1251 if gpt9 else 417
+            expected_starts = 1668 if verify else 1251 if gpt9 else 417
+        elif case in VERIFY_STOP:
+            expected_starts = VERIFY_STOP[case][1]
         elif case in ("round2", "round3"):
-            expected_starts = 418 if case == "round2" else 835
+            expected_starts = (418 if case == "round2" else 835) + (417 if verify else 0)
         elif case in ("dma-second", "unstable", "dma-missing-half"):
             # Reference and both halves of the first logical 1 MiB read.
-            expected_starts = 3
+            expected_starts = 420 if verify and case == "unstable" else 3
         elif case in ("dma-first", "dma-tail"):
             expected_starts = 2
         elif base in DMA_STOP and base not in ("dma-high", "dma-ctrl", "dma-setup", "dma-address", "dma-early"):
@@ -326,18 +342,20 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
     elif base in DMA_STOP and case != "gated-dma-ctrl":
         if not dma or (clock is None and lines[1:] != ["STOP  " + DMA_STOP[base], "", ""]):
             raise ValueError(f"{case}: unexpected DMA result: {lines}")
-        if ext != 1 or requests != 1 + starts + int(case == "dma-early") or reads != 4 + requests:
+        if ext != 1 or requests != pio + starts + int(case == "dma-early") or reads != 4 + requests:
             raise ValueError(f"{case}: unexpected read after DMA failure: {counters}")
-    elif gpt9 and case in ("round2", "round3"):
-        if (ext, reads, requests) != (1, starts + 5, starts + 1) or clock[0] != config or blocks != 7:
+    elif gpt9 and case in ("round2", "round3", *VERIFY_STOP):
+        if (ext, reads, requests) != (1, starts + pio + 4, starts + pio) or clock[0] != config or blocks != 7:
             raise ValueError(f"{case}: missing stop at changed reference")
+        if case in VERIFY_STOP and not case.endswith("round1") and " X3" in lines[0]:
+            raise ValueError(f"{case}: reported complete qualification on mismatch")
     elif case in stopped and (case != "gated-undo" or gpt9):
         if case == "gated-undo":
             return
         if clock is None and lines[1:] != ["STOP  " + stopped[case], "", ""]:
             raise ValueError(f"{case}: unexpected panel stop: {lines}")
         before_cmd = stopped[case].startswith("HOST ") or stopped[case] in ("PRIOR ERROR", "STALE EVENT")
-        expected_requests = (4 if dma is not None else 2) if case == "unstable" else 0
+        expected_requests = (805 if verify else 4 if dma is not None else 2) if case == "unstable" else 0
         if ext != int(not before_cmd) or requests != expected_requests:
             raise ValueError(f"{case}: unexpected card access: {counters}")
         if before_cmd and any((reads, requests, words)):
@@ -349,8 +367,9 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
         header = f"A05 EMMC {capacity} SECTORS {capacity / 2**21:.1f} GIB {mode} {method} QD1"
         if gpt9:
             mode = "HS" if case in gpt.GATED else mode
+            checked = " C33" if verify else ""
             header = (f"A05 EMMC {capacity} {capacity / 2**21:.1f} GIB {mode} DMA QD1 "
-                      f"T57 V{gpt.VARIANT.get(case, 0):02X} X3")
+                      f"T57 V{gpt.VARIANT.get(case, 0):02X}{checked} X3")
         if lines[0] != header:
             raise ValueError(f"Missing EXT_CSD result: {lines}")
         for text, label in zip(lines[1:], ("SEQ 1M", "SEQ 128K", "RND 4K"), strict=True):
@@ -369,11 +388,17 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
             # Exercise the public transcript reader on the actual guest
             # framebuffer. Never publish virtual speed or count it as a pass
             # against hardware performance targets.
-            if compare(lines)["rounds"] != 3:
+            report = compare(lines)
+            if report["rounds"] != 3 or report["payload_compared_bytes"] != (33 * 2**20 if verify else None):
                 raise ValueError(f"{case}: missing rounds in the panel")
             extra += 834
             expected_words += 2 * (4096 + 33 * 2**20) // 4
             expected_words -= {"compact": 19, "shifted": 7}.get(case, 0) * 128
+        if verify:
+            # 384 PIO reference chunks, a 4 KiB DMA comparison and 416
+            # transfers for the untimed replay of all 400 logical requests.
+            extra += 384 + 417
+            expected_words += ((17 + 33) * 2**20 + 4096) // 4
         if (ext, reads, requests, words) != (1, 405 + extra, 401 + extra, expected_words):
             raise ValueError(f"Incomplete read plan: {counters}")
         if clock is None and (config, blocks) != (0x30008b if case == "pio" else 0x300083, 7):
@@ -436,6 +461,9 @@ def run(folder, args, machine, entry, case, level):
     env.pop("A05_TEST_GPT9", None)
     if args.gpt9:
         env["A05_TEST_GPT9"] = "1"
+    env.pop("A05_TEST_VERIFY", None)
+    if args.verify:
+        env["A05_TEST_VERIFY"] = "1"
     tree = folder / "test.dtb"
     make_fixture(args.dtb or machine, tree)
     fixture_errors(tree, case)
@@ -443,6 +471,8 @@ def run(folder, args, machine, entry, case, level):
     trace = endpoint.with_suffix(".log")
     command = machine_args(args.a05_emulator, args.firmware, tree, machine, entry, level, 0,
                            endpoint, trace, (BASE - 4, BASE + END - 4, BASE + END))
+    if args.icount:
+        command.extend(["-icount", "shift=0,sleep=off"])
     with subprocess.Popen(command, env=env) as proc:
         try:
             deadline = time.monotonic() + 30
@@ -464,7 +494,7 @@ def run(folder, args, machine, entry, case, level):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
-                check_case(case, lines, counters, dma, clock, args.gpt9)
+                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -474,8 +504,19 @@ def run(folder, args, machine, entry, case, level):
                     save_png(args.capture, [frame[y:y + 720 * 4] for y in range(0, len(frame), STRIDE)])
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
+                work = {}
+                if args.icount:
+                    # At shift=0 one virtual ns corresponds to one TCG guest
+                    # instruction. The counter resolution still limits precision.
+                    # No MB/s or latency is exported from an emulated device.
+                    counts = []
+                    for size, row in zip((1048576, 131072, 4096), lines[1:], strict=True):
+                        timings = re.search(r"P50 ([0-9]+) P95 ([0-9]+) NS$", row)
+                        counts.append({"size": size, "p50": int(timings[1]), "p95": int(timings[2])})
+                    work["estimated_guest_instructions"] = counts
                 return {"level": level, "case": case, "result": outcome, "ext_csd": counters[2],
                         "reads": counters[3], "window_requests": counters[4], "bytes": counters[5] * 4,
+                        **work,
                         **({"clock": clock, "config_after": counters[6], "blocks_after": counters[7]} if clock else {}),
                         "dma_starts": dma[0] if dma else 0, "dma_stops": dma[1] if dma else 0}
         finally:
@@ -489,12 +530,15 @@ def main():
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
-                                    CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP)))
+                                    CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
+                                    tuple(VERIFY_STOP)))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--icount", action="store_true",
+                        help="Estimate guest instructions for --case ok, not I/O or wall time")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt"),
+    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify"),
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
     binary = args.firmware.read_bytes()
@@ -503,9 +547,12 @@ def main():
     info = inspect_fd(binary)
     if args.profile and info.profile != args.profile:
         parser.error("The firmware does not match --profile")
-    if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt"):
+    if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify"):
         parser.error("Expected an eMMC diagnostic")
-    args.gpt9 = info.profile == "emmc-gpt"
+    args.verify = info.profile == "emmc-verify"
+    args.gpt9 = info.profile == "emmc-gpt" or args.verify
+    if args.icount and (not args.gpt9 or args.case != "ok" or not args.report or args.capture):
+        parser.error("--icount needs --case ok and --report with profile 9/10, without --capture")
     args.clock = info.profile == "emmc-clock" or args.gpt9
     args.dma = info.profile != "emmc-read"
     args.passed, args.stopped, args.rejected = matrix(info.profile)

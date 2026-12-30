@@ -45,6 +45,21 @@ typedef struct {
 #ifdef A05_MSDC_GPT
 #include <Protocol/BlockIo.h>
 
+#ifdef A05_MSDC_VERIFY
+BOOLEAN
+A05CheckPayload (
+  IN OUT A05_CARD           *Card,
+  IN EFI_BLOCK_IO_PROTOCOL  *Window,
+  IN UINT8                  *Buffer,
+  IN CONST UINT8            *Reference
+  );
+
+VOID
+A05ReleasePayload (
+  VOID
+  );
+#endif
+
 BOOLEAN
 A05ReadGpt (
   IN OUT A05_CARD  *Card,

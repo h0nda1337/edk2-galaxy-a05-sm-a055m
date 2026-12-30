@@ -287,15 +287,23 @@ ShowCard (
   CHAR8        Text[64];
   UINT64       Tenths;
   CONST CHAR8  *Timing;
+#ifdef A05_MSDC_GPT
+  CONST CHAR8  *Suffix;
+#endif
 
   Timing = (Card.Timing == 3) ? "HS400" : (Card.Timing == 2) ? "HS200" :
            (Card.Timing == 1) ? "HS" : "LEGACY";
   // There are 2^21 sectors of 512 bytes per GiB.
   Tenths = ((UINT64)Card.SectorCount * 10 + (1U << 20)) >> 21;
 #ifdef A05_MSDC_GPT
+#ifdef A05_MSDC_VERIFY
+  Suffix = " C33 X3";
+#else
+  Suffix = " X3";
+#endif
   AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u %Lu.%Lu GIB %a %a QD1 T%02X V%02X%a",
                Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method,
-               Card.DeviceType, Card.LayoutVariant, Card.Fast ? " X3" : "");
+               Card.DeviceType, Card.LayoutVariant, Card.Fast ? Suffix : "");
 #else
   AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u SECTORS %Lu.%Lu GIB %a %a QD1",
                Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method);
@@ -341,6 +349,11 @@ A05RunReadTest (
   if (EFI_ERROR (Window.ReadBlocks (&Window, Media.MediaId, 0, SIZE_4KB, Reference))) {
     goto Finish;
   }
+#ifdef A05_MSDC_VERIFY
+  if (!A05CheckPayload (&Card, &Window, Buffer, Reference)) {
+    goto Finish;
+  }
+#endif
 #ifdef A05_MSDC_DMA
   A05Show (1, "CHECKING DMA AGAINST PIO");
   if (!FeaturePcdGet (PcdA05EmmcDma) || !A05DmaOpen (&Card, Allocation) ||
@@ -351,6 +364,11 @@ A05RunReadTest (
     Card.Failure = "DMA MISMATCH";
     goto Finish;
   }
+#ifdef A05_MSDC_VERIFY
+  if (!A05CheckPayload (&Card, &Window, Buffer, Reference)) {
+    goto Finish;
+  }
+#endif
   ShowCard ("DMA");
 #endif
 #ifdef A05_MSDC_GPT
@@ -404,6 +422,9 @@ Finish:
   if (Card.Quarantine) {
     return;
   }
+#endif
+#ifdef A05_MSDC_VERIFY
+  A05ReleasePayload ();
 #endif
   ZeroMem (Allocation, TEST_BYTES);
   FreePages (Allocation, EFI_SIZE_TO_PAGES (TEST_BYTES));
