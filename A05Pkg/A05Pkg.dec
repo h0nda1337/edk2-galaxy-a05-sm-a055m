@@ -24,6 +24,7 @@
 [PcdsFeatureFlag]
   gA05TokenSpaceGuid.PcdA05UartEnabled|FALSE|BOOLEAN|0x00000001
   gA05TokenSpaceGuid.PcdA05BootServices|FALSE|BOOLEAN|0x00000002
+  gA05TokenSpaceGuid.PcdA05LabRam|FALSE|BOOLEAN|0x00000004
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|0|UINT8|0x00000003

@@ -94,9 +94,10 @@ def verify_trace(trace, expected, pool_end=None):
         timer_test = log[VARIABLE_AND_CLOCK.search(log).end():TIMER.search(log).start()]
         if IRQ not in timer_test:
             raise RuntimeError("The EFI timer test did not observe an interrupt")
+    pcs = [int(tag.search(log)[1], 16) for tag in (DXE, DONE, BDS, APPLICATION, SUCCESS)
+           if tag in expected]
     if pool_end is not None:
-        for tag in (DXE, DONE, BDS, APPLICATION, SUCCESS):
-            if tag in expected:
-                pc = int(tag.search(log)[1], 16)
-                if not pool_end - 0x4000000 <= pc < pool_end:
-                    raise RuntimeError(f"Instruction at {pc:#x} outside the selected RAM pool")
+        for pc in pcs:
+            if not pool_end - 0x4000000 <= pc < pool_end:
+                raise RuntimeError(f"Instruction at {pc:#x} outside the selected RAM pool")
+    return pcs

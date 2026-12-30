@@ -46,8 +46,7 @@ def prepare_qemu(workspace, edk2):
     )
     entry.write_text(entry_text, encoding="utf-8")
     shutil.copyfile(ROOT / "tests" / "SecMemoryQemu.c", prepi / "SecMemoryQemu.c")
-    shutil.copyfile(ROOT / "tests" / "MemoryHobsQemu.c", prepi / "MemoryHobsQemu.c")
-    for filename in ("Memory.c", "Memory.h"):
+    for filename in ("Memory.c", "Memory.h", "MemoryHobsQemu.c"):
         shutil.copyfile(ROOT / "A05Pkg" / "Sec" / filename, prepi / filename)
     inf = prepi / "ArmVirtPrePiUniCoreRelocatable.inf"
     content = inf.read_text(encoding="utf-8")
@@ -132,7 +131,7 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--release", action="store_true", help="Select the RELEASE build target.")
     parser.add_argument("--phone", action="store_true", help="Build the Galaxy A05 SEC-to-DXE diagnostic image.")
-    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2"),
+    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
@@ -170,10 +169,14 @@ def main():
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
         if args.services:
-            level = {"board": 0, "qemu-el1": 1, "qemu-el2": 2}[args.services]
+            level = {"board": 0, "qemu-el1": 1, "qemu-el2": 2, "qemu-ram": 0}[args.services]
             output = f"GalaxyA05-Services-{level}"
             image = f"A05_LAB_EL{level}.fd" if level else "GALAXY_A05_SERVICES.fd"
             options += ["-D", "A05_SERVICES=TRUE", "-D", f"A05_VIRTUAL_EL={level}"]
+            if args.services == "qemu-ram":
+                output = "GalaxyA05-LabRam"
+                image = "A05_LAB_RAM.fd"
+                options += ["-D", "A05_LAB_RAM=TRUE"]
     else:
         prepare_qemu(workspace, edk2)
         platform = "ArmVirtPkg/ArmVirtQemuKernel.dsc"

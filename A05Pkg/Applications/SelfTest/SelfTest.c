@@ -2,6 +2,7 @@
 #include <PiDxe.h>
 #include <A05MemoryReport.h>
 #include <Library/HobLib.h>
+#include <Library/PcdLib.h>
 #include <Protocol/LoadedImage.h>
 #include <Library/A05DiagnosticLib.h>
 #include <Library/BaseMemoryLib.h>
@@ -26,6 +27,11 @@ RecordMap (
 
   Pool  = Report->Inventory.PoolBase;
   Limit = Pool + Report->Inventory.PoolSize;
+  if (FeaturePcdGet (PcdA05LabRam)) {
+    Pool  = 0x40000000ULL;
+    Limit = 0x140000000ULL;
+  }
+
   if ((Stride < sizeof (*Map)) || (MapSize % Stride != 0) ||
       (MapSize / Stride > A05_MAP_LIMIT) || (Limit <= Pool)) {
     return EFI_BAD_BUFFER_SIZE;
@@ -59,7 +65,11 @@ RecordMap (
     Record->Type  = Item->Type;
   }
 
-  if (!Found || (Report->FreePages == 0) || (EFI_PAGES_TO_SIZE (Pages) != Report->Inventory.PoolSize)) {
+  if (!Found || (Report->FreePages == 0) ||
+      (FeaturePcdGet (PcdA05LabRam)
+       ? ((EFI_PAGES_TO_SIZE (Pages) <= Report->Inventory.PoolSize) ||
+          (EFI_PAGES_TO_SIZE (Pages) > Report->Inventory.DeclaredBytes))
+       : (EFI_PAGES_TO_SIZE (Pages) != Report->Inventory.PoolSize))) {
     return EFI_COMPROMISED_DATA;
   }
 
@@ -104,6 +114,25 @@ CheckMemory (
   }
 
   Report->TestPage = Address;
+  if (FeaturePcdGet (PcdA05LabRam)) {
+    // Probe only the page returned by AllocatePages. QEMU checks the
+    // address and its mapping independently, including above 4 GiB.
+    volatile UINT64  *Words;
+    UINTN            Index;
+
+    Words = (volatile UINT64 *)(UINTN)Address;
+    for (Index = 0; Index < EFI_PAGE_SIZE / sizeof (*Words); Index++) {
+      Words[Index] = 0xA0554D454D000000ULL ^ Address ^ Index;
+    }
+
+    for (Index = 0; Index < EFI_PAGE_SIZE / sizeof (*Words); Index++) {
+      if (Words[Index] != (0xA0554D454D000000ULL ^ Address ^ Index)) {
+        Boot->FreePages (Address, 1);
+        return EFI_DEVICE_ERROR;
+      }
+    }
+  }
+
   Map     = NULL;
   MapSize = 0;
   Status  = Boot->GetMemoryMap (&MapSize, NULL, &Key, &Stride, &Version);

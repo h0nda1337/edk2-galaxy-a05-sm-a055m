@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 
+import expanded_memory
 from memory_report import verify_memory
 from qemu_signals import (DIAGNOSTIC, MMU_WORDS, REJECT, SEC_WORDS, SERVICES,
                           verify_trace, wait_for_marker)
@@ -33,7 +34,7 @@ UART_REJECT_CASES = ("uart-disabled", "uart-missing", "uart-shifted", "uart-shor
 REJECT_CASES = ("wrong-board", "no-low-bank", "reserved-pool", "bad-magic", "oversize-dtb",
                 "gic-in-pool", "overlap-banks", "wrapping-bank", "unaligned-bank")
 PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu",
-               "trim-high-bank", "omit-high-bank")
+               "trim-high-bank", "omit-high-bank", *expanded_memory.PASS)
 
 
 def hold_location(firmware, case):
@@ -107,7 +108,7 @@ def write_entry(path, hold=None, prefix=b""):
     path.write_bytes(prefix + struct.pack(f"<{len(code)}I", *code))
 
 
-def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject):
+def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded):
     deadline = time.monotonic() + TIMEOUT
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         while True:
@@ -151,9 +152,13 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject):
             wait_for_marker(qemu, trace, expected, deadline)
             command("stop")
             pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
-            verify_trace(trace, expected, pool_end)
+            pcs = verify_trace(trace, expected, None if expanded else pool_end)
             if expected == SERVICES:
-                verify_memory(command, endpoint, fixture, pool_end)
+                regions = expanded_memory.expected_map(fixture, KERNEL_ADDRESS, DTB_ADDRESS) if expanded else None
+                verify_memory(command, endpoint, fixture, pool_end, regions, pcs)
+                for address in expanded_memory.GUARDS.get(case, ()):
+                    if read_word(address) != CANARY:
+                        raise RuntimeError(f"Changed reserved page guard at {address:#x}")
             observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
             if observed != level << 2:
                 raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
@@ -272,7 +277,7 @@ def configure_case(path, case):
 
 
 def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
-             services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0):
+             services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0, expanded=False):
     reject = reject or case in REJECT_CASES + UART_REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
@@ -280,6 +285,9 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
         raise ValueError("Invalid QEMU EL1 entry prefix")
     start = TEST_ENTRY_ADDRESS - prefix_size
     virtualization = "on" if level == 2 or prefix_size else "off"
+    guards = []
+    for address in expanded_memory.GUARDS.get(case, ()):
+        guards.extend(["-device", f"loader,addr={address:#x},data={CANARY:#x},data-len=4"])
     with subprocess.Popen([
         emulator, "-machine", f"virt,gic-version=3,virtualization={virtualization}",
         "-nic", "none",
@@ -292,9 +300,10 @@ def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
         "-device", f"loader,addr={BASE - 4:#x},data={CANARY:#x},data-len=4",
         "-device", f"loader,addr={BASE + END - 4:#x},data={CANARY:#x},data-len=4",
         "-device", f"loader,addr={BASE + END:#x},data={CANARY:#x},data-len=4",
+        *guards,
     ]) as qemu:
         try:
-            check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject)
+            check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded)
         finally:
             qemu.terminate()
     trace.unlink()

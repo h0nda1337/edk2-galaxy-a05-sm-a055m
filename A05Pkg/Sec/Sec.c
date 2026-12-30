@@ -32,6 +32,15 @@ VOID EFIAPI ProcessLibraryConstructorList (VOID);
 #define LOW_START    0x4E000000ULL
 #define LOW_END      0x6E000000ULL
 
+EFI_STATUS
+EFIAPI
+A05BuildMemoryHobs (
+  IN CONST VOID         *Fdt,
+  IN UINT64             ImageBase,
+  IN UINT32             ImageSize,
+  OUT A05_MEMORY_RANGE  *Display
+  );
+
 STATIC_ASSERT (FD_SIZE - FV_SIZE == SIZE_512KB, "Inconsistent Linux Image entry");
 STATIC_ASSERT (STACK_SIZE < POOL_SIZE, "SEC stack does not fit the pool");
 typedef struct {
@@ -160,6 +169,43 @@ A05SelectPool (
     return 0;
   }
 
+  if (FeaturePcdGet (PcdA05LabRam)) {
+    // This build must never use an ordinary LK handoff. The QEMU test
+    // reserves the synthetic loader and the emulator's own copy of the DTB.
+    INT32         Fixture;
+    CONST UINT32  *Reg;
+    BOOLEAN       DtbReserved;
+    BOOLEAN       LoaderReserved;
+
+    Fixture = FdtPathOffset (Fdt, "/reserved-memory/a05-qemu-harness");
+    if ((Fixture < 0) || !FeaturePcdGet (PcdA05BootServices) ||
+        FeaturePcdGet (PcdA05UartEnabled) || (FixedPcdGet8 (PcdA05VirtualEl) != 0) ||
+        (FdtGetProp (Fdt, Fixture, "a05,expanded-ram-test", &Length) == NULL) || (Length != 0)) {
+      return 0;
+    }
+
+    Reg = FdtGetProp (Fdt, Fixture, "reg", &Length);
+    if ((Reg == NULL) || (Length != 8 * sizeof (UINT32)) ||
+        ((Reg[0] | Reg[2] | Reg[4] | Reg[6]) != 0) ||
+        (Fdt32ToCpu (Reg[1]) != 0x40000000) || (Fdt32ToCpu (Reg[3]) != SIZE_512KB) ||
+        (Fdt32ToCpu (Reg[5]) != 0x407FF000) || (Fdt32ToCpu (Reg[7]) != SIZE_8KB)) {
+      return 0;
+    }
+
+    DtbReserved    = FALSE;
+    LoaderReserved = FALSE;
+    for (Index = 0; Index < Layout.ExcludedCount; Index++) {
+      DtbReserved    |= (Layout.Excluded[Index].Base == 0x40000000) &&
+                        (Layout.Excluded[Index].Size == SIZE_512KB);
+      LoaderReserved |= (Layout.Excluded[Index].Base == 0x407FF000) &&
+                        (Layout.Excluded[Index].Size == SIZE_8KB);
+    }
+
+    if (!DtbReserved || !LoaderReserved) {
+      return 0;
+    }
+  }
+
   for (Index = 0; Index < Mmio.GicCount; Index++) {
     if (Mmio.Gic[Index].Base + Mmio.Gic[Index].Size > 0x40000000ULL) {
       return 0;
@@ -191,6 +237,10 @@ A05SelectPool (
 
     Handoff->Inventory.DeclaredBytes += Layout.Banks[Index].Size;
     High = Low + Layout.Banks[Index].Size;
+    if (FeaturePcdGet (PcdA05LabRam) && ((Low < 0x40000000ULL) || (High > 0x140000000ULL))) {
+      return 0;
+    }
+
     for (Other = Index + 1; Other < Layout.BankCount; Other++) {
       if ((Layout.Banks[Other].Base < High) &&
           ((Layout.Banks[Other].Base >= Low) ||
@@ -256,13 +306,22 @@ A05SecMain (
     return;
   }
 
-  // DXE receives exclusively the pool proven free by A05SelectPool.
-  BuildResourceDescriptorHob (
-    EFI_RESOURCE_SYSTEM_MEMORY,
-    EFI_RESOURCE_ATTRIBUTE_PRESENT | EFI_RESOURCE_ATTRIBUTE_INITIALIZED |
-    EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_TESTED,
-    Pool, POOL_SIZE
-    );
+  if (FeaturePcdGet (PcdA05LabRam)) {
+    A05_MEMORY_RANGE  LabDisplay;
+
+    Status = A05BuildMemoryHobs (Fdt, Fd, FD_SIZE, &LabDisplay);
+    if (EFI_ERROR (Status) || (CompareMem (&LabDisplay, &Handoff->Display, sizeof (LabDisplay)) != 0)) {
+      return;
+    }
+  } else {
+    // The physical profile only publishes the explicitly selected pool.
+    BuildResourceDescriptorHob (
+      EFI_RESOURCE_SYSTEM_MEMORY,
+      EFI_RESOURCE_ATTRIBUTE_PRESENT | EFI_RESOURCE_ATTRIBUTE_INITIALIZED |
+      EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_TESTED,
+      Pool, POOL_SIZE
+      );
+  }
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
                             FeaturePcdGet (PcdA05UartEnabled), &Handoff->Display);
   if (EFI_ERROR (Status)) {

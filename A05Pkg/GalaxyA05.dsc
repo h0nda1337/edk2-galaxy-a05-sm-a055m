@@ -8,7 +8,10 @@
   DSC_SPECIFICATION       = 0x0001001B
   DEFINE A05_SERVICES     = FALSE
   DEFINE A05_VIRTUAL_EL   = 0
-!if $(A05_SERVICES) == TRUE
+  DEFINE A05_LAB_RAM      = FALSE
+!if $(A05_LAB_RAM) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-LabRam
+!elseif $(A05_SERVICES) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-Services-$(A05_VIRTUAL_EL)
 !else
   OUTPUT_DIRECTORY        = Build/GalaxyA05
@@ -92,6 +95,7 @@
 [PcdsFeatureFlag]
   gA05TokenSpaceGuid.PcdA05UartEnabled|$(A05_UART)
   gA05TokenSpaceGuid.PcdA05BootServices|$(A05_SERVICES)
+  gA05TokenSpaceGuid.PcdA05LabRam|$(A05_LAB_RAM)
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)

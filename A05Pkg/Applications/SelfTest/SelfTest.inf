@@ -22,6 +22,9 @@
   gA05SelfTestFileGuid
   gA05MemoryInventoryGuid
 
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05LabRam
+
 [Protocols]
   gEfiLoadedImageProtocolGuid
   gA05MemoryReportProtocolGuid

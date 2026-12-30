@@ -57,3 +57,20 @@ La suma del DTB describe los rangos antes de excluir asignaciones como el initrd
 Al terminar, BDS conserva en `x19` la dirección del [informe en RAM](../A05Pkg/Include/A05MemoryReport.h). El [comprobador](../tests/memory_report.py) coteja los totales de SEC con el árbol entregado, reordena los descriptores, exige que cubran la región completa sin huecos ni solapamientos y vuelve a contar las páginas libres. También verifica el tamaño del mayor bloque libre y la página asignada. Las pruebas recortan o eliminan el último banco para demostrar que el inventario sigue al árbol. Una reserva adicional desplaza la región UEFI a `0x69000000`.
 
 El resultado demuestra la ejecución en una CPU Cortex-A55 emulada. Aún hacen falta pruebas en el SM-A055M para confirmar la entrada del cargador, el estado del GIC real y la salida de pantalla.
+
+## RAM ampliada en el emulador
+
+El perfil separado `qemu-ram` conserva los 64 MiB de arranque de SEC y comunica a DXE el resto de los bancos con sus reservas. Requiere una marca y dos reservas del arnés en el árbol, límites físicos compatibles con la VM de 4 GiB y el modelo de GIC del A05. Las herramientas de empaquetado lo rechazan. El perfil `board` conserva su límite hasta conocer el mapa real que recibe SEC y poder verificar los propietarios de las reservas dinámicas.
+
+```sh
+python3 tools/build_sec_qemu.py --edk2 "$EDK2" --phone --services qemu-ram
+RAM=build/sec-phone-services-qemu-ram/Build/GalaxyA05-LabRam/DEBUG_GCC/FV/A05_LAB_RAM.fd
+python3 tests/check_phone_services.py --profile qemu-ram --a05-emulator "$EMU" "$RAM"
+python3 tests/check_phone_services.py --profile qemu-ram --a05-emulator "$EMU" "$RAM" local/board.dtb
+```
+
+En el caso de referencia se midieron 929 597 páginas de 4 KiB en 58 descriptores. Había 920 773 páginas libres (3 596,77 MiB). La aplicación pidió una página de datos, escribió un patrón que depende de la dirección y del índice, lo leyó por completo y liberó la página. La dirección observada fue `0x13fda1000`. El origen de la RAM de la máquina es `0x40000000`, por eso algunas direcciones físicas superan los 4 GiB.
+
+La [comprobación independiente](../tests/expanded_memory.py) extrae los bancos, el initrd, el mapa de reservas de la cabecera y los nodos habilitados de memoria reservada. Añade los rangos ocupados por el FD y el DTB. Contrasta página por página los límites de los intervalos con las asignaciones y reservas declaradas por UEFI. La traza también debe situar los marcadores de DXE, BDS y la aplicación dentro de descriptores de código.
+
+Por árbol y compilación se prueban 54 casos, 22 con retorno satisfactorio de la aplicación. Los casos extra incluyen reservas solapadas sin alineación de página, una reserva por encima de 4 GiB en la cabecera del DTB, ausencia de la marca del arnés y bancos fuera de la máquina. Se dejan guardas en los extremos de las reservas de prueba. Con los dos árboles en DEBUG y RELEASE se completaron 216 casos, incluidas 88 ejecuciones de la aplicación. Estos recuentos corresponden al emulador.

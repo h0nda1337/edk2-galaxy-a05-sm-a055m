@@ -12,6 +12,7 @@
   Services.h
   Memory.c
   Memory.h
+  MemoryHobsQemu.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -52,6 +53,7 @@
   gEmbeddedTokenSpaceGuid.PcdPrePiCpuIoSize
 
 [FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05LabRam
   gA05TokenSpaceGuid.PcdA05UartEnabled
   gA05TokenSpaceGuid.PcdA05BootServices
 

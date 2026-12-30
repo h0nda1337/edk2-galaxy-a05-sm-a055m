@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 
+import expanded_memory
 from check_phone_framebuffer import (CPU, FIXTURES, configure_case, hold_location,
                                      make_fixture, run_case, write_entry)
 
@@ -62,6 +63,8 @@ def virtual_devices(directory, tree, level):
 
 def exercise(directory, firmware, board, mode, board_model=None):
     prefix = check_board_model(directory, board_model) if board_model else b""
+    expanded = mode == "qemu-ram"
+    board_gic = mode == "board" or expanded
     machine = directory / "machine.dtb"
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                     FIXTURES / "a05m-base.dts"], check=True)
@@ -70,27 +73,32 @@ def exercise(directory, firmware, board, mode, board_model=None):
     put(template, "/serial@11002000", "status", "disabled", kind="s")
     entry = directory / "entry.bin"
     fixture = directory / "services.dtb"
-    levels = (1, 2) if mode == "board" else (int(mode[-1]),)
+    levels = (1, 2) if board_gic else (int(mode[-1]),)
     for level in levels:
         # Stock virt has no GIC at the Samsung addresses. Only execute board
         # service drivers with a model which passed the independent DTB check.
         valid = ["hold-sec", "hold-mmu"]
-        if mode != "board" or board_model:
+        if not board_gic or board_model:
             valid.extend(["native", "split", "bad-tag", "no-reservation",
                           "other-owner", "relocate-pool", "padded-dtb",
                           "trim-high-bank", "omit-high-bank"])
         rejected = ["wrong-map", "wrong-conduit", "multiple-conduits", "bad-timer",
                     "missing-timer", "disabled-psci", "wrong-gic-cells", "partial-gic"]
-        if mode != "board":
+        if expanded:
+            valid.extend(expanded_memory.PASS)
+            rejected.extend(expanded_memory.FAIL)
+        if not board_gic:
             rejected.append("wrong-el")
         for case in valid + rejected:
             shutil.copyfile(template, fixture)
-            use_virtual = mode != "board"
+            use_virtual = not board_gic
             if case == "wrong-map":
                 use_virtual = not use_virtual
             if use_virtual:
                 virtual_devices(directory, fixture, level)
-            if case in valid:
+            if expanded:
+                expanded_memory.prepare_lab(fixture, case)
+            if case in valid and case not in expanded_memory.PASS:
                 configure_case(fixture, case)
             elif case == "wrong-conduit":
                 value = "smc" if mode == "qemu-el1" else "hvc"
@@ -116,19 +124,22 @@ def exercise(directory, firmware, board, mode, board_model=None):
             write_entry(entry, hold_location(firmware, case), handoff)
             run_case(directory, firmware, fixture, machine, entry, case, actual_el,
                      services=True, reject=case in rejected,
-                     emulator=board_model or "qemu-system-aarch64", prefix_size=len(handoff))
+                     emulator=board_model or "qemu-system-aarch64", prefix_size=len(handoff),
+                     expanded=expanded)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
-    parser.add_argument("--profile", choices=("board", "qemu-el1", "qemu-el2"), required=True)
+    parser.add_argument("--profile", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram"), required=True)
     parser.add_argument("--a05-emulator", type=Path,
-                        help="Use a separate virt build with A05 GIC addresses for --profile board")
+                        help="Use a separate virt build with A05 GIC addresses for board or qemu-ram")
     args = parser.parse_args()
-    if args.a05_emulator and args.profile != "board":
-        parser.error("--a05-emulator requires --profile board")
+    if args.a05_emulator and args.profile not in ("board", "qemu-ram"):
+        parser.error("--a05-emulator requires --profile board or qemu-ram")
+    if args.profile == "qemu-ram" and not args.a05_emulator:
+        parser.error("qemu-ram requires the separate --a05-emulator")
     with tempfile.TemporaryDirectory() as temporary:
         model = args.a05_emulator.resolve(strict=True) if args.a05_emulator else None
         exercise(Path(temporary), args.firmware.resolve(strict=True), args.dtb, args.profile, model)

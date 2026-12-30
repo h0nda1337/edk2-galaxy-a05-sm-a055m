@@ -22,7 +22,7 @@ Si el enlazador ELF de Windows falla, se puede usar `--wsl-elf-linker Debian` co
 - Código propio del proyecto en `A05Pkg`, `tools` y `tests`. El proyecto se desarrolla sin BootShim. La procedencia de los drivers se documentará al incorporarlos.
 - [Samsung Open Source Release Center](https://opensource.samsung.com/), fuente prevista para contrastar la descripción de la placa con el firmware de fábrica.
 
-En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos de RAM que suman 3,546 GiB. DXE recibe 64 MiB y la aplicación encuentra unos 55 MiB libres. El siguiente hito es verificar en el teléfono la entrada del cargador de Samsung y observar una marca de diagnóstico.
+En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos que suman 3,546 GiB. El perfil de placa limita DXE a 64 MiB. El [ensayo de RAM ampliada](docs/emulacion.md#ram-ampliada-en-el-emulador) permite a la aplicación EFI usar unos 3 597 MiB en la máquina virtual. El siguiente hito físico es verificar la entrada del cargador de Samsung y observar una marca de diagnóstico.
 
 ## Validación
 

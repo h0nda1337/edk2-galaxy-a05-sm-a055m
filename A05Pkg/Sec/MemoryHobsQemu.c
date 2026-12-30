@@ -1,3 +1,4 @@
+// Shared by the ArmVirt reference and the A05 QEMU-only extended RAM test.
 #include <PiPei.h>
 #include <Library/A05EarlyMemoryLib.h>
 #include <Library/DebugLib.h>
