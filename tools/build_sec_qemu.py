@@ -131,7 +131,8 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--release", action="store_true", help="Select the RELEASE build target.")
     parser.add_argument("--phone", action="store_true", help="Build the Galaxy A05 SEC-to-DXE diagnostic image.")
-    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram", "qemu-shell", "qemu-linux"),
+    parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
+                                               "qemu-shell", "qemu-linux", "qemu-ramboot"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
@@ -173,15 +174,18 @@ def main():
             output = f"GalaxyA05-Services-{level}"
             image = f"A05_LAB_EL{level}.fd" if level else "GALAXY_A05_SERVICES.fd"
             options += ["-D", "A05_SERVICES=TRUE", "-D", f"A05_VIRTUAL_EL={level}"]
-            if args.services in ("qemu-ram", "qemu-shell", "qemu-linux"):
+            if args.services in ("qemu-ram", "qemu-shell", "qemu-linux", "qemu-ramboot"):
                 lab = args.services.removeprefix("qemu-")
                 output = "GalaxyA05-Lab" + lab.title()
                 image = f"A05_LAB_{lab.upper()}.fd"
                 options += ["-D", "A05_LAB_RAM=TRUE"]
-                if lab in ("shell", "linux"):
+                if lab in ("shell", "linux", "ramboot"):
                     options += ["-D", "A05_LAB_SHELL=TRUE"]
-                if lab == "linux":
+                if lab in ("linux", "ramboot"):
                     options += ["-D", "A05_LAB_LINUX=TRUE"]
+                if lab == "ramboot":
+                    output = "GalaxyA05-LabRamBoot"
+                    options += ["-D", "A05_LAB_RAMBOOT=TRUE"]
     else:
         prepare_qemu(workspace, edk2)
         platform = "ArmVirtPkg/ArmVirtQemuKernel.dsc"

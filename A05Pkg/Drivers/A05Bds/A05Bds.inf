@@ -10,6 +10,7 @@
   Bds.h
   Console.c
   Linux.c
+  RamBoot.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -32,6 +33,8 @@
   UefiDriverEntryPoint
 
 [Protocols]
+  gEfiDevicePathProtocolGuid
+  gEfiLoadFile2ProtocolGuid
   gEfiUnicodeCollation2ProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiLoadedImageProtocolGuid
@@ -54,6 +57,7 @@
   gEfiRealTimeClockArchProtocolGuid
 
 [Guids]
+  gLinuxEfiInitrdMediaGuid
   gA05SelfTestFileGuid
   gEfiConsoleInDeviceGuid
   gEfiConsoleOutDeviceGuid
@@ -71,6 +75,7 @@
 [FeaturePcd]
   gA05TokenSpaceGuid.PcdA05LabShell
   gA05TokenSpaceGuid.PcdA05LabLinux
+  gA05TokenSpaceGuid.PcdA05LabRamBoot
 
 [Depex]
   TRUE

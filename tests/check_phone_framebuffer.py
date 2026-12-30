@@ -119,14 +119,21 @@ def verify_handoff(command, read_word, endpoint, fixture, level, case):
 
 
 def machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
-                 endpoint, trace, guards, serial="none", kernel_pair=None):
+                 endpoint, trace, guards, serial="none", kernel_pair=None, ram_sources=None):
     if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
         raise ValueError("Invalid QEMU EL1 entry prefix")
     start = TEST_ENTRY_ADDRESS - prefix_size
     virtualization = "on" if level == 2 or prefix_size else "off"
     machine = f"virt,gic-version=3,virtualization={virtualization}"
     payload = []
-    if kernel_pair:
+    if ram_sources is not None:
+        if kernel_pair:
+            raise ValueError("Use only one Linux payload transport")
+        machine += ",acpi=off"
+        payload = ["-no-reboot", "-no-shutdown"]
+        for address, source in ram_sources:
+            payload.extend(["-device", f"loader,file={source},addr={address:#x},force-raw=on"])
+    elif kernel_pair:
         # Advertise files over fw_cfg. The reset PC still belongs to the LK
         # fixture. Keep virt's devices consistent with the dumped FDT.
         image, initrd = kernel_pair
@@ -286,13 +293,13 @@ def configure_case(path, case):
 
 def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
              services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0,
-             expanded=False, kernel_pair=None):
+             expanded=False, kernel_pair=None, ram_sources=None):
     reject = reject or case in REJECT_CASES + UART_REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
     guards = (BASE - 4, BASE + END - 4, BASE + END, *expanded_memory.GUARDS.get(case, ()))
     args = machine_args(emulator, firmware, fixture, machine_dtb, entry, level, prefix_size,
-                        endpoint, trace, guards, kernel_pair=kernel_pair)
+                        endpoint, trace, guards, kernel_pair=kernel_pair, ram_sources=ram_sources)
     with subprocess.Popen(args) as qemu:
         try:
             check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject, expanded)

@@ -52,8 +52,10 @@ LINUX_LOAD = signature(0xd2940d7f, 0xf2b8037f)
 LINUX_START = signature(0xd2940d9f, 0xf2b8039f)
 LINUX_EXIT = signature(0xd2940dbf, 0xf2b803bf)
 LINUX = SHELL[:-3] + (LINUX_LOAD, LINUX_START, LINUX_EXIT)
+INITRD_COPIED = signature(0xd2940ddf, 0xf2b803df)
+RAM_BOOT = LINUX[:-1] + (INITRD_COPIED, LINUX_EXIT)
 ALL = SHELL + (REJECT, FAILURE, LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, HANDOFF_ERROR,
-               LINUX_LOAD, LINUX_START, LINUX_EXIT)
+               LINUX_LOAD, LINUX_START, LINUX_EXIT, INITRD_COPIED)
 MAX_TRACE = 32 * 1024 * 1024
 IRQ = b"Taking exception 5 [IRQ] on CPU 0"
 RAW_BLOCK = re.compile(rb"^(0x[0-9a-f]+):[ \t]*\n((?:OBJD-T: [0-9a-f]+\n)+)", re.M)
@@ -113,7 +115,7 @@ def wait_for_marker(qemu, trace, expected, deadline):
 
 
 def verify_trace(trace, expected, pool_end=None):
-    log = read_trace(trace, TIMER in expected, LINUX_EXIT if expected == LINUX else None)
+    log = read_trace(trace, TIMER in expected, LINUX_EXIT if LINUX_EXIT in expected else None)
     found = [(match.start(), tag) for tag in ALL if (match := tag.search(log))]
     if tuple(tag for _, tag in sorted(found)) != expected:
         raise RuntimeError("Unexpected order or missing firmware progress markers")
@@ -122,7 +124,8 @@ def verify_trace(trace, expected, pool_end=None):
         if IRQ not in timer_test:
             raise RuntimeError("The EFI timer test did not observe an interrupt")
     stages = (DXE, DONE, BDS, APPLICATION, GRAPHICS, SERIAL, SHELL_START, SHELL_EXIT, SUCCESS,
-              LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, LINUX_LOAD, LINUX_START, LINUX_EXIT)
+              LOADER, STALE_KEY, EXIT_EVENT, EXITED, HANDOFF_OK, LINUX_LOAD, LINUX_START, LINUX_EXIT,
+              INITRD_COPIED)
     pcs = {tag: int(tag.search(log)[1], 16) for tag in stages if tag in expected}
     if pool_end is not None:
         for pc in pcs.values():

@@ -11,7 +11,7 @@
   ShellLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
   UefiBootManagerLib|MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
 
-!if $(A05_LAB_LINUX) == TRUE
+!if $(A05_LAB_LINUX) == TRUE && $(A05_LAB_RAMBOOT) == FALSE
   QemuFwCfgLib|OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgMmioDxeLib.inf
 !endif
 
@@ -43,10 +43,12 @@
   A05Pkg/Drivers/A05Gop/A05Gop.inf
 !if $(A05_LAB_LINUX) == TRUE
   EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
+!if $(A05_LAB_RAMBOOT) == FALSE
   OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf {
     <LibraryClasses>
       NULL|OvmfPkg/Library/BlobVerifierLibNull/BlobVerifierLibNull.inf
   }
+!endif
 !else
   MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
   A05Pkg/Applications/Handoff/Handoff.inf

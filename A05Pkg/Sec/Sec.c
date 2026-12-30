@@ -172,6 +172,10 @@ A05SelectPool (
     return 0;
   }
 
+  if (FeaturePcdGet (PcdA05LabRamBoot) && !FeaturePcdGet (PcdA05LabLinux)) {
+    return 0;
+  }
+
   if (FeaturePcdGet (PcdA05LabLinux) &&
       (!FeaturePcdGet (PcdA05LabRam) || !FeaturePcdGet (PcdA05LabShell))) {
     return 0;
@@ -355,7 +359,8 @@ A05SecMain (
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
                             FeaturePcdGet (PcdA05UartEnabled),
                             (FeaturePcdGet (PcdA05LabShell) ? A05_QEMU_PL011 : 0) |
-                            (FeaturePcdGet (PcdA05LabLinux) ? A05_QEMU_FW_CFG : 0),
+                            (FeaturePcdGet (PcdA05LabRamBoot) ? A05_QEMU_RAM_BOOT :
+                             (FeaturePcdGet (PcdA05LabLinux) ? A05_QEMU_FW_CFG : 0)),
                             &Handoff->Display);
   if (EFI_ERROR (Status)) {
     return;

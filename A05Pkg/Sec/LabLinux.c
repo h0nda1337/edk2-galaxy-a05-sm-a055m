@@ -8,6 +8,7 @@
 #include <Library/FdtLib.h>
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/PcdLib.h>
 #include "LabLinux.h"
 
 #define MODEL_DTB  ((CONST VOID *)(UINTN)0x40000000)
@@ -172,7 +173,10 @@ A05ValidateVirtualDtb (
          (Fdt32ToCpu (Reg[1]) == 0x0c000000) && (Fdt32ToCpu (Reg[3]) == 0x40000) &&
          (Fdt32ToCpu (Reg[5]) == 0x0c040000) && (Fdt32ToCpu (Reg[7]) == 0x200000) &&
          CheckDevice ("arm,pl011", 0x09000000, SIZE_4KB) &&
-         CheckDevice ("qemu,fw-cfg-mmio", 0x09020000, 0x18);
+         (FeaturePcdGet (PcdA05LabRamBoot)
+          ? ((FdtNodeOffsetByCompatible (MODEL_DTB, -1, "qemu,fw-cfg-mmio") == -FDT_ERR_NOTFOUND) &&
+             A05ValidateRamBoot (Fdt, Layout))
+          : CheckDevice ("qemu,fw-cfg-mmio", 0x09020000, 0x18));
 }
 
 BOOLEAN

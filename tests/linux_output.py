@@ -33,7 +33,7 @@ def ordered(data, required):
     return offset
 
 
-def check_output(data, level, inventory, blocked, logs, *, ranges=None, stride=2880):
+def check_output(data, level, inventory, blocked, logs, *, ranges=None, stride=2880, ramboot=False):
     if not data or len(data) > MAX_SERIAL or b"A05 Linux returned" in data:
         raise ValueError("Missing, excessive or unsuccessful EFI serial output")
     data = re.sub(rb"\x1b\[[0-9;?=]*[a-zA-Z]", b"", data)
@@ -47,8 +47,10 @@ def check_output(data, level, inventory, blocked, logs, *, ranges=None, stride=2
     if not 0 < available <= total - logs // 1024 or total * 1024 != declared - reserved * 4096:
         raise ValueError("Linux did not receive the expected EFI memory")
     kernel = VERSION if ranges is None else DEBIAN
+    source = (b"A05 BDS  EFI kernel in RAM, LK initrd at 0x47c80000." if ramboot else
+              b"A05 BDS  Loading the AArch64 EFI kernel from QEMU.")
     end = ordered(data, (
-        b"A05 map ", b"A05 BDS  Loading the AArch64 EFI kernel from QEMU.",
+        b"A05 map ", source,
         b"EFI stub: Booting Linux Kernel",
         b"EFI stub: Loaded initrd from LINUX_EFI_INITRD_MEDIA_GUID device path",
         b"EFI stub: Using DTB from configuration table", b"EFI stub: Exiting boot services",

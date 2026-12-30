@@ -8,7 +8,7 @@ El compilador llama a [inspect_fd.py](../tools/inspect_fd.py) para validar el re
 
 1. Verifica los 64 bytes de cabecera [Linux arm64](https://docs.kernel.org/arch/arm64/booting.html), la longitud de 3 MiB y el salto al volumen en `FD+0x80000`. Los ocho bytes siguientes contienen `A05P`, versión 1, el indicador de servicios, el nivel de virtualización de laboratorio y el indicador UART. El resto del espacio previo al volumen queda libre para la pila temporal.
 2. Recorre ambos [volúmenes PI](https://uefi.org/specs/PI/1.9/V3_Design_Discussion.html), comprueba las sumas de las cabeceras y exige que la rama inicial del primer volumen apunte a la entrada ejecutable de su [imagen TE](https://uefi.org/specs/PI/1.9/V1_TE_Image.html) AArch64.
-3. Descomprime la sección LZMA con límites de memoria y de tamaño. Contrasta nombre, GUID, orden, tipo y formato PE32+ AArch64 de cada módulo con las listas del inspector. El perfil mínimo admite seis módulos. Los servicios usan dieciocho, el laboratorio de [consola virtual](consola.md) usa veintiocho y el de [Linux por EFI](linux.md) usa veintisiete.
+3. Descomprime la sección LZMA con límites de memoria y de tamaño. Contrasta nombre, GUID, orden, tipo y formato PE32+ AArch64 de cada módulo con las listas del inspector. El perfil mínimo admite seis módulos. Los servicios usan dieciocho, el laboratorio de [consola virtual](consola.md) usa veintiocho, [Linux por EFI](linux.md) usa veintisiete y [Linux desde RAM](linux.md#arrancar-el-kernel-del-a05-desde-ram) usa veintiséis.
 
 La marca distingue las variantes para evitar errores accidentales. La comprobación estructural no autentica al autor ni detecta por sí sola cualquier alteración del código. Conservar el SHA-256 del FD probado y compararlo con el del comprobador del par.
 
@@ -26,7 +26,8 @@ El verificador admite un único miembro regular llamado `boot.img`, comprueba el
 python3 tests/check_packaging.py local/stock/boot.img RUTA_AL_FD_MINIMO
 # Si se compilaron las variantes, añadirlas como entradas de rechazo
 python3 tests/check_packaging.py local/stock/boot.img RUTA_AL_FD_MINIMO \
-  RUTA_A_SERVICIOS RUTA_A_LAB_EL1 RUTA_A_LAB_EL2 RUTA_A_UART RUTA_A_LAB_RAM RUTA_A_LAB_SHELL
+  RUTA_A_SERVICIOS RUTA_A_LAB_EL1 RUTA_A_LAB_EL2 RUTA_A_UART RUTA_A_LAB_RAM RUTA_A_LAB_SHELL \
+  RUTA_A_LAB_LINUX RUTA_A_LAB_RAMBOOT
 python3 tests/check_phone_framebuffer.py RUTA_A_UART --uart-negative
 ```
 

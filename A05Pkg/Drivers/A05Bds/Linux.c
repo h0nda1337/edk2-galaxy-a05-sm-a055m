@@ -1,8 +1,9 @@
-// QEMU's read-only kernel file system and LoadFile2 initrd are both
-// supplied by the official QemuKernelLoaderFsDxe driver in this lab image.
+// Boot a Linux EFI application from the QEMU file system or the separate
+// lab build with both inputs already in reserved guest RAM.
 #include "Bds.h"
 #include <A05LabLogs.h>
 #include <Library/PrintLib.h>
+#include <Library/PcdLib.h>
 #include <Guid/Fdt.h>
 #include <Guid/PlatformHasDeviceTree.h>
 #include <Guid/QemuKernelLoaderFsMedia.h>
@@ -158,16 +159,27 @@ A05BootVirtualLinux (
     return Status;
   }
 
-  Path = FindKernel ();
-  if (Path == NULL) {
-    return EFI_NOT_FOUND;
+  Path = NULL;
+  if (FeaturePcdGet (PcdA05LabRamBoot)) {
+    gST->ConOut->OutputString (gST->ConOut, L"A05 BDS  EFI kernel in RAM, LK initrd at 0x47c80000.\r\n");
+  } else {
+    Path = FindKernel ();
+    if (Path == NULL) {
+      return EFI_NOT_FOUND;
+    }
+
+    gST->ConOut->OutputString (gST->ConOut, L"A05 BDS  Loading the AArch64 EFI kernel from QEMU.\r\n");
   }
 
-  gST->ConOut->OutputString (gST->ConOut, L"A05 BDS  Loading the AArch64 EFI kernel from QEMU.\r\n");
   __asm__ __volatile__ ("movz xzr, #0xa06b\n\tmovk xzr, #0xc01b, lsl #16" ::: "memory");
   Child = NULL;
-  Status = gBS->LoadImage (FALSE, gImageHandle, Path, NULL, 0, &Child);
-  gBS->FreePool (Path);
+  if (FeaturePcdGet (PcdA05LabRamBoot)) {
+    Status = A05LoadRamKernel (&Child);
+  } else {
+    Status = gBS->LoadImage (FALSE, gImageHandle, Path, NULL, 0, &Child);
+    gBS->FreePool (Path);
+  }
+
   if (EFI_ERROR (Status)) {
     if (Child != NULL) {
       gBS->UnloadImage (Child);
@@ -182,6 +194,10 @@ A05BootVirtualLinux (
   }
 
   if (EFI_ERROR (Status)) {
+    if (FeaturePcdGet (PcdA05LabRamBoot)) {
+      A05RemoveRamInitrd ();
+    }
+
     gBS->UnloadImage (Child);
     return Status;
   }
@@ -191,6 +207,10 @@ A05BootVirtualLinux (
   EfiSignalEventReadyToBoot ();
   __asm__ __volatile__ ("movz xzr, #0xa06c\n\tmovk xzr, #0xc01c, lsl #16" ::: "memory");
   Status = gBS->StartImage (Child, NULL, NULL);
+  if (FeaturePcdGet (PcdA05LabRamBoot)) {
+    A05RemoveRamInitrd ();
+  }
+
   gBS->CloseEvent (Event);
   return Status;
 }

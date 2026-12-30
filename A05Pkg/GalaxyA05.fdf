@@ -2,7 +2,9 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
-!if $(A05_LAB_LINUX) == TRUE
+!if $(A05_LAB_RAMBOOT) == TRUE
+[FD.A05_LAB_RAMBOOT]
+!elseif $(A05_LAB_LINUX) == TRUE
 [FD.A05_LAB_LINUX]
 !elseif $(A05_LAB_SHELL) == TRUE
 [FD.A05_LAB_SHELL]
@@ -35,7 +37,9 @@ DATA = {
   0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00,
   # A05P v1 after the 64-byte Image header. Host-side profile checks only.
   0x41, 0x30, 0x35, 0x50, 0x01,
-!if $(A05_LAB_LINUX) == TRUE
+!if $(A05_LAB_RAMBOOT) == TRUE
+  0x05,
+!elseif $(A05_LAB_LINUX) == TRUE
   0x04,
 !elseif $(A05_LAB_SHELL) == TRUE
   0x03,
@@ -122,7 +126,9 @@ LOCK_STATUS = TRUE
   INF A05Pkg/Drivers/A05Gop/A05Gop.inf
 !if $(A05_LAB_LINUX) == TRUE
   INF EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
+!if $(A05_LAB_RAMBOOT) == FALSE
   INF OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf
+!endif
 !else
   INF MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
   INF A05Pkg/Applications/Handoff/Handoff.inf

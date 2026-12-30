@@ -16,6 +16,7 @@
   Display.c
   LabLinux.c
   LabLinux.h
+  RamBoot.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -57,6 +58,7 @@
 
 [FeaturePcd]
   gA05TokenSpaceGuid.PcdA05LabLinux
+  gA05TokenSpaceGuid.PcdA05LabRamBoot
   gA05TokenSpaceGuid.PcdA05LabRam
   gA05TokenSpaceGuid.PcdA05LabShell
   gA05TokenSpaceGuid.PcdA05UartEnabled

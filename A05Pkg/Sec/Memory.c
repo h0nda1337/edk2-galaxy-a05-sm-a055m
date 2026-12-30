@@ -1,4 +1,5 @@
 #include "Memory.h"
+#include <A05RamBoot.h>
 #include <Library/BaseLib.h>
 #include <Library/A05EarlyMemoryLib.h>
 #include <Library/A05PlatformMmioLib.h>
@@ -66,9 +67,10 @@ A05ConfigureMmu (
   }
 
   // Reuse the system RAM HOBs so firmware reservations stay out of the map.
-  // Reserve space for the image, its FV, the display, three virtual MMIO
-  // ranges and the terminating zero descriptor.
-  Map = AllocateZeroPool ((Count + 7 + Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
+  // Image, FV, display, up to three virtual MMIO ranges, optional pair
+  // of read-only guest sources and the terminating zero descriptor.
+  Map = AllocateZeroPool ((Count + 7 + ((QemuDevices & A05_QEMU_RAM_BOOT) ? 2 : 0) +
+                           Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
   if (Map == NULL) {
     return EFI_OUT_OF_RESOURCES;
   }
@@ -138,6 +140,18 @@ A05ConfigureMmu (
     }
 
     DEBUG ((DEBUG_INFO, "A05 SEC device mapping: 0x%Lx size 0x%Lx\n", Base, Map[Device].Length));
+  }
+  if ((QemuDevices & A05_QEMU_RAM_BOOT) != 0) {
+    // These ranges have already passed A05ValidateRamBoot. Leave them
+    // reserved across EBS and allow the firmware to read the inputs only.
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      A05_RAM_KERNEL_BASE, A05_RAM_KERNEL_BASE, ALIGN_VALUE (A05_RAM_KERNEL_SIZE, EFI_PAGE_SIZE),
+      ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK_RO
+    };
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      A05_LK_INITRD_BASE, A05_LK_INITRD_BASE, ALIGN_VALUE (A05_LK_INITRD_SIZE, EFI_PAGE_SIZE),
+      ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK_RO
+    };
   }
   Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
     ImageBase, ImageBase, ImageSize, ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK

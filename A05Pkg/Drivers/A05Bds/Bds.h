@@ -17,6 +17,16 @@ A05StartLabConsole (
   );
 
 EFI_STATUS
+A05LoadRamKernel (
+  OUT EFI_HANDLE  *Child
+  );
+
+VOID
+A05RemoveRamInitrd (
+  VOID
+  );
+
+EFI_STATUS
 A05BootVirtualLinux (
   IN CONST A05_MEMORY_REPORT  *Report
   );
