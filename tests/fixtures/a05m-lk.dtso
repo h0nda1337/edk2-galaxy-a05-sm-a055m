@@ -10,14 +10,13 @@
     chosen {
         linux,initrd-start = <0x47c80000>;
         linux,initrd-end = <0x4885c515>;
-        atag,videolfb-fb_base_h = <0>;
-        atag,videolfb-fb_base_l = <0x75e50000>;
-        atag,videolfb-vramSize = <0xfb0000>;
-        atag,videolfb-islcmfound = <1>;
-        atag,videolfb-lcmname = "n28_ft8057s_dsi_vdo_hdp_dsbj_mantix";
-        atag,videolfb-fps = <6015>;
-        // Synthetic positive case. The kernel blocks reads of this value.
-        atag,videolfb-islcm_inited = <1>;
+        // Synthetic little-endian LK tag from logged display values.
+        // Deliberately leave the separate factory properties unchanged.
+        atag,videolfb = [
+            00 00 e5 75 00 00 00 00 01 00 00 00 7f 17 00 00 00 00 fb 00
+            6e 32 38 5f 66 74 38 30 35 37 73 5f 64 73 69 5f 76 64 6f 5f
+            68 64 70 5f 64 73 62 6a 5f 6d 61 6e 74 69 78 00 00 00 00 00
+        ];
     };
 
     memory {

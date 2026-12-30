@@ -34,6 +34,8 @@ A05DxeEntry (
     MemoryFence ();
   }
   SerialPortWrite (Message, sizeof (Message) - 1);
+  // Also observable when a missing or inconsistent display suppresses output.
+  __asm__ __volatile__ ("movz xzr, #0xa05e\n\tmovk xzr, #0xd0e2, lsl #16" ::: "memory");
   // The diagnostic volume intentionally has no BDS architectural protocol.
   CpuDeadLoop ();
   return EFI_SUCCESS;

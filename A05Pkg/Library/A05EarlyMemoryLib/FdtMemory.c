@@ -92,6 +92,134 @@ NodeIsEnabled (
          ((Length == sizeof ("ok")) && (CompareMem (Status, "ok", sizeof ("ok")) == 0));
 }
 
+// Only the surface observed in LK on the SM-A055M is supported so far.
+// A constant alone never authorizes a write.
+#define A05_LK_FB_BASE      0x75E50000ULL
+#define A05_LK_FB_SIZE      0x00FB0000ULL
+#define A05_LK_FB_TAG_SIZE  60
+
+STATIC
+BOOLEAN
+MatchesDisplayTag (
+  IN CONST VOID  *Fdt,
+  IN INT32       Chosen
+  )
+{
+  STATIC CONST CHAR8 *CONST Names[] = {
+    "atag,videolfb-fb_base_h", "atag,videolfb-fb_base_l",
+    "atag,videolfb-vramSize", "atag,videolfb-islcm_inited",
+    "atag,videolfb-islcmfound"
+  };
+  CONST UINT32  *Cells;
+  UINT32        Values[ARRAY_SIZE (Names)];
+  INT32         Length;
+  UINTN         Index;
+
+  // The A05 vendor display module consumes one native little-endian LK
+  // structure. Read it as aligned 32-bit words, never as a UINT64 pointer.
+  // The pre-overlay split properties may still describe another panel.
+  Cells = FdtGetProp (Fdt, Chosen, "atag,videolfb", &Length);
+  if (Cells != NULL) {
+    return (Length == A05_LK_FB_TAG_SIZE) &&
+           (Cells[0] == A05_LK_FB_BASE) && (Cells[1] == 0) &&
+           (Cells[2] == 1) && (Cells[4] == A05_LK_FB_SIZE);
+  }
+
+  // Malformed or contradictory native data must not enable the fallback.
+  if (Length != -FDT_ERR_NOTFOUND) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < ARRAY_SIZE (Names); Index++) {
+    Cells = FdtGetProp (Fdt, Chosen, Names[Index], &Length);
+    if ((Cells == NULL) || (Length != sizeof (UINT32))) {
+      return FALSE;
+    }
+
+    Values[Index] = Fdt32ToCpu (*Cells);
+  }
+
+  return (Values[0] == 0) && (Values[1] == A05_LK_FB_BASE) &&
+         (Values[2] == A05_LK_FB_SIZE) && (Values[3] == 1) && (Values[4] == 1);
+}
+
+BOOLEAN
+EFIAPI
+A05ReadFramebuffer (
+  IN CONST VOID               *Fdt,
+  IN CONST A05_MEMORY_LAYOUT  *Layout,
+  OUT A05_MEMORY_RANGE        *Framebuffer
+  )
+{
+  CONST CHAR8             *Compatible;
+  CONST UINT32            *Cells;
+  CONST A05_MEMORY_RANGE  *Range;
+  INT32                   Chosen;
+  INT32                   Parent;
+  INT32                   Node;
+  INT32                   Length;
+  UINTN                   Index;
+  UINTN                   Matches;
+
+  if ((Fdt == NULL) || (Layout == NULL) || (Framebuffer == NULL) ||
+      (Layout->ExcludedCount > A05_MAX_EXCLUSIONS) || (FdtCheckHeader (Fdt) != 0)) {
+    return FALSE;
+  }
+
+  Compatible = FdtGetProp (Fdt, 0, "compatible", &Length);
+  if ((Compatible == NULL) || (Length <= 0) ||
+      (FdtStringListContains (Compatible, Length, "mediatek,MT6768") != 1)) {
+    return FALSE;
+  }
+
+  Chosen = FdtPathOffset (Fdt, "/chosen");
+  Parent = FdtPathOffset (Fdt, "/reserved-memory");
+  Node   = FdtPathOffset (Fdt, "/reserved-memory/mblock-16-framebuffer");
+  if ((Chosen < 0) || (Parent < 0) || (Node < 0) ||
+      !NodeIsEnabled (Fdt, Parent) || !NodeIsEnabled (Fdt, Node) ||
+      (FdtAddressCells (Fdt, Parent) != 2) || (FdtSizeCells (Fdt, Parent) != 2) ||
+      (FdtGetProp (Fdt, Parent, "ranges", &Length) == NULL) || (Length != 0) ||
+      (FdtGetProp (Fdt, Node, "no-map", &Length) == NULL) || (Length != 0) ||
+      (FdtGetProp (Fdt, Node, "reusable", &Length) != NULL) || (Length != -FDT_ERR_NOTFOUND) ||
+      !MatchesDisplayTag (Fdt, Chosen)) {
+    return FALSE;
+  }
+
+  Cells = FdtGetProp (Fdt, Node, "reg", &Length);
+  if ((Cells == NULL) || (Length != 4 * sizeof (UINT32)) ||
+      (ReadCells (Cells, 2) != A05_LK_FB_BASE) ||
+      (ReadCells (Cells + 2, 2) != A05_LK_FB_SIZE)) {
+    return FALSE;
+  }
+
+  // Require exactly one owner. An overlapping initrd, firmware, DTB or
+  // another reservation invalidates the whole display, even outside /memory.
+  Matches = 0;
+  for (Index = 0; Index < Layout->ExcludedCount; Index++) {
+    Range = &Layout->Excluded[Index];
+    if ((Range->Size == 0) || (Range->Base > MAX_UINT64 - Range->Size)) {
+      return FALSE;
+    }
+
+    if ((Range->Base < A05_LK_FB_BASE + A05_LK_FB_SIZE) &&
+        (A05_LK_FB_BASE < Range->Base + Range->Size)) {
+      if ((Range->Base != A05_LK_FB_BASE) || (Range->Size != A05_LK_FB_SIZE)) {
+        return FALSE;
+      }
+
+      Matches++;
+    }
+  }
+
+  if (Matches != 1) {
+    return FALSE;
+  }
+
+  Framebuffer->Base = A05_LK_FB_BASE;
+  Framebuffer->Size = A05_LK_FB_SIZE;
+  return TRUE;
+}
+
 STATIC
 BOOLEAN
 IsEmptyZoneMovablePool (

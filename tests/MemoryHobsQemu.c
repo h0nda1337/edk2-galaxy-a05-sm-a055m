@@ -13,66 +13,13 @@
 
 extern EFI_GUID gA05DiagnosticFramebufferGuid;
 
-STATIC
-BOOLEAN
-ReadFramebuffer (
-  IN CONST VOID         *Fdt,
-  OUT A05_MEMORY_RANGE  *Framebuffer
-  )
-{
-  STATIC CONST CHAR8 *CONST Names[] = {
-    "atag,videolfb-fb_base_h", "atag,videolfb-fb_base_l",
-    "atag,videolfb-vramSize", "atag,videolfb-islcm_inited"
-  };
-  UINT32        Values[ARRAY_SIZE (Names)];
-  INT32         Chosen;
-  INT32         Node;
-  INT32         Parent;
-  INT32         Length;
-  UINTN         Index;
-  CONST UINT32  *Cells;
-  UINT64        ReservedBase;
-  UINT64        ReservedSize;
-
-  Chosen = FdtPathOffset (Fdt, "/chosen");
-  Node = FdtPathOffset (Fdt, "/reserved-memory/mblock-16-framebuffer");
-  Parent = FdtPathOffset (Fdt, "/reserved-memory");
-  if ((Chosen < 0) || (Node < 0) || (Parent < 0) ||
-      (FdtAddressCells (Fdt, Parent) != 2) || (FdtSizeCells (Fdt, Parent) != 2) ||
-      (FdtGetProp (Fdt, Parent, "ranges", &Length) == NULL) || (Length != 0) ||
-      (FdtGetProp (Fdt, Node, "no-map", &Length) == NULL) || (Length != 0)) {
-    return FALSE;
-  }
-
-  for (Index = 0; Index < ARRAY_SIZE (Names); Index++) {
-    Cells = FdtGetProp (Fdt, Chosen, Names[Index], &Length);
-    if ((Cells == NULL) || (Length != sizeof (UINT32))) {
-      return FALSE;
-    }
-    Values[Index] = Fdt32ToCpu (*Cells);
-  }
-
-  Cells = FdtGetProp (Fdt, Node, "reg", &Length);
-  if ((Cells == NULL) || (Length != 4 * sizeof (UINT32)) || (Values[3] != 1)) {
-    return FALSE;
-  }
-
-  ReservedBase = LShiftU64 (Fdt32ToCpu (Cells[0]), 32) | Fdt32ToCpu (Cells[1]);
-  ReservedSize = LShiftU64 (Fdt32ToCpu (Cells[2]), 32) | Fdt32ToCpu (Cells[3]);
-  Framebuffer->Base = LShiftU64 (Values[0], 32) | Values[1];
-  Framebuffer->Size = Values[2];
-  return (Framebuffer->Base == ReservedBase) && (Framebuffer->Size <= ReservedSize) &&
-         (Framebuffer->Size >= SIZE_1MB) && (Framebuffer->Size <= SIZE_64MB) &&
-         (((Framebuffer->Base | Framebuffer->Size) & EFI_PAGE_MASK) == 0) &&
-         (Framebuffer->Base <= MAX_UINT64 - Framebuffer->Size);
-}
-
 EFI_STATUS
 EFIAPI
 A05BuildMemoryHobs (
   IN CONST VOID  *Fdt,
   IN UINT64      ImageBase,
-  IN UINT32      ImageSize
+  IN UINT32      ImageSize,
+  OUT A05_MEMORY_RANGE  *Display
   )
 {
   A05_MEMORY_LAYOUT  Layout;
@@ -92,6 +39,11 @@ A05BuildMemoryHobs (
   Status = A05ReadMemoryLayout (Fdt, &Image, &Layout);
   if (EFI_ERROR (Status)) {
     return Status;
+  }
+
+  if (!A05ReadFramebuffer (Fdt, &Layout, Display)) {
+    Display->Base = 0;
+    Display->Size = 0;
   }
 
   for (Index = 0; Index < Layout.ExcludedCount; Index++) {
@@ -169,7 +121,8 @@ A05ConfigureQemuMmu (
   IN UINT64  FvBase,
   IN UINT32  FvSize,
   IN BOOLEAN UseQemuMmio,
-  IN BOOLEAN UsePhoneUart
+  IN BOOLEAN UsePhoneUart,
+  IN CONST A05_MEMORY_RANGE *Display
   )
 {
   EFI_PEI_HOB_POINTERS          Hob;
@@ -197,7 +150,8 @@ A05ConfigureQemuMmu (
 
   // LK can omit the framebuffer from /memory. Its explicit no-map node
   // still describes the allocation even when no RAM HOB covers the range.
-  HasFramebuffer = !UseQemuMmio && ReadFramebuffer (Fdt, &Framebuffer) &&
+  Framebuffer = *Display;
+  HasFramebuffer = !UseQemuMmio && (Framebuffer.Size != 0) &&
                    ((Framebuffer.Base >= ImageBase + ImageSize) ||
                     (Framebuffer.Base + Framebuffer.Size <= ImageBase));
   Count = 0;

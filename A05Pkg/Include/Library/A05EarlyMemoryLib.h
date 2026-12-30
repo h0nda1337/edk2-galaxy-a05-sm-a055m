@@ -19,6 +19,20 @@ typedef struct {
   UINTN             ExcludedCount;
 } A05_MEMORY_LAYOUT;
 
+/**
+  Authorize a diagnostic surface only if the LK tag and the A05 reservation
+  agree and the range is isolated from all other live allocations. Layout
+  must be the unmodified result of A05ReadMemoryLayout for this same FDT.
+  On failure leave Framebuffer untouched.
+**/
+BOOLEAN
+EFIAPI
+A05ReadFramebuffer (
+  IN CONST VOID               *Fdt,
+  IN CONST A05_MEMORY_LAYOUT  *Layout,
+  OUT A05_MEMORY_RANGE        *Framebuffer
+  );
+
 RETURN_STATUS
 EFIAPI
 A05ReadMemoryLayout (

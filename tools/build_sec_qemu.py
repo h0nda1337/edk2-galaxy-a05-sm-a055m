@@ -85,16 +85,18 @@ def main():
     content = rewrite(
         main_source.read_text(encoding="utf-8"), '#include "PrePi.h"\n',
         '#include "PrePi.h"\n\n'
-        "EFI_STATUS EFIAPI A05BuildMemoryHobs (CONST VOID *Fdt, UINT64 ImageBase, UINT32 ImageSize);\n"
-        "EFI_STATUS EFIAPI A05ConfigureQemuMmu (CONST VOID *Fdt, UINT64 ImageBase, UINT32 ImageSize, UINT64 FvBase, UINT32 FvSize, BOOLEAN UseQemuMmio, BOOLEAN UsePhoneUart);\n"
+        "#include <Library/A05EarlyMemoryLib.h>\n"
+        "EFI_STATUS EFIAPI A05BuildMemoryHobs (CONST VOID *Fdt, UINT64 ImageBase, UINT32 ImageSize, A05_MEMORY_RANGE *Display);\n"
+        "EFI_STATUS EFIAPI A05ConfigureQemuMmu (CONST VOID *Fdt, UINT64 ImageBase, UINT32 ImageSize, UINT64 FvBase, UINT32 FvSize, BOOLEAN UseQemuMmio, BOOLEAN UsePhoneUart, CONST A05_MEMORY_RANGE *Display);\n"
         "VOID BuildMemoryTypeInformationHob (VOID);\n",
     )
     content = rewrite(
         content,
         "  Status = MemoryPeim (UefiMemoryBase, FixedPcdGet32 (PcdSystemMemoryUefiRegionSize));\n"
         "  ASSERT_EFI_ERROR (Status);\n",
+        "  A05_MEMORY_RANGE Display;\n"
         "  Status = A05BuildMemoryHobs ((CONST VOID *)(UINTN)PcdGet64 (PcdDeviceTreeInitialBaseAddress),\n"
-        "                              PcdGet64 (PcdFdBaseAddress), PcdGet32 (PcdFdSize));\n"
+        "                              PcdGet64 (PcdFdBaseAddress), PcdGet32 (PcdFdSize), &Display);\n"
         "  if (EFI_ERROR (Status)) {\n"
         "    CpuDeadLoop ();\n"
         "  }\n"
@@ -102,7 +104,7 @@ def main():
         "                               PcdGet64 (PcdFdBaseAddress), PcdGet32 (PcdFdSize),\n"
         "                               PcdGet64 (PcdFvBaseAddress), PcdGet32 (PcdFvSize), "
         + ("FALSE" if args.phone else "TRUE") + ", "
-        + ("TRUE" if args.phone_uart else "FALSE") + ");\n"
+        + ("TRUE" if args.phone_uart else "FALSE") + ", &Display);\n"
         "  if (EFI_ERROR (Status)) {\n"
         "    CpuDeadLoop ();\n"
         "  }\n"

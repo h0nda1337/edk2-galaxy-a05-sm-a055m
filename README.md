@@ -18,6 +18,7 @@ Si el enlazador ELF de Windows falla, se puede usar `--wsl-elf-linker Debian` co
 ## Fuentes
 
 - [TianoCore EDK II](https://github.com/tianocore/edk2), revisión fijada en `sources.lock.json`.
+- El [port del CPH2205 del mismo autor](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/RECOVERY_DIAGNOSTICS.md#L70-L85) orientó la interpretación de `atag,videolfb`. Las direcciones y las comprobaciones de esta placa se obtuvieron del A05.
 - Código propio del proyecto en `A05Pkg`, `tools` y `tests`. El proyecto se desarrolla sin BootShim. La procedencia de los drivers se documentará al incorporarlos.
 - [Samsung Open Source Release Center](https://opensource.samsung.com/), fuente prevista para contrastar la descripción de la placa con el firmware de fábrica.
 
@@ -89,9 +90,14 @@ En un arranque de fábrica de `A055MUBUGDZB2`, el registro `SYSTEM_LAST_KMSG` de
 
 Para verificar el traspaso con el DTB de fábrica reconstruido, ejecutar `python3 tests/check_phone_dxe_trace.py RUTA_AL_FD local/board.dtb`. La prueba busca en la traza de QEMU la firma de instrucciones del controlador despachado por DXE Core. Queda pendiente observar el diagnóstico en el teléfono.
 
-DXE también escribe franjas blancas y negras en el primer MiB del framebuffer heredado si el cargador declara el panel inicializado y la dirección y el tamaño concuerdan con su reserva `no-map` del DTB. La reserva puede estar fuera de los rangos de RAM utilizable. Para comprobar las escrituras con un framebuffer sintético, ejecutar en Linux `python3 tests/check_phone_framebuffer.py RUTA_AL_FD local/board.dtb` con QEMU y `fdtput`. La prueba toma del registro de LK los 20 rangos de RAM no vacíos, la dirección de entrada del firmware (`0x40080000`), la del DTB (`0x4bc80000`) y el rango del initrd. QEMU pasa el DTB en `x0` y prueba la entrada desde EL1 y EL2. El monitor de QEMU comprueba el patrón en RAM. La visibilidad en el teléfono depende del estado del panel durante el arranque. [Protocolo de arranque AARCH64](https://docs.kernel.org/arch/arm64/booting.html)
+DXE escribe franjas blancas y negras en el primer MiB del framebuffer heredado si el [diagnóstico de pantalla](docs/pantalla.md) verifica la descripción del panel, una reserva exclusiva `no-map` y la ausencia de conflictos con RAM o MMIO. La reserva puede estar fuera de la RAM utilizable. La prueba toma del registro de LK los 20 rangos de RAM no vacíos, la dirección de entrada del firmware (`0x40080000`), la del DTB (`0x4bc80000`) y el rango del initrd. QEMU pasa el DTB en `x0` y prueba la entrada desde EL1 y EL2. [Protocolo de arranque AARCH64](https://docs.kernel.org/arch/arm64/booting.html)
 
-La prueba también se puede ejecutar sin firmware de fábrica con `python3 tests/check_phone_framebuffer.py RUTA_AL_FD --disable-uart`. Requiere `dtc`, `fdtoverlay`, `fdtput` y QEMU con Cortex-A55. El arnés de prueba mide `CurrentEL` antes de entrar en la imagen, comprueba el MiB completo y verifica una palabra de guarda a cada lado. El arnés nunca se incluye en el FD.
+La prueba requiere `dtc`, `fdtoverlay`, `fdtput` y QEMU con Cortex-A55. El primer comando usa un árbol sintético. El segundo usa el árbol de fábrica reconstruido localmente. El arnés de prueba mide `CurrentEL` antes de entrar en la imagen, comprueba el MiB completo y verifica una palabra de guarda a cada lado. También exige que DXE termine el diagnóstico en los casos que deben dejar la pantalla intacta. El arnés nunca se incluye en el FD.
+
+```sh
+python3 tests/check_phone_framebuffer.py RUTA_AL_FD --disable-uart --matrix
+python3 tests/check_phone_framebuffer.py RUTA_AL_FD local/board.dtb --disable-uart --matrix
+```
 
 El overlay de prueba `tests/fixtures/a05m-lk.dtso` reproduce las 21 entradas de RAM de LK, incluida la de tamaño cero, y sus 24 reservas. Los nombres y los 17 atributos `no-map` de esas reservas se cotejaron con los nodos de Android. Los campos de pantalla son una reconstrucción de laboratorio. El tamaño de pantalla de Android fue 720 × 1600 y LK identificó el panel `n28_ft8057s_dsi_vdo_hdp_dsbj_mantix`. QEMU no emula el panel ni la composición de MediaTek.
 
