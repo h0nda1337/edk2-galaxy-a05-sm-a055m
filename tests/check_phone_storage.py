@@ -14,6 +14,7 @@ import time
 import zlib
 
 import gpt_fixture as gpt
+from dma_cache import verify_cache
 from check_phone_framebuffer import (BASE, END, FIXTURES, expected_pixels, machine_args,
                                      make_fixture, verify_handoff, write_entry)
 from qemu_monitor import monitor
@@ -487,6 +488,9 @@ def run(folder, args, machine, entry, case, level):
                            endpoint, trace, (BASE - 4, BASE + END - 4, BASE + END))
     if args.icount:
         command.extend(["-icount", "shift=0,sleep=off"])
+    if args.cache_plugin:
+        command[command.index("-d") + 1] += ",plugin"
+        command.extend(["-plugin", str(args.cache_plugin.resolve(strict=True))])
     with subprocess.Popen(command, env=env) as proc:
         try:
             deadline = time.monotonic() + 30
@@ -519,6 +523,8 @@ def run(folder, args, machine, entry, case, level):
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {}
+                if args.cache_plugin:
+                    work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c))
                 if args.icount:
                     # At shift=0 one virtual ns corresponds to one TCG guest
                     # instruction. The counter resolution still limits precision.
@@ -550,6 +556,8 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--icount", action="store_true",
                         help="Estimate guest instructions for --case ok, not I/O or wall time")
+    parser.add_argument("--cache-plugin", type=Path,
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on emmc-verify")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
     parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify"),
@@ -564,6 +572,9 @@ def main():
     if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify"):
         parser.error("Expected an eMMC diagnostic")
     args.verify = info.profile == "emmc-verify"
+    if args.cache_plugin and (not args.verify or args.case != "ok" or args.icount or args.capture or
+                              "," in str(args.cache_plugin.resolve())):
+        parser.error("Use --cache-plugin on emmc-verify --case ok alone, with a comma-free path")
     args.gpt9 = info.profile == "emmc-gpt" or args.verify
     if args.icount and (not args.gpt9 or args.case != "ok" or not args.report or args.capture):
         parser.error("--icount needs --case ok and --report with profile 9/10, without --capture")

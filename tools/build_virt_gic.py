@@ -59,6 +59,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--msdc-model", action="store_true",
                         help="Add a synthetic read-only MSDC0 test device to the isolated emulator")
+    parser.add_argument("--plugins", action="store_true",
+                        help="Enable optional TCG instrumentation such as tests/fixtures/a05-ivac.c")
     args = parser.parse_args()
     archive = args.archive.resolve(strict=True)
     workspace = args.workspace.resolve()
@@ -76,7 +78,8 @@ def main():
     configure_source(source, args.msdc_model)
     build = workspace / "build"
     build.mkdir()
-    subprocess.run([source / "configure", *CONFIGURE], cwd=build, check=True)
+    extra = ["--enable-plugins"] if args.plugins else []
+    subprocess.run([source / "configure", *CONFIGURE, *extra], cwd=build, check=True)
     subprocess.run(["ninja", "-j", str(args.jobs), "qemu-system-aarch64"], cwd=build, check=True)
     print(build / "qemu-system-aarch64")
 

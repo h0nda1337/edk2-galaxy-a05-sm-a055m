@@ -445,6 +445,7 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf60: return s->table >> 32;
     case 0xf64: return (uint32_t)s->mair;
     case 0xf68: return s->mair >> 32;
+    case 0xf6c: return s->arena;
     default: a05_bad(s, off, 0); return 0;
     }
 }

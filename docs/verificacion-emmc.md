@@ -54,3 +54,25 @@ python3 tests/check_phone_storage.py "$fd" "$STOCK/board.dtb" \
 ```
 
 La última orden usa [el contador de instrucciones de QEMU](https://www.qemu.org/docs/master/devel/tcg-icount.html) con `shift=0`. Cada unidad de tiempo virtual de un nanosegundo representa una instrucción invitada, con el redondeo del contador ARM. El dispositivo entrega datos sintéticos sin simular la duración de la E/S real. Las estimaciones solo sirven para comparar el trabajo de CPU de dos versiones bajo la misma emulación. No miden ciclos físicos, latencia del teléfono ni MB/s de la tarjeta.
+
+## Ver qué líneas de caché recorre el binario
+
+El [complemento de QEMU](../tests/fixtures/a05-ivac.c) usa la [API de TCG](https://www.qemu.org/docs/master/devel/tcg-plugins.html) para leer el operando de cada `DC CIVAC` y `DC IVAC` ejecutado. Agrupa direcciones contiguas de 64 en 64 y distingue un salto de dirección de una barrera `DSB SY`. El [verificador de la PC](../tests/dma_cache.py) obtiene del dispositivo simulado la dirección de los descriptores. A partir del primer acceso de mantenimiento que toca esa reserva, exige la secuencia completa de listas, centinelas, datos y guardas. El complemento no modifica el firmware.
+
+Las [16 ejecuciones](results/qemu-dma-cache.json) dieron la misma secuencia de 11 679 intervalos terminados en barrera. En cada una hubo 1668 transferencias, con 2 162 944 líneas invalidadas para los datos. Incluyen cuatro referencias de 4 KiB y cuatro recorridos de 33 MiB. Una prueba de control omitió de la traza una única instrucción `DC IVAC` ejecutada y el verificador rechazó la secuencia. Esto permite detectar saltos, duplicados y barreras ausentes en el código ejecutado. La coherencia física de la memoria y el dispositivo sigue pendiente de comprobar en el A05.
+
+Para repetir el ensayo se necesita una compilación de QEMU con complementos, `cc`, `pkg-config` y los encabezados de GLib. Usar una carpeta nueva para esta compilación y el `fd` de la marca 10. La opción de traza se ejecuta por separado del contador de instrucciones.
+
+```bash
+sim="$HOME/a05-qemu-ivac"
+python3 tools/build_virt_gic.py local/qemu-10.0.13.tar.xz \
+  --workspace "$sim" --msdc-model --plugins --jobs 6
+plugin="$sim/build/a05-ivac.so"
+cc -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror \
+  -I"$sim/qemu-10.0.13/include/qemu" $(pkg-config --cflags glib-2.0) \
+  tests/fixtures/a05-ivac.c -o "$plugin" $(pkg-config --libs glib-2.0)
+python3 tests/check_phone_storage.py "$fd" "$STOCK/board.dtb" \
+  --a05-emulator "$sim/build/qemu-system-aarch64" --profile emmc-verify \
+  --case ok --cache-plugin "$plugin" --report local/cache.json
+python3 -m unittest discover -s tests -p 'test_dma_cache.py'
+```

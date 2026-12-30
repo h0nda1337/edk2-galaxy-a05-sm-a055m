@@ -1,0 +1,28 @@
+{
+  "profile": "emmc-verify",
+  "hardware_test": false,
+  "method": "QEMU 10.0.13, TCG single Cortex-A55, --case ok. Effective DC IVAC/CIVAC operands and DSB SY. No hardware cache simulation or speed measurements.",
+  "trees": [
+    "tests/fixtures/a05m-base.dts",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "inputs": {
+    "baseline RELEASE FD": "ffa9d1311bc194369c9a295524d61104e1cfbc7e8bdce0764aa22fef1db3d6f4",
+    "RELEASE FD": "57fcdba3e1fb4549e7c70cf8bb75365fe065677623dd8595965464c7594bfafa",
+    "DEBUG FD": "a7eebf409a977e45e3d20c9a142a6323b69137d29c73978b0975cab7bc5567ae",
+    "RELEASE from boot-only TAR": "57fcdba3e1fb4549e7c70cf8bb75365fe065677623dd8595965464c7594bfafa"
+  },
+  "runs_verified": 16,
+  "per_run": {
+    "line_bytes": 64,
+    "ranges_ending_in_dsb_sy": 11679,
+    "payload_ranges": 1668,
+    "payload_ivac_lines": 2162944,
+    "ivac_lines": 2178084,
+    "civac_lines": 28252
+  }
+}
