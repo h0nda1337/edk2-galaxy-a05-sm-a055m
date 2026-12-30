@@ -17,12 +17,27 @@ Hay 385 solicitudes PIO a la ventana y 1668 inicios DMA en un recorrido completo
 
 | Código | Comprobación |
 | --- | --- |
+| `DMA RESTORE` | Dirección, control o estado DMA distintos tras la restauración. Se retiene la memoria hasta el reinicio. |
 | `CHECK MEMORY`, `CHECK STATE`, `CHECK LIMIT` | Reserva de referencia, secuencia de fases o límite de la fase de comprobación |
 | `PIO MISMATCH` | Primera página distinta entre las dos lecturas por PIO |
 | `DMA MISMATCH` | Diferencia en una página de referencia de 4 KiB |
 | `DATA 1M`, `DATA 128K`, `DATA 4K` | Diferencia dentro de una solicitud completa durante la verificación previa |
 
 Los ensayos inyectan un bit incorrecto en posiciones interiores de ambas mitades de 1 MiB, de los bloques de 128 KiB y de las páginas de 4 KiB. Se ensayan también los últimos bloques de las tres filas y alteraciones en las referencias. El modelo comprueba independientemente las direcciones, la secuencia y el número de transferencias. El monitor exige la parada correspondiente sin entregar un resultado de rendimiento.
+
+## Trabajo del procesador en QEMU
+
+El [controlador](../A05Pkg/Drivers/A05Dxe/MsdcDma.c) prepara cuatro listas de descriptores al abrir la sesión. Cada petición copia la plantilla de 4 KiB, 128 KiB o la de la mitad correspondiente del bloque de 1 MiB. Se conservan las comprobaciones de rango, propiedad de la lista, guardas y finalización. Tras detener el motor se invalidan juntas cuatro líneas contiguas de 64 bytes por vuelta y se ejecuta una barrera al final. Solo se aplica al búfer reservado, con dirección alineada y tamaño múltiplo de 256. Las demás geometrías usan la [rutina de EDK II](https://github.com/tianocore/edk2/blob/2970e5699ba6267f3384ffab20f96647578aebc8/ArmPkg/Library/ArmCacheMaintenanceLib/ArmCacheMaintenanceLib.c).
+
+[Instrucciones invitadas estimadas por solicitud](results/qemu-dma-work.json), con la misma carga de 400 solicitudes por ronda y tres rondas. Se comparó [el código inicial de la marca 10](https://github.com/h0nda1337/edk2-galaxy-a05-sm-a055m/commit/a499f5a05e0c261cbae13a3189fbb69b956ba19f) con el que lleva las optimizaciones. El mismo resultado se repitió con entrada EL1 y EL2 y dos árboles de dispositivos. La imagen RELEASE extraída del TAR dio los mismos valores que su FD.
+
+| Lectura | p50 inicial | p50 optimizada | Reducción p50 | p95 inicial | p95 optimizada |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB | 139 504 | 45 440 | 67,4 % | 139 504 | 45 440 |
+| 128 KiB | 19 248 | 7 392 | 61,6 % | 19 248 | 7 408 |
+| 4 KiB | 3 024 | 2 432 | 19,6 % | 3 024 | 2 448 |
+
+La [matriz funcional](results/qemu-storage-verify.json) se ejecutó por separado con 178 casos, dos niveles de excepción, dos árboles y tres entradas (FD RELEASE, FD DEBUG y RELEASE extraído del TAR). De 2136 ejecuciones, 180 completaron la lectura, 1608 pararon en el fallo previsto y 348 rechazaron el árbol antes de acceder al controlador. Incluye fallos al reponer la dirección, el control y la configuración DMA. Las [huellas del código](results/emmc-verify-code.json) permiten comparar las secciones ejecutables de una recompilación.
 
 ## Repetir en la PC
 

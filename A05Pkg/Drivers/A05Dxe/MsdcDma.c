@@ -64,6 +64,53 @@ Fail (
   return FALSE;
 }
 
+#ifdef A05_MSDC_VERIFY
+// Templates are CPU-only. All pointers in them refer to the single
+// qualified list page and receive buffer, never to the templates.
+STATIC DESCRIPTORS  Templates[4];
+
+STATIC
+VOID
+PrepareTemplates (
+  VOID
+  );
+
+STATIC
+VOID
+InvalidatePayload (
+  IN VOID    *Buffer,
+  IN UINT32  Bytes
+  )
+{
+  UINTN  Line;
+  UINTN  End;
+
+  // Only complete, exclusively owned lines after the DMA stop barrier.
+  // Keep the platform library for any other CTR_EL0 geometry or alignment.
+  Line = (UINTN)Buffer;
+  if ((ArmDataCacheLineLength () != 64) || ((Line & 63) != 0) ||
+      (Bytes == 0) || ((Bytes & 255) != 0)) {
+    InvalidateDataCacheRange (Buffer, Bytes);
+    return;
+  }
+
+  End = Line + Bytes;
+  do {
+    __asm__ __volatile__ (
+      "dc ivac, %0\n\t"
+      "dc ivac, %1\n\t"
+      "dc ivac, %2\n\t"
+      "dc ivac, %3"
+      :
+      : "r" (Line), "r" (Line + 64), "r" (Line + 128), "r" (Line + 192)
+      : "memory"
+      );
+    Line += 256;
+  } while (Line < End);
+  ArmDataSynchronizationBarrier ();
+}
+#endif
+
 STATIC
 BOOLEAN
 Guards (
@@ -125,6 +172,9 @@ A05DmaOpen (
   List    = (DESCRIPTORS *)Allocation;
   Receive = Allocation + DATA_OFFSET;
   ZeroMem (List, SIZE_4KB);
+#ifdef A05_MSDC_VERIFY
+  PrepareTemplates ();
+#endif
   SetMem (Receive - GUARD_BYTES, GUARD_BYTES, 0xA5);
   SetMem (Receive + SIZE_1MB, GUARD_BYTES, 0x5A);
   SetMem (Receive, SIZE_1MB, 0xC3);
@@ -167,9 +217,10 @@ Describe (
   Entry->Flags |= (UINT32)(0xFF - Sum) << 8;
 }
 
-BOOLEAN
-A05DmaPrepare (
-  IN OUT A05_CARD  *Card,
+STATIC
+VOID
+FillList (
+  OUT DESCRIPTORS  *Image,
   IN VOID          *Buffer,
   IN UINT32        Bytes
   )
@@ -178,6 +229,41 @@ A05DmaPrepare (
   UINT32  Size;
   UINTN   Next;
   UINTN   Index;
+
+  ZeroMem (Image, sizeof (*Image));
+  // An unowned second general descriptor terminates the queue.
+  Describe (&Image->Head.Transfer, BIT0 | BIT1, (UINTN)&List->End, (UINTN)List->Segment, 0);
+  for (Index = 0, Offset = 0; Offset < Bytes; Index++, Offset += Size) {
+    Size = MIN (SEGMENT, Bytes - Offset);
+    Next = (Offset + Size == Bytes) ? 0 : (UINTN)&List->Segment[Index + 1];
+    Describe (&Image->Segment[Index], (Next == 0) ? BIT0 : 0, Next, (UINTN)Buffer + Offset, Size);
+  }
+}
+
+#ifdef A05_MSDC_VERIFY
+STATIC
+VOID
+PrepareTemplates (
+  VOID
+  )
+{
+  FillList (&Templates[0], Receive, SIZE_4KB);
+  FillList (&Templates[1], Receive, SIZE_128KB);
+  FillList (&Templates[2], Receive, MAX_REQUEST);
+  FillList (&Templates[3], Receive + MAX_REQUEST, MAX_REQUEST);
+}
+#endif
+
+BOOLEAN
+A05DmaPrepare (
+  IN OUT A05_CARD  *Card,
+  IN VOID          *Buffer,
+  IN UINT32        Bytes
+  )
+{
+#ifdef A05_MSDC_VERIFY
+  UINTN  Index;
+#endif
 
   if (!Card->Fast || Card->Quarantine || !Card->Verified ||
       ((Bytes != SIZE_4KB) && (Bytes != SIZE_128KB) && (Bytes != MAX_REQUEST)) ||
@@ -188,14 +274,12 @@ A05DmaPrepare (
     return Fail (Card, "DMA RANGE");
   }
 
-  ZeroMem (List, sizeof (*List));
-  // An unowned second general descriptor terminates the queue.
-  Describe (&List->Head.Transfer, BIT0 | BIT1, (UINTN)&List->End, (UINTN)List->Segment, 0);
-  for (Index = 0, Offset = 0; Offset < Bytes; Index++, Offset += Size) {
-    Size = MIN (SEGMENT, Bytes - Offset);
-    Next = (Offset + Size == Bytes) ? 0 : (UINTN)&List->Segment[Index + 1];
-    Describe (&List->Segment[Index], (Next == 0) ? BIT0 : 0, Next, (UINTN)Buffer + Offset, Size);
-  }
+#ifdef A05_MSDC_VERIFY
+  Index = (Bytes == SIZE_4KB) ? 0 : (Bytes == SIZE_128KB) ? 1 : (Buffer == Receive) ? 2 : 3;
+  CopyMem (List, &Templates[Index], sizeof (*List));
+#else
+  FillList (List, Buffer, Bytes);
+#endif
   WriteBackInvalidateDataCacheRange (List, sizeof (*List));
   // Reject a stale buffer or a missing tail even when DONE and HWO look
   // normal. These two sentinels are probes, not a checksum of the payload.
@@ -296,7 +380,11 @@ A05DmaPull (
   if ((List->Head.Transfer.Flags & BIT0) != 0) {
     return Fail (Card, "DMA OWNER");
   }
+#ifdef A05_MSDC_VERIFY
+  InvalidatePayload (Buffer, Bytes);
+#else
   InvalidateDataCacheRange (Buffer, Bytes);
+#endif
   if (!Guards (128)) {
     return Fail (Card, "DMA GUARD");
   }
@@ -333,5 +421,18 @@ A05DmaClose (
   MmioWrite32 (DMA_ADDRESS, SavedAddress);
   MmioWrite32 (DMA_CONTROL, SavedControl);
   MmioWrite32 (DMA_STATUS, SavedStatus);
+#ifdef A05_MSDC_VERIFY
+  // A completed transfer does not imply that the host accepted its saved
+  // settings. Do not recycle a descriptor page if the engine still points
+  // to it or the state of the engine is ambiguous.
+  if ((MmioRead32 (DMA_ADDRESS) != SavedAddress) ||
+      ((MmioRead32 (DMA_HIGH) & 15) != 0) ||
+      (((MmioRead32 (DMA_CONTROL) ^ SavedControl) & 0x7507U) != 0) ||
+      (((MmioRead32 (DMA_STATUS) ^ SavedStatus) & (ENGINE_ACTIVE | DESC_ENABLE)) != 0)) {
+    Card->Quarantine = TRUE;
+    Card->Failure    = "DMA RESTORE";
+    return;
+  }
+#endif
   Card->Fast = FALSE;
 }

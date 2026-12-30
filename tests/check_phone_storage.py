@@ -81,6 +81,8 @@ CLOCK_ATTEMPT = ("gated", "gated-pio", "gated-relock", "gated-undo", "gated-cmd-
                  "gated-cmd-crc", "gated-dma-crc", "gated-dma-no-stop", "gated-dma-left") + CLOCK_BLOCK
 CLOCK_NO_UNDO = ("gated-ignored", "gated-bounce", "gated-dma-no-stop", "gated-dma-left")
 
+RESTORE_STOP = ("restore-addr", "restore-ctrl", "restore-cfg")
+
 # Each case identifies the last permitted DMA start. A logical 1 MiB call
 # completes both halves before the independent byte comparison.
 VERIFY_STOP = {
@@ -108,6 +110,7 @@ def matrix(profile):
         stopped.update(gpt.STOP)
     if profile == "emmc-verify":
         stopped.update({name: result[0] for name, result in VERIFY_STOP.items()})
+        stopped.update(dict.fromkeys(RESTORE_STOP, "DMA RESTORE"))
     return passed, stopped, rejected
 
 
@@ -316,7 +319,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         raise ValueError(f"Wrong emulator or unexpected register access: {counters}")
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
-        if case in passed or case == "gated-undo":
+        if case in passed or case == "gated-undo" or case in RESTORE_STOP:
             expected_starts = 1668 if verify else 1251 if gpt9 else 417
         elif case in VERIFY_STOP:
             expected_starts = VERIFY_STOP[case][1]
@@ -333,7 +336,14 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             expected_starts = 0
         if (starts, stops, active) != (expected_starts, expected_starts, int(base == "dma-no-stop")):
             raise ValueError(f"{case}: wrong DMA lifetime: {dma} {counters} {lines}")
-        if base not in ("dma-early", "dma-no-stop", "dma-left", "dma-right"):
+        if case in RESTORE_STOP:
+            expected = (0x6100 if case == "restore-ctrl" else 0x3400,
+                        0x2002 if case == "restore-cfg" else 0x2000,
+                        addr if case == "restore-addr" else 0x51234560)
+            if (ctrl, cfg, addr) != expected or (case == "restore-addr" and
+                   (not 0x6a000000 <= addr < 0x6e000000 or addr % 4096)):
+                raise ValueError(f"{case}: wrong state after blocked restoration: {dma}")
+        elif base not in ("dma-early", "dma-no-stop", "dma-left", "dma-right"):
             if (ctrl, cfg, addr) != (0x3400, 0x2000, 0x51234560):
                 raise ValueError(f"{case}: DMA settings not restored: {dma} {lines}")
     if case in rejected:
@@ -344,6 +354,10 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             raise ValueError(f"{case}: unexpected DMA result: {lines}")
         if ext != 1 or requests != pio + starts + int(case == "dma-early") or reads != 4 + requests:
             raise ValueError(f"{case}: unexpected read after DMA failure: {counters}")
+    elif case in RESTORE_STOP:
+        if ((ext, reads, requests, config, blocks) != (1, 2057, 2053, clock[0], 8)
+                or not lines[3].endswith("BACK 0") or not lines[0].endswith(" C33 X3")):
+            raise ValueError(f"{case}: improper release of the DMA allocation: {lines} {counters}")
     elif gpt9 and case in ("round2", "round3", *VERIFY_STOP):
         if (ext, reads, requests) != (1, starts + pio + 4, starts + pio) or clock[0] != config or blocks != 7:
             raise ValueError(f"{case}: missing stop at changed reference")
@@ -531,7 +545,7 @@ def main():
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
                                     CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
-                                    tuple(VERIFY_STOP)))
+                                    tuple(VERIFY_STOP) + RESTORE_STOP))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--icount", action="store_true",

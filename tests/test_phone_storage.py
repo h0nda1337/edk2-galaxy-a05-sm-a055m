@@ -12,14 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table,
                                  matrix, verify_clock_mappings)
 import gpt_fixture as gpt
-from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_GPT, EMMC_READ
+from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_GPT, EMMC_READ, EMMC_VERIFY
 
 
 class Storage(unittest.TestCase):
     def test_published_results_match_distinct_profiles(self):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
         for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
-                                         ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT)):
+                                         ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT),
+                                         ("emmc-verify", "-verify", EMMC_VERIFY)):
             passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
@@ -37,10 +38,30 @@ class Storage(unittest.TestCase):
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
-            dma = (1251 if profile == "emmc-gpt" else 417) if suffix else 0
-            self.assertEqual(report["nominal_per_run"]["window_requests"], dma + 1 if suffix else 401)
+            dma = {"emmc-read": 0, "emmc-gpt": 1251, "emmc-verify": 1668}.get(profile, 417)
+            pio = {"emmc-read": 401, "emmc-verify": 385}.get(profile, 1)
+            self.assertEqual(report["nominal_per_run"]["window_requests"], dma + pio)
             self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
+
+    def test_dma_instruction_counts_are_emulation_only(self):
+        folder = Path(__file__).resolve().parents[1] / "docs/results"
+        work = json.loads((folder / "qemu-dma-work.json").read_text(encoding="utf-8"))
+        report = json.loads((folder / "qemu-storage-verify.json").read_text(encoding="utf-8"))
+        self.assertIs(work["hardware_test"], False)
+        self.assertEqual(work["optimized"]["firmware_sha256"], report["firmware_sha256"]["RELEASE"])
+        self.assertNotEqual(work["baseline"]["firmware_sha256"], work["optimized"]["firmware_sha256"])
+        self.assertEqual(work["runs_verified"], len(work["trees"]) * len(work["levels"]) * len(work["inputs"]))
+        for k, count in work["nominal_per_run"].items():
+            self.assertEqual(count, report["nominal_per_run"][k])
+        before, after = [work[name]["estimated_guest_instructions"] for name in ("baseline", "optimized")]
+        for size, old, new in zip((2**20, 2**17, 4096), before, after, strict=True):
+            for row in (old, new):
+                self.assertEqual(set(row), {"size", "p50", "p95"})
+                self.assertEqual(row["size"], size)
+                self.assertTrue(0 < row["p50"] <= row["p95"])
+            for q in ("p50", "p95"):
+                self.assertLess(new[q], old[q])
 
     def test_verify_replay_precedes_every_timed_round(self):
         # Synthetic timing fields. The assertions cover the independent

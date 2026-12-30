@@ -1,0 +1,70 @@
+{
+  "profile": "emmc-verify",
+  "hardware_test": false,
+  "method": "QEMU 10.0.13 TCG Cortex-A55, one CPU, -icount shift=0,sleep=off, --case ok. Estimated guest instructions per logical read only.",
+  "trees": [
+    "tests/fixtures/a05m-base.dts",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "inputs": [
+    "baseline RELEASE FD",
+    "optimized RELEASE FD",
+    "optimized RELEASE from boot-only TAR"
+  ],
+  "runs_verified": 12,
+  "nominal_per_run": {
+    "ext_csd": 1,
+    "reads": 2057,
+    "window_requests": 2053,
+    "bytes": 156276736,
+    "config_after": 3145859,
+    "blocks_after": 7,
+    "dma_starts": 1668,
+    "dma_stops": 1668
+  },
+  "baseline_commit": "a499f5a05e0c261cbae13a3189fbb69b956ba19f",
+  "baseline": {
+    "firmware_sha256": "ffa9d1311bc194369c9a295524d61104e1cfbc7e8bdce0764aa22fef1db3d6f4",
+    "estimated_guest_instructions": [
+      {
+        "size": 1048576,
+        "p50": 139504,
+        "p95": 139504
+      },
+      {
+        "size": 131072,
+        "p50": 19248,
+        "p95": 19248
+      },
+      {
+        "size": 4096,
+        "p50": 3024,
+        "p95": 3024
+      }
+    ]
+  },
+  "optimized": {
+    "firmware_sha256": "57fcdba3e1fb4549e7c70cf8bb75365fe065677623dd8595965464c7594bfafa",
+    "estimated_guest_instructions": [
+      {
+        "size": 1048576,
+        "p50": 45440,
+        "p95": 45440
+      },
+      {
+        "size": 131072,
+        "p50": 7392,
+        "p95": 7408
+      },
+      {
+        "size": 4096,
+        "p50": 2432,
+        "p95": 2448
+      }
+    ]
+  }
+}
