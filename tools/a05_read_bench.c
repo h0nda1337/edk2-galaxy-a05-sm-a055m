@@ -123,13 +123,15 @@ static uint64_t percentile(unsigned n, unsigned p)
     return samples[(n * p + 99) / 100 - 1];
 }
 
-static void run(int fd, unsigned round, unsigned size, int random)
+static void run(int fd, unsigned round, unsigned size, int random, int candidate)
 {
     unsigned n = random ? RANDOM_COUNT : LENGTH / size;
+    if (candidate)
+        n = random ? 256 : 16U * MIB / size;
     if (n > sizeof(samples) / sizeof(*samples))
         exit(1);
     check_cache(fd);
-    uint32_t page = round * 8191U;
+    uint32_t page = (candidate ? 1 : round) * 8191U;
     uint64_t sum = 0;
     uint64_t start = clock_ns();
     for (unsigned i = 0; i < n; ++i) {
@@ -164,13 +166,22 @@ static void run(int fd, unsigned round, unsigned size, int random)
 
 int main(int argc, char **argv)
 {
-    if (argc != 2 || strcmp(argv[1], "--temporary-read-test") != 0 || geteuid() == 0)
+    if (argc != 2 || geteuid() == 0)
+        return 2;
+    int candidate = strcmp(argv[1], "--candidate-read-test") == 0;
+    if (!candidate && strcmp(argv[1], "--temporary-read-test") != 0)
         return 2;
     int fd = prepare();
     for (unsigned pass = 1; pass <= ROUNDS; ++pass) {
-        run(fd, pass, MIB, 0);
-        run(fd, pass, 128U * 1024U, 0);
-        run(fd, pass, PAGE, 1);
+        // Match the diagnostic's untimed reference page and short read plan.
+        if (candidate && (pread(fd, data, PAGE, 0) != PAGE || data[0] != pattern(0) ||
+                          data[PAGE / 4 - 1] != pattern(PAGE / 4 - 1))) {
+            fprintf(stderr, "Invalid reference page\n");
+            exit(1);
+        }
+        run(fd, pass, MIB, 0, candidate);
+        run(fd, pass, 128U * 1024U, 0, candidate);
+        run(fd, pass, PAGE, 1, candidate);
     }
     if (close(fd))
         die("close reader");

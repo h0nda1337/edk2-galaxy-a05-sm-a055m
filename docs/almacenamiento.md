@@ -14,6 +14,20 @@ La medida procede de llamadas síncronas a `pread` desde el espacio de usuario d
 
 El programa crea un único archivo temporal con datos de prueba, lo desvincula antes de llenarlo y escribe 256 MiB una vez. Sincroniza el archivo y solicita descartar sus páginas. Lee con [`O_DIRECT`](https://man7.org/linux/man-pages/man2/open.2.html) y comprueba con [`mincore`](https://man7.org/linux/man-pages/man2/mincore.2.html) que no haya páginas residentes antes y después de cada recorrido. La secuencia de 4 KiB selecciona 4096 páginas distintas del área de 256 MiB en cada ronda. La caché interna de la eMMC y la planificación de Android pueden influir. El tiempo de transferencia USB queda fuera de la medición. Los valores de escritura de `dumpsys diskstats` se excluyen.
 
+## Referencia para la prueba corta de EDK II
+
+Una segunda ejecución por ADB en la misma sesión de One UI usó el recorrido corto del perfil experimental de lectura. [Nueve muestras y cálculos](results/android-emmc-read.json).
+
+| Lectura | Solicitudes por ronda | MB/s | IOPS | Mediana en µs | p95 en µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Secuencial de 1 MiB | 16 | 289,478 | 276 | 3595,769 | 3851,077 |
+| Secuencial de 128 KiB | 128 | 215,914 | 1647 | 598,770 | 654,538 |
+| Aleatoria de 4 KiB | 256 | 21,344 | 5211 | 175,154 | 232,000 |
+
+Cada ronda hace una lectura de referencia de 4 KiB fuera de la medición. Luego lee los primeros 16 MiB dos veces con tamaños distintos y, por último, 256 páginas de un área de 256 MiB. El generador de posiciones arranca con la semilla 8191 en cada ronda. Cada ronda suma 400 solicitudes cronometradas y 33 MiB. Con solo 16 solicitudes de 1 MiB, el p95 de esa fila es el máximo de cada ronda, resumido por la mediana de tres rondas.
+
+Las tablas son referencias de Android. La prueba corta mantiene tamaños, posiciones relativas, orden y profundidad de cola. F2FS, el cifrado, la zona física y el controlador dedicado de Android pueden cambiar el resultado respecto a una lectura de bloques desde UEFI. Para comparar el rendimiento interesa tanto el caudal sostenido como la distribución de los tiempos, en particular el p95 de 4 KiB.
+
 ## Repetir la medición en Android
 
 Este paso escribe temporalmente el ejecutable y los datos de prueba en `/data/local/tmp`. Requiere ADB autorizado como usuario shell, un sistema de archivos que admita lecturas directas, páginas de 4096 bytes y al menos 1 GiB libre. El lector no acepta rutas de dispositivo. El comando usa un directorio propio y no modifica el estado del cargador.
@@ -34,6 +48,8 @@ phone push local/a05-bench "$slot/bench"
 phone shell "cd $slot && chmod 700 bench && ./bench --temporary-read-test" > local/oneui.jsonl
 python3 tools/android_read_report.py local/oneui.jsonl
 ```
+
+Para repetir la prueba corta, cambia el argumento del ejecutable a `--candidate-read-test` y agrega `--candidate` al comando de Python. El analizador rechaza rondas incompletas y mezclas de ambas pruebas.
 
 ## Qué se sabe del almacenamiento
 

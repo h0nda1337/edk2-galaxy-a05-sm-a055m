@@ -29,3 +29,18 @@ class StorageReference(unittest.TestCase):
                         {"resident_pages_before_after": [0, 1]}, {"extra": "unexpected"}):
             with self.assertRaises(ValueError):
                 summarize([dict(original[0], **changes), *original[1:]])
+
+    def test_candidate_reference(self):
+        saved = json.loads((ROOT / "docs/results/android-emmc-read.json").read_text(encoding="utf-8"))
+        results = summarize(saved["samples"], candidate=True)
+        self.assertEqual(results, saved["median_of_rounds"])
+        self.assertEqual(results[0]["MB_s"], 289.478)
+        self.assertEqual(results[2]["p50_ns"], 175154)
+        self.assertEqual(results[2]["p95_ns"], 232000)
+        self.assertEqual(saved["seed_per_round"], 8191)
+        self.assertEqual(saved["untimed_reference_bytes_per_round"], 4096)
+        self.assertEqual([s["count"] for s in saved["samples"]], [16, 128, 256] * 3)
+        with self.assertRaises(ValueError):
+            summarize(saved["samples"])
+        with self.assertRaises(ValueError):
+            summarize(self.data["samples"], candidate=True)

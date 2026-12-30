@@ -1,0 +1,195 @@
+{
+  "source": "Android userspace, F2FS, direct pread",
+  "queue_depth": 1,
+  "temporary_file_bytes": 268435456,
+  "median_of_rounds": [
+    {
+      "pattern": "sequential",
+      "size": 1048576,
+      "MB_s": 289.478,
+      "MiB_s": 276.067,
+      "iops": 276.067,
+      "p50_ns": 3595769,
+      "p95_ns": 3851077,
+      "p99_ns": 3851077
+    },
+    {
+      "pattern": "sequential",
+      "size": 131072,
+      "MB_s": 215.914,
+      "MiB_s": 205.911,
+      "iops": 1647.29,
+      "p50_ns": 598770,
+      "p95_ns": 654538,
+      "p99_ns": 679307
+    },
+    {
+      "pattern": "random",
+      "size": 4096,
+      "MB_s": 21.344,
+      "MiB_s": 20.355,
+      "iops": 5210.853,
+      "p50_ns": 175154,
+      "p95_ns": 232000,
+      "p99_ns": 243770
+    }
+  ],
+  "samples": [
+    {
+      "round": 1,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 16,
+      "wall_ns": 57042846,
+      "read_ns": 57020234,
+      "min_ns": 3467077,
+      "p50_ns": 3589462,
+      "p95_ns": 3751384,
+      "p99_ns": 3751384,
+      "max_ns": 3751384,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 1,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 128,
+      "wall_ns": 77899692,
+      "read_ns": 77813460,
+      "min_ns": 587077,
+      "p50_ns": 598770,
+      "p95_ns": 654538,
+      "p99_ns": 830462,
+      "max_ns": 832616,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 1,
+      "pattern": "random",
+      "size": 4096,
+      "count": 256,
+      "wall_ns": 49759923,
+      "read_ns": 49587696,
+      "min_ns": 149231,
+      "p50_ns": 178154,
+      "p95_ns": 235923,
+      "p99_ns": 243770,
+      "max_ns": 396308,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 16,
+      "wall_ns": 58429231,
+      "read_ns": 58416844,
+      "min_ns": 3590693,
+      "p50_ns": 3605615,
+      "p95_ns": 3883692,
+      "p99_ns": 3883692,
+      "max_ns": 3883692,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 128,
+      "wall_ns": 77658153,
+      "read_ns": 77573849,
+      "min_ns": 587000,
+      "p50_ns": 599384,
+      "p95_ns": 653846,
+      "p99_ns": 679307,
+      "max_ns": 803770,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "pattern": "random",
+      "size": 4096,
+      "count": 256,
+      "wall_ns": 48343615,
+      "read_ns": 48173686,
+      "min_ns": 148077,
+      "p50_ns": 173769,
+      "p95_ns": 232000,
+      "p99_ns": 241846,
+      "max_ns": 367923,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 16,
+      "wall_ns": 57956846,
+      "read_ns": 57945155,
+      "min_ns": 3591077,
+      "p50_ns": 3595769,
+      "p95_ns": 3851077,
+      "p99_ns": 3851077,
+      "max_ns": 3851077,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 128,
+      "wall_ns": 77703385,
+      "read_ns": 77618697,
+      "min_ns": 589538,
+      "p50_ns": 598462,
+      "p95_ns": 655077,
+      "p99_ns": 673846,
+      "max_ns": 800923,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "pattern": "random",
+      "size": 4096,
+      "count": 256,
+      "wall_ns": 49128231,
+      "read_ns": 48963702,
+      "min_ns": 148846,
+      "p50_ns": 175154,
+      "p95_ns": 231692,
+      "p99_ns": 244077,
+      "max_ns": 598769,
+      "resident_pages_before_after": [
+        0,
+        0
+      ]
+    }
+  ],
+  "profile": "emmc-read",
+  "untimed_reference_bytes_per_round": 4096,
+  "seed_per_round": 8191
+}
