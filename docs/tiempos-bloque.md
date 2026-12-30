@@ -30,6 +30,34 @@ Se plantea un cálculo condicional. Si se conservaran los intervalos de bloque d
 
 En escritura de 1 MiB, el p95 del bloque ya excede el objetivo de 6015,077 µs. Con 16 muestras el p95 de cada ronda es su máximo. Las tres rondas muestran por qué acelerar únicamente la preparación de la llamada podría resultar insuficiente. La prueba describe un escenario de One UI. La espera eléctrica, la planificación del controlador y el tiempo de la tarjeta están mezclados en el intervalo. La medición del firmware en el teléfono sigue pendiente.
 
+## Reproducción con el temporizador de P14
+
+El [ensayo AArch64](../tests/check_read_replay.py) enlaza el objeto RELEASE de [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) y su biblioteca de impresión con un contador y una interfaz de bloques simulados. Se comprueba la sección de código del controlador frente al FD. Se usó una cabecera sintética de HS400 para poder auditar la aritmética a la velocidad de referencia. **Ninguna de estas cifras mide el rendimiento de EDK II en el teléfono.**
+
+El [informe](results/qemu-read-replay.json) identifica las tres entradas por SHA-256 con saltos de línea LF. Las 3600 llamadas proceden del [control EROFS sin rastreo](results/android-system-read.jsonl) y las dos trazas de lectura de la tabla anterior. Se conservan la duración de cada llamada y el tiempo total de cada fila. El modelo acumula el tiempo restante al final de la fila. Otras dos secuencias reutilizan solo los 2400 intervalos de bloque, sin tiempo adicional. En cada lectura de 1 MiB con dos solicitudes, ese intervalo empieza en el primer envío y termina en la última finalización. Se cuenta una sola vez la parte común.
+
+El contador supuesto es el de [13 MHz medido desde Android](results/android-counter.json). Para cada duración en nanosegundos se busca el número entero de pulsos más cercano. Se exige una diferencia estrictamente inferior a 1 ns, compatible con el redondeo de los dos extremos. El temporizador convierte luego los pulsos a latencias redondeando hacia arriba y el caudal hacia abajo, igual que en el panel. Por eso el margen por llamada puede diferir ligeramente del cálculo anterior en ns.
+
+| Intervalos de bloque | 1 MiB | 128 KiB | 4 KiB |
+| --- | ---: | ---: | ---: |
+| F2FS, pulsos por llamada | +2760 | +1049 | +917 |
+| Indicador que limita F2FS | Caudal | p95 | p95 |
+| EROFS, pulsos por llamada | −1224 | −1581 | +862 |
+| Indicador que limita EROFS | p95 | p95 | Caudal |
+
+En EROFS los dos tamaños secuenciales ya exceden el p95 de referencia en unos 94 y 122 µs antes de añadir trabajo de software. Si se repiten esos intervalos, reducir solo el tiempo que rodea la E/S será insuficiente. El controlador de EDK II puede tener otros intervalos de servicio. La comparación física debe conservar los tres límites y las verificaciones de datos.
+
+En las cuatro filas con margen positivo se repitió el ensayo añadiendo ese coste constante a cada operación y después un pulso más, unos 77 ns. El [comparador](../tools/compare_emmc_read.py) aceptó el primer caso y rechazó el segundo en las cuatro filas. El campo `boundary_meets_target` registra ambos resultados en ese orden. Las filas que ya excedían la meta conservaron sus tiempos. Los ensayos usan las mismas trazas en nueve secuencias y no envían comandos a una tarjeta.
+
+Para repetir la prueba con el [árbol de compilación de P14](observacion-emmc.md#ensayos-reproducibles-sin-teléfono), se requiere `aarch64-linux-gnu-gcc` con bibliotecas estáticas y `qemu-aarch64`. Las pruebas unitarias de la última línea solo necesitan Python 3.10 o posterior. La huella del FD puede variar en otro directorio de compilación. Para comparar los tiempos entre compilaciones se pueden cotejar los campos `sources` tras verificar el código del controlador.
+
+```sh
+mkdir -p local
+python3 tests/check_read_replay.py "$rel" --edk2 "$EDK2" > local/replay.json
+diff -u docs/results/qemu-read-replay.json local/replay.json
+python3 -m unittest discover -s tests -p 'test_read_replay.py'
+```
+
 ## Comprobación local
 
 Se pueden recalcular las tablas sin teléfono, archivos del firmware ni bibliotecas externas con Python 3.10 o posterior. Los registros solo contienen medidas de las llamadas elegidas. Cada elemento de `calls` empieza con la duración de la llamada y sigue con una o más ternas de bytes, instante de envío y finalización. Ambos instantes son nanosegundos desde el inicio de esa misma llamada. Se unen los intervalos en orden, evitando contar dos veces el tiempo común. Los percentiles de componentes distintos se calculan por separado y en general no se pueden sumar.

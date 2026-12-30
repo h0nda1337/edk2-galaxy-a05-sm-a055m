@@ -1,0 +1,256 @@
+{
+  "hardware_test": false,
+  "profile": "emmc-observe",
+  "firmware_sha256": "09838db481df4303a7837920e9cd6cdef77051f25e19c65639516c4fb02187d0",
+  "input": "Saved One UI intervals with synthetic Block I/O and link header",
+  "synthetic_panel_header": "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3",
+  "assumed_counter_hz": 13000000,
+  "device_commands": 0,
+  "sources": {
+    "android-system-read": {
+      "jsonl_sha256": "64ce4e1cbed8f1a76113856c9cf2d63e707a1d48923a5ce75f566dc867533a37",
+      "calls": [
+        {
+          "size": 1048576,
+          "calls": 48,
+          "median_wall_ticks": 1937016,
+          "p50_ticks": 87432,
+          "p95_ticks": 176809,
+          "margin_ticks_per_call": {
+            "rate": -73974,
+            "p50": -40688,
+            "p95": -126745
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -126745
+        },
+        {
+          "size": 131072,
+          "calls": 384,
+          "median_wall_ticks": 2930988,
+          "p50_ticks": 26781,
+          "p95_ticks": 30180,
+          "margin_ticks_per_call": {
+            "rate": -15007,
+            "p50": -18997,
+            "p95": -21672
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -21672
+        },
+        {
+          "size": 4096,
+          "calls": 768,
+          "median_wall_ticks": 618267,
+          "p50_ticks": 2383,
+          "p95_ticks": 3316,
+          "margin_ticks_per_call": {
+            "rate": 79,
+            "p50": -106,
+            "p95": -300
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -300
+        }
+      ]
+    },
+    "oneui-trace-system": {
+      "jsonl_sha256": "805e1cfac3b93687f0ab6d4979bf073ff724f8a5449e7d22b5b18975ca4b359a",
+      "calls": [
+        {
+          "size": 1048576,
+          "calls": 48,
+          "median_wall_ticks": 1768140,
+          "p50_ticks": 122151,
+          "p95_ticks": 132219,
+          "margin_ticks_per_call": {
+            "rate": -63419,
+            "p50": -75407,
+            "p95": -82155
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -82155
+        },
+        {
+          "size": 131072,
+          "calls": 384,
+          "median_wall_ticks": 2341736,
+          "p50_ticks": 19967,
+          "p95_ticks": 24463,
+          "margin_ticks_per_call": {
+            "rate": -10404,
+            "p50": -12183,
+            "p95": -15955
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -15955
+        },
+        {
+          "size": 4096,
+          "calls": 768,
+          "median_wall_ticks": 684237,
+          "p50_ticks": 2581,
+          "p95_ticks": 3624,
+          "margin_ticks_per_call": {
+            "rate": -179,
+            "p50": -304,
+            "p95": -608
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -608
+        }
+      ],
+      "block_span_only": [
+        {
+          "size": 1048576,
+          "calls": 48,
+          "median_wall_ticks": 763101,
+          "p50_ticks": 47196,
+          "p95_ticks": 51288,
+          "margin_ticks_per_call": {
+            "rate": -604,
+            "p50": -452,
+            "p95": -1224
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -1224
+        },
+        {
+          "size": 131072,
+          "calls": 384,
+          "median_wall_ticks": 1087997,
+          "p50_ticks": 8675,
+          "p95_ticks": 10089,
+          "margin_ticks_per_call": {
+            "rate": -609,
+            "p50": -891,
+            "p95": -1581
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -1581
+        },
+        {
+          "size": 4096,
+          "calls": 768,
+          "median_wall_ticks": 417894,
+          "p50_ticks": 1403,
+          "p95_ticks": 2132,
+          "margin_ticks_per_call": {
+            "rate": 862,
+            "p50": 874,
+            "p95": 884
+          },
+          "limiting": "rate",
+          "minimum_margin_ticks": 862,
+          "boundary_meets_target": [
+            true,
+            false
+          ]
+        }
+      ]
+    },
+    "oneui-trace-read": {
+      "jsonl_sha256": "1acb2fd69360058a142a853faca6b9528e3ccdf8a51062308b0217b0bea11ef7",
+      "calls": [
+        {
+          "size": 1048576,
+          "calls": 48,
+          "median_wall_ticks": 765061,
+          "p50_ticks": 47348,
+          "p95_ticks": 50068,
+          "margin_ticks_per_call": {
+            "rate": -727,
+            "p50": -604,
+            "p95": -4
+          },
+          "limiting": "rate",
+          "minimum_margin_ticks": -727
+        },
+        {
+          "size": 131072,
+          "calls": 384,
+          "median_wall_ticks": 1032285,
+          "p50_ticks": 8008,
+          "p95_ticks": 8755,
+          "margin_ticks_per_call": {
+            "rate": -173,
+            "p50": -224,
+            "p95": -247
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -247
+        },
+        {
+          "size": 4096,
+          "calls": 768,
+          "median_wall_ticks": 619376,
+          "p50_ticks": 2235,
+          "p95_ticks": 3019,
+          "margin_ticks_per_call": {
+            "rate": 75,
+            "p50": 42,
+            "p95": -3
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": -3
+        }
+      ],
+      "block_span_only": [
+        {
+          "size": 1048576,
+          "calls": 48,
+          "median_wall_ticks": 709271,
+          "p50_ticks": 43955,
+          "p95_ticks": 45200,
+          "margin_ticks_per_call": {
+            "rate": 2760,
+            "p50": 2789,
+            "p95": 4864
+          },
+          "limiting": "rate",
+          "minimum_margin_ticks": 2760,
+          "boundary_meets_target": [
+            true,
+            false
+          ]
+        },
+        {
+          "size": 131072,
+          "calls": 384,
+          "median_wall_ticks": 868996,
+          "p50_ticks": 6719,
+          "p95_ticks": 7459,
+          "margin_ticks_per_call": {
+            "rate": 1102,
+            "p50": 1065,
+            "p95": 1049
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": 1049,
+          "boundary_meets_target": [
+            true,
+            false
+          ]
+        },
+        {
+          "size": 4096,
+          "calls": 768,
+          "median_wall_ticks": 384775,
+          "p50_ticks": 1344,
+          "p95_ticks": 2099,
+          "margin_ticks_per_call": {
+            "rate": 991,
+            "p50": 933,
+            "p95": 917
+          },
+          "limiting": "p95",
+          "minimum_margin_ticks": 917,
+          "boundary_meets_target": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  }
+}

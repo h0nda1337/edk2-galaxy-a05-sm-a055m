@@ -18,6 +18,8 @@ from inspect_fd import inspect_fd
 from qd1_limits import COUNTER, NS, counter_hz, limits
 
 BEGIN, COUNTER_READ, BLOCK, END, PREPARE, COMPARE = range(6)
+# Synthetic link fields for timer-only runs, never read from a device.
+OBSERVE_HEADER = "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3"
 PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"),
             "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99"),
             "qemu-overlap": ("Overlap", " S99"), "emmc-observe": ("Observe", " S99")}
@@ -77,8 +79,11 @@ def panel_row(label, values, hz, row):
     return f"{label} {rate // 1000}.{rate % 1000:03} MB/S P50 {ns[0]} P95 {ns[1]} NS"
 
 
-def trace(profile, hz, target=None, fault=None):
+def trace(profile, hz, target=None, fault=None, *, recorded=None):
     """Generate every expected timer and Block I/O call, in order, including untimed probes."""
+    if recorded is not None and (profile != "emmc-observe" or target is not None
+                                 or fault is not None or len(recorded) != 9):
+        raise ValueError("Recorded replay needs nine P14 rows without synthetic faults")
     data, output = bytearray(), []
     rng = random.Random(8191)
     # Include a 64-bit wrap inside the first timed transfer.
@@ -110,7 +115,14 @@ def trace(profile, hz, target=None, fault=None):
             output.append(f"1 ROUND {turn + 1}/3  {LABELS[i]}")
             if fault in ("bad-frequency", "high-frequency"):
                 return finish()
-            times, wall = observations(row, i, target, turn, rng)
+            if recorded is None:
+                times, wall = observations(row, i, target, turn, rng)
+            else:
+                times, wall = recorded[3*turn + i]
+                if (len(times) != row["count"] or type(wall) is not int
+                        or not all(type(t) is int and 0 < t <= hz for t in times)
+                        or not sum(times) <= wall <= 4*hz or now - start + wall > 12*hz):
+                    raise ValueError("Bad replay duration or number of calls")
             samples[i].append((times, wall))
             tick = now
             if staged:
@@ -146,17 +158,19 @@ def trace(profile, hz, target=None, fault=None):
                 return finish()
     header = "A05 EMMC 122142720 58.2 GIB HS400 DMA QD1 T57 V00" + PROFILES[profile][1] + " X3"
     if profile == "emmc-observe":
-        header = "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3"
+        header = OBSERVE_HEADER
     panel = [panel_row(LABELS[i], samples[i], hz, rows[i]) for i in range(3)]
     if profile == "emmc-observe":
         from audit_emmc_read import audit
         panel[2] += f" F{hz:08X}"
         report = audit([header, *panel])
         if (report["counter_hz"] != hz or report["counter_source"] != "P14 transcript"
-                or not report["passes_checks"] or report["meets_read_targets_if_confirmed"] != (target is None)):
+                or not report["passes_checks"]
+                or (recorded is None and report["meets_read_targets_if_confirmed"] != (target is None))):
             raise ValueError(f"Counter audit failed on the expected panel: {report}")
     verdicts = compare([header, *panel])["rows"]
-    if [i for i, r in enumerate(verdicts) if not r["meets_read_target"]] != ([] if not target else [target[0]]):
+    failed = [i for i, r in enumerate(verdicts) if not r["meets_read_target"]]
+    if recorded is None and failed != ([] if not target else [target[0]]):
         raise ValueError(f"Expected a one-tick change to affect only its own row: {target}")
     output.extend(f"{i + 1} {s}" for i, s in enumerate(panel))
     return finish()
