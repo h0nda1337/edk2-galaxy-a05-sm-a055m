@@ -113,12 +113,15 @@ El overlay de prueba `tests/fixtures/a05m-lk.dtso` reproduce las 21 entradas de 
 
 ## Verificar paquetes en la PC
 
-Para reproducir el empaquetado sin conectar el teléfono, extraer el `boot.img` original del AP de la misma versión y mantener las imágenes fuera del repositorio.
+El [control de paquetes](docs/paquetes.md) trabaja sin USB. Usar el perfil mínimo recién compilado sin UART y el `boot.img` original del AP de la misma versión. Mantener todos los archivos de Samsung fuera del repositorio.
 
 ```sh
+python tools/inspect_fd.py RUTA_AL_FD
 python tools/package_boot_v4.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD --output local/boot-lab.img
 python tools/package_boot_tar.py --boot local/boot-lab.img --output local/AP-lab-boot.tar
 python tools/package_boot_tar.py --boot local/stock/boot.img --output local/AP-stock-boot.tar
+python tools/check_boot_pair.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD \
+  --diagnostic local/AP-lab-boot.tar --restore local/AP-stock-boot.tar
 ```
 
 Cada TAR generado por el proyecto contiene solo `boot.img`. El AP completo de fábrica de TCE `A055MUBUGDZB2` también contiene `userdata.img.lz4`. El SHA-256 del `boot.img` original es `40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4`.

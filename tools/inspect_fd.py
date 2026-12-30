@@ -1,0 +1,197 @@
+"""Inspect only the native A05 Image/PI layout produced by GalaxyA05.fdf."""
+
+import argparse
+from dataclasses import dataclass
+import hashlib
+import lzma
+from pathlib import Path
+import struct
+from uuid import UUID
+
+FD_SIZE = 0x300000
+FV_OFFSET = 0x80000
+FFS2 = UUID("8C8CE578-8A3D-4F1C-9935-896185C32DD3")
+SEC = UUID("AB7E6932-3B55-40F2-BEAA-6D38CDC84B74")
+FV_IMAGE = UUID("5A45E59A-5863-493D-8CFD-BB44469306FC")
+LZMA = UUID("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
+DXE_VOLUME = UUID("A9C4BEEF-8670-4B9D-99C9-E0FCA5D26909")
+# Keep this list independent of the FDF. An additional driver is a profile change.
+MINIMAL = {
+    "DxeCore": "d6a2cb7f-6a18-4e2f-b43b-9920a733700a",
+    "PcdDxe": "80cf7257-87ab-47f9-a3fe-d50b76d89541",
+    "DevicePathDxe": "9b680fce-ad6b-4f3a-b60b-f59899003443",
+    "ArmCpuDxe": "b8d9777e-d72a-451f-9bdb-bafb52a68415",
+    "SecurityStubDxe": "f80697e9-7fd6-4665-8646-88e33ef71dfc",
+    "A05Dxe": "56a9c7b0-cbf5-4d2b-ab37-fb62e0fe86b8",
+}
+SERVICES = {
+    "RuntimeDxe": "b601f8c4-43b7-4784-95b1-f4226cb40cee",
+    "VariableRuntimeDxe": "cbd2e4d5-7068-4ff5-b462-9822b4ad8d60",
+    "CapsuleRuntimeDxe": "42857f0a-13f2-4b21-8a23-53d3f714b840",
+    "MonotonicCounterRuntimeDxe": "ad608272-d07f-4964-801e-7bd3b7888652",
+    "ResetSystemRuntimeDxe": "4b28e4c7-ff36-4e10-93cf-a82159e777c5",
+    "RealTimeClock": "b336f62d-4135-4a55-ae4e-4971bbf0885d",
+    "Metronome": "c8339973-a563-4561-b858-d8476f9defc4",
+    "ArmGicDxe": "de371f7c-dec4-4d21-adf1-593abcc15882",
+    "ArmTimerDxe": "49ea041e-6752-42ca-b0b1-7344fe2546b7",
+    "WatchdogTimer": "f099d67f-71ae-4c36-b2a3-dceb0eb2b7d8",
+    "A05Bds": "afde6019-0cd6-4cbe-b600-496b90148939",
+    "A05SelfTest": "4be23f64-5504-42b3-8dd6-6490b42efca5",
+}
+
+
+@dataclass(frozen=True)
+class Firmware:
+    profile: str
+    sec_entry: int
+    modules: tuple[str, ...]
+    sha256: str
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def guid(data, start=0):
+    return UUID(bytes_le=data[start:start + 16])
+
+
+def sections(data, base=0):
+    pos = 0
+    while pos < len(data):
+        require(pos + 4 <= len(data), "Short PI section header")
+        size = int.from_bytes(data[pos:pos + 3], "little")
+        end = pos + size
+        require(4 <= size < 0xffffff and end <= len(data), "Invalid PI section size")
+        yield data[pos + 3], base + pos + 4, data[pos + 4:end]
+        pos = (end + 3) & ~3
+
+
+def files(volume, inner=False):
+    require(len(volume) >= 120 and volume[40:44] == b"_FVH" and guid(volume, 16) == FFS2,
+            "Expected an FFS2 firmware volume")
+    require(struct.unpack_from("<Q", volume, 32)[0] == len(volume), "FV size mismatch")
+    length, _, ext, reserved, revision = struct.unpack_from("<HHHBB", volume, 48)
+    require((length, ext, reserved, revision) == (72, 96 if inner else 0, 0, 2),
+            "Unexpected FV header layout")
+    require(not sum(struct.unpack_from("<36H", volume)) % 65536, "FV header checksum mismatch")
+    blocks, block_size, terminator = struct.unpack_from("<IIQ", volume, 56)
+    require(blocks * block_size == len(volume) and block_size == (64 if inner else 4096)
+            and not terminator, "Unexpected FV block map")
+    if inner:
+        require(guid(volume, ext) == DXE_VOLUME and struct.unpack_from("<I", volume, ext + 16)[0] == 20,
+                "Unknown embedded DXE volume")
+    pos = length
+    while pos + 24 <= len(volume) and volume[pos:pos + 24] != b"\xff" * 24:
+        header = volume[pos:pos + 24]
+        size = int.from_bytes(header[20:23], "little")
+        end = pos + size
+        require(header[23] == 0xf8 and header[17] == 0xaa and header[19] in (0, 0x28)
+                and (sum(header) - header[17] - header[23]) % 256 == 0,
+                "FFS header or checksum mismatch")
+        require(24 <= size < 0xffffff and end <= len(volume), "Invalid FFS length")
+        if header[18] == 0xf0:
+            require(pos == 72 and end == (116 if inner else 0xfe8), "Unexpected FFS padding")
+        else:
+            yield guid(header), header[18], list(sections(volume[pos + 24:end], pos + 24))
+        pos = (end + 7) & ~7
+        require(volume[end:pos] == b"\xff" * (pos - end), "Invalid FFS alignment padding")
+    require(volume[pos:] == b"\xff" * (len(volume) - pos), "Trailing data in FV")
+
+
+def check_entry(volume, parts):
+    require([tag for tag, _, _ in parts] == [0x19, 0x12], "Expected SEC TE after alignment")
+    _, offset, te = parts[1]
+    require(len(te) >= 80 and te[:4] == b"VZd\xaa", "Expected ARM64 TE image")
+    count, subsystem, stripped, entry, _, image_base = struct.unpack_from("<BBHIIQ", te, 4)
+    require(count and 40 + count * 40 <= len(te) and subsystem == 11 and stripped >= 40,
+            "Unexpected TE header")
+    start = offset + 40 - stripped
+    require(image_base == FV_OFFSET + start, "Wrong SEC linked base")
+    insn, = struct.unpack_from("<I", volume)
+    require(insn >> 26 == 5 and (insn & 0x03ffffff) * 4 == start + entry,
+            "FV branch misses TE entry")
+    require(te[40:46] == b".text\0", "Missing SEC text section")
+    virtual, size, raw = struct.unpack_from("<III", te, 52)
+    require(raw == virtual and raw <= entry < raw + size and start + raw + size <= offset + len(te)
+            and struct.unpack_from("<I", te, 76)[0] & 0x20000000, "SEC entry outside executable section")
+    return FV_OFFSET + start + entry
+
+
+def unpack_dxe(parts):
+    require(len(parts) == 1 and parts[0][0] == 2, "Expected guided DXE section")
+    section = parts[0][2]
+    require(len(section) > 33 and guid(section) == LZMA
+            and struct.unpack_from("<HH", section, 16) == (24, 1), "Expected PI LZMA section")
+    limit = 8 << 20
+    size, = struct.unpack_from("<Q", section, 25)
+    require(0 < size <= limit, "DXE expansion outside the A05 profile")
+    try:
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
+        data = decoder.decompress(section[20:], max_length=size + 1)
+    except lzma.LZMAError as error:
+        raise ValueError("Corrupt DXE compression") from error
+    require(decoder.eof and not decoder.unused_data and len(data) == size,
+            "Truncated or trailing LZMA data")
+    nested = list(sections(data))
+    require([tag for tag, _, _ in nested] == [0x19, 0x17], "Expected an aligned DXE FV")
+    return nested[1][2]
+
+
+def check_modules(volume, expected):
+    names = []
+    for file_id, kind, parts in files(volume, inner=True):
+        tags = [tag for tag, _, _ in parts]
+        require(tags.count(0x10) == 1 and tags.count(0x15) == 1 and
+                set(tags) <= {0x10, 0x13, 0x15, 0x19}, "Unexpected executable section")
+        name = parts[tags.index(0x15)][2].decode("utf-16le").removesuffix("\0")
+        expected_kind = {"DxeCore": 5, "A05SelfTest": 9}.get(name, 7)
+        require(expected.get(name) == str(file_id) and kind == expected_kind,
+                f"Unexpected module or type for {name!r}")
+        image = parts[tags.index(0x10)][2]
+        require(len(image) >= 64 and image[:2] == b"MZ", f"Missing {name} DOS header")
+        pe, = struct.unpack_from("<I", image, 60)
+        require(image[pe:pe + 6] == b"PE\0\0d\xaa" and image[pe + 24:pe + 26] == b"\x0b\x02",
+                f"{name} is not ARM64 PE32+")
+        names.append(name)
+    require(names == list(expected), "Missing, duplicate or reordered DXE modules")
+    return tuple(names)
+
+
+def inspect_fd(image):
+    require(len(image) == FD_SIZE, "Unexpected A05 FD size")
+    start = struct.pack("<II6Q4sI", 0x10000001, 0x1401ffff, FV_OFFSET, FD_SIZE,
+                        0, 0, 0, 0, b"ARM\x64", 0)
+    require(image[:64] == start, "Invalid Linux arm64 entry or header")
+    require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
+    services, level, uart = image[69:72]
+    require(services in (0, 1) and uart in (0, 1) and level <= 2 and
+            (not level or (services and not uart)), "Invalid profile combination")
+    require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
+    profile = f"qemu-el{level}" if level else ("board" if services else "minimal")
+    if uart:
+        profile += "-uart"
+    volume = image[FV_OFFSET:]
+    outer = list(files(volume))
+    require([(key, kind) for key, kind, _ in outer] == [(SEC, 3), (FV_IMAGE, 11)],
+            "Unexpected SEC volume contents")
+    entry = check_entry(volume, outer[0][2])
+    modules = check_modules(unpack_dxe(outer[1][2]), MINIMAL | SERVICES if services else MINIMAL)
+    return Firmware(profile, entry, modules, hashlib.sha256(image).hexdigest())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("firmware", type=Path)
+    args = parser.parse_args()
+    try:
+        result = inspect_fd(args.firmware.read_bytes())
+    except ValueError as error:
+        parser.error(str(error))
+    print(f"Profile {result.profile}, SEC at FD+{result.sec_entry:#x}, SHA-256 {result.sha256}")
+    print("DXE modules", ", ".join(result.modules))
+
+
+if __name__ == "__main__":
+    main()

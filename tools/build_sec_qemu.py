@@ -194,6 +194,13 @@ def main():
         cwd=workspace, env=env, check=True,
     )
     result = workspace / "Build" / output / f"{target}_GCC" / "FV" / image
+    if args.phone:
+        from inspect_fd import inspect_fd
+        expected = (args.services or "minimal") + ("-uart" if args.phone_uart else "")
+        report = inspect_fd(result.read_bytes())
+        if report.profile != expected:
+            parser.error(f"Requested {expected}, built {report.profile}")
+        print(f"Checked {report.profile}, {len(report.modules)} DXE modules, SHA-256 {report.sha256}")
     print(result.resolve(strict=True))
 
 

@@ -29,6 +29,7 @@ CPU = "cortex-a55"
 SPLIT_CASES = ("split", "uninitialized", "missing-panel-flag")
 TAG_CASES = ("bad-tag", "short-tag", "oversize-tag", "wrong-endian",
              "bad-base", "high-base", "panel-absent", "bad-size")
+UART_REJECT_CASES = ("uart-disabled", "uart-missing", "uart-shifted", "uart-short")
 REJECT_CASES = ("wrong-board", "no-low-bank", "reserved-pool", "bad-magic", "oversize-dtb",
                 "gic-in-pool", "overlap-banks", "wrapping-bank", "unaligned-bank")
 PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu",
@@ -213,6 +214,14 @@ def configure_case(path, case):
             elif case == "oversize-tag":
                 tag += bytes(4)
             put("/chosen", "atag,videolfb", *tag.hex(" ").split(), kind="bx")
+    elif case in UART_REJECT_CASES:
+        uart = "/serial@11002000"
+        if case == "uart-disabled":
+            put(uart, "status", "disabled", kind="s")
+        elif case == "uart-missing":
+            subprocess.run(["fdtput", "-r", path, uart], check=True)
+        else:
+            put(uart, "reg", "0", "11002004" if case == "uart-shifted" else "11002000", "0", "ffc")
     elif case == "no-reservation":
         subprocess.run(["fdtput", "-r", path, RESERVATION], check=True)
     elif case == "no-map-missing":
@@ -264,7 +273,7 @@ def configure_case(path, case):
 
 def run_case(directory, firmware, fixture, machine_dtb, entry, case, level, *,
              services=False, reject=False, emulator="qemu-system-aarch64", prefix_size=0):
-    reject = reject or case in REJECT_CASES
+    reject = reject or case in REJECT_CASES + UART_REJECT_CASES
     endpoint = directory / f"qmp-{case}-{level}"
     trace = endpoint.with_suffix(".log")
     if prefix_size and (level != 1 or not 0 < prefix_size <= 4096 or prefix_size % 4):
@@ -305,9 +314,13 @@ def main():
     parser.add_argument("--disable-uart", action="store_true",
                         help="Mark UART0 disabled in the test device tree.")
     parser.add_argument("--matrix", action="store_true", help="Exercise split and unsafe inputs too.")
+    parser.add_argument("--uart-negative", action="store_true",
+                        help="Only malformed UART inputs for the separate --phone-uart build")
     args = parser.parse_args()
+    if args.uart_negative and (args.matrix or args.disable_uart):
+        parser.error("--uart-negative runs separately")
     firmware = args.firmware.resolve(strict=True)
-    cases = ["native"]
+    cases = list(UART_REJECT_CASES) if args.uart_negative else ["native"]
     if args.matrix:
         cases.extend([*SPLIT_CASES, *TAG_CASES,
                       "no-reservation", "no-map-missing", "disabled", "reusable",

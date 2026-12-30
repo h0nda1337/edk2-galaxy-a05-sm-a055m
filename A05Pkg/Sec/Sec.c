@@ -87,6 +87,32 @@ A05RelocateSec (
   return RETURN_SUCCESS;
 }
 
+STATIC
+BOOLEAN
+CheckUart (
+  IN CONST VOID               *Fdt,
+  IN CONST A05_PLATFORM_MMIO  *Mmio
+  )
+{
+  INT32         Uart;
+  INT32         Size;
+  CONST UINT32  *Reg;
+
+  if (!Mmio->UartPresent[0] || (FdtAddressCells (Fdt, 0) != 2) || (FdtSizeCells (Fdt, 0) != 2)) {
+    return FALSE;
+  }
+
+  // Page rounding must not hide a shifted or partial serial port.
+  Uart = FdtPathOffset (Fdt, "/serial@11002000");
+  if (Uart < 0) {
+    return FALSE;
+  }
+
+  Reg = FdtGetProp (Fdt, Uart, "reg", &Size);
+  return (Reg != NULL) && (Size == 4 * sizeof (UINT32)) && ((Reg[0] | Reg[2]) == 0) &&
+         (Fdt32ToCpu (Reg[1]) == 0x11002000) && (Fdt32ToCpu (Reg[3]) == SIZE_4KB);
+}
+
 UINT64
 EFIAPI
 A05SelectPool (
@@ -123,6 +149,10 @@ A05SelectPool (
   // Reject conflicting MMIO before selecting a stack, even if that
   // particular address won't be used by a driver in this image.
   if (RETURN_ERROR (A05ReadPlatformMmio (Fdt, &Mmio))) {
+    return 0;
+  }
+
+  if (FeaturePcdGet (PcdA05UartEnabled) && !CheckUart (Fdt, &Mmio)) {
     return 0;
   }
 
