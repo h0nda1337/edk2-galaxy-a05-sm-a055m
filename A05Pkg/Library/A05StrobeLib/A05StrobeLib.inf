@@ -1,0 +1,17 @@
+[Defines]
+  INF_VERSION    = 0x0001001B
+  BASE_NAME      = A05StrobeLib
+  FILE_GUID      = 4D8F9CAD-BA28-4588-8F4D-6D2E486B2334
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 0.1
+  LIBRARY_CLASS  = A05StrobeLib
+
+[Sources]
+  A05StrobeLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib

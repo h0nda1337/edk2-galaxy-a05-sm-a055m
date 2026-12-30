@@ -11,12 +11,15 @@
   RamTest.h
   RamWrite.c
   RamWrite.h
+  StrobeTest.c
+  StrobeTest.h
 
 [Packages]
   MdePkg/MdePkg.dec
   A05Pkg/A05Pkg.dec
 
 [LibraryClasses]
+  A05StrobeLib
   BaseLib
   BaseMemoryLib
   PrintLib

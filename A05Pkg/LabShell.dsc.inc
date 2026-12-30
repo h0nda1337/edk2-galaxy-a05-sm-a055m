@@ -1,5 +1,6 @@
 # QEMU only. The console uses the virtual PL011, never a MediaTek UART.
 [LibraryClasses]
+  A05StrobeLib|A05Pkg/Library/A05StrobeLib/A05StrobeLib.inf
   PL011UartLib|ArmPlatformPkg/Library/PL011UartLib/PL011UartLib.inf
   PL011UartClockLib|ArmPlatformPkg/Library/PL011UartClockLib/PL011UartClockLib.inf
   FrameBufferBltLib|MdeModulePkg/Library/FrameBufferBltLib/FrameBufferBltLib.inf

@@ -21,6 +21,7 @@
   A05DiagnosticLib|Include/Library/A05DiagnosticLib.h
   A05EarlyMemoryLib|Include/Library/A05EarlyMemoryLib.h
   A05PlatformMmioLib|Include/Library/A05PlatformMmioLib.h
+  A05StrobeLib|Include/Library/A05StrobeLib.h
 
 [PcdsFeatureFlag]
   gA05TokenSpaceGuid.PcdA05UartEnabled|FALSE|BOOLEAN|0x00000001

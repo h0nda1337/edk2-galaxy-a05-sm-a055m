@@ -1,0 +1,76 @@
+{
+  "hardware_test": false,
+  "profile": "qemu-shell",
+  "description": "Synthetic AArch64 strobe selection and diskless UEFI application checks only",
+  "firmware": {
+    "DEBUG_GCC": "3ace6e8cec66c43736ffa642605cf069b57486c1626b9051efac9227d85db1b6",
+    "RELEASE_GCC": "ceecf6a830e37575bb800e29d360c8dbfca8ccf962c5a2da91e151399577e243"
+  },
+  "trees": [
+    "stock",
+    "synthetic"
+  ],
+  "vectors_per_binary": {
+    "groups": {
+      "span": 1584,
+      "edges": 9,
+      "scattered": 2048,
+      "clocks": 17,
+      "electrical": 18,
+      "card_type": 256,
+      "card_state": 25,
+      "fatal": 312,
+      "margin": 8,
+      "truncation": 512,
+      "bit_flip": 512
+    },
+    "cases": 5301,
+    "passed": 1692,
+    "rejected": 3609
+  },
+  "shell_cases_per_binary_per_tree": [
+    {
+      "el": 1,
+      "shape": "mblocks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    },
+    {
+      "el": 2,
+      "shape": "mblocks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    },
+    {
+      "el": 1,
+      "shape": "ranks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    },
+    {
+      "el": 2,
+      "shape": "ranks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    },
+    {
+      "el": 1,
+      "shape": "contiguous",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    },
+    {
+      "el": 2,
+      "shape": "contiguous",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14
+    }
+  ],
+  "total_boots": 24
+}

@@ -91,6 +91,10 @@ done
 
 Los [resultados de QEMU](results/qemu-ram-write.json) cubren DEBUG y RELEASE, el árbol sintético y el de fábrica, las tres descripciones de RAM y la entrada en EL1 y EL2. En cada combinación se inició una segunda máquina con los mismos comandos y argumentos adicionales que causan el retorno antes de reservar memoria. Los mapas de ambas máquinas coincidieron antes y después de cada prueba. En DEBUG con `ranks` o `contiguous` los dos arranques añadieron la misma página de 4 KiB a `BS_Data` de la Shell. El monitor verificó que las máquinas carecían de discos. No se calcularon tiempos de eMMC.
 
+## Ensayar la selección de fase HS400
+
+Tras `map -r`, ejecutar `fs0:\A05Handoff.efi -strobe`. Las dos líneas `A05 SIM` muestran la elección para un conjunto artificial de respuestas y el rechazo de tres fallos. El [ensayo de estrobo](enlace-emmc.md#calibración-simulada-del-estrobo-de-lectura) solo funciona en la Shell de laboratorio y conserva el aislamiento de la eMMC.
+
 ## Probar cada palabra libre
 
 En [este arranque DEBUG con dos rangos de 2 GiB](results/qemu-ram-ranks.json), el cargador comprobó **3 766 034 432 bytes** libres después de salir de los servicios de arranque. Son 919 442 páginas de 4096 bytes en 26 regiones. En EL1 y EL2 se verificaron por separado las 470 754 304 palabras de 64 bits. El resultado corresponde a la máquina virtual. El A05 físico sigue pendiente de prueba.
