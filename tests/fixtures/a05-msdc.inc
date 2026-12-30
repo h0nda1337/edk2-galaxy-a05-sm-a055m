@@ -13,7 +13,7 @@ typedef struct {
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
-    bool clock_test, gated;
+    bool clock_test, gated, gpt_test;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
     uint64_t table, mair;
@@ -50,7 +50,8 @@ static uint32_t a05_card_word(A05Card *s)
         case 12:  result = a05_case(s, "cmdq") ? 0x01000000 : 0; break;
         case 60:  result = a05_case(s, "4k") ? 0x100 : 0; break;
         case 176: result = a05_case(s, "boot-area") ? 0x49000000 : 0x48000000; break;
-        case 184: result = a05_case(s, "hs200") ? 0x200 : 0x300; break;
+        case 184: result = a05_case(s, "hs200") ? 0x200 :
+                           g_str_has_prefix(s->fault, "observed") ? 0x100 : 0x300; break;
         case 192: result = a05_case(s, "old") ? 4 : 8; break;
         case 196: result = 0x57; break;
         case 212: result = a05_case(s, "small") ? 4096 :
@@ -93,6 +94,15 @@ static bool a05_request_ok(A05Card *s)
     uint32_t offset = 0, blocks = 8, index = s->requests;
     if (s->dma_test && index) {
         /* One PIO reference, a DMA comparison, then pairs of halves. */
+        if (s->gpt_test) {
+            if (index > 3 * 417) {
+                return false;
+            }
+            index = 1 + (index - 1) % 417;
+            if (index == 1) {
+                s->page = 8191;
+            }
+        }
         if (index > 417) {
             return false;
         }
@@ -187,7 +197,8 @@ static void a05_dma_begin(A05Card *s)
 
     /* s->requests includes the present request. Even/odd halves of
      * logical reads must address adjacent halves of the same allocation. */
-    if (s->requests >= 3 && s->requests <= 34 && !(s->requests & 1)) {
+    unsigned request = s->gpt_test ? 2 + (s->requests - 2) % 417 : s->requests;
+    if (request >= 3 && request <= 34 && !(request & 1)) {
         target += 524288;
     }
     if (!s->dma_test || !s->active || s->dma_running || (s->cfg & 8) ||
@@ -214,6 +225,8 @@ static void a05_dma_begin(A05Card *s)
         for (i = 0; i < sizeof(buf); i += 4) {
             uint32_t value = 0x5a051234U ^ (s->position + i);
             if (a05_case(s, "dma-corrupt") ||
+                (a05_case(s, "round2") && s->starts == 418) ||
+                (a05_case(s, "round3") && s->starts == 835) ||
                 (a05_case(s, "unstable") && s->requests > 2)) {
                 value ^= 1;
             }
@@ -467,8 +480,13 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         }
     } else {
         uint64_t end = (uint64_t)s->argument + s->count;
+        /* Independent expected bounds. Never trust the fixture's header
+         * to define the allowed command range. */
+        uint32_t array = s->gpt_test && a05_case(s, "shifted") ? 3 : 2;
+        uint32_t span = s->gpt_test && a05_case(s, "compact") ? 13 :
+                        s->gpt_test && a05_case(s, "shifted") ? 25 : 32;
         bool table = (s->reads == 0 && s->argument == 1 && s->count == 1) ||
-                     (s->reads == 1 && s->argument == 2 && end == 34);
+                     (s->reads == 1 && s->argument == array && s->count == span);
         bool geometry = (s->reads == 2 || s->reads == 3) && s->count == 1 &&
                         s->argument == A05_SUPER + 8 * (s->reads - 1);
         bool window = s->reads >= 4 && s->argument >= A05_SUPER + 2048 &&
@@ -542,11 +560,15 @@ static void a05_msdc_init(MemoryRegion *mem)
         exit(1);
     }
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
+    s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
     s->gated = a05_case(s, "gated") || (s->clock_test && g_str_has_prefix(s->fault, "gated-"));
     if (s->gated && !a05_case(s, "gated")) {
         s->fault += strlen("gated-");
     }
     s->cfg = a05_case(s, "off") ? 0 : a05_case(s, "pio") ? 0x0030008b : 0x00300083;
+    if (s->gpt_test && g_str_has_prefix(s->fault, "observed")) {
+        s->cfg = 0x02200199;
+    }
     if (s->gated) {
         s->cfg &= ~2U;
     }

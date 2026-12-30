@@ -91,6 +91,7 @@ STATIC EFI_BLOCK_IO_PROTOCOL  Window = {
   EFI_BLOCK_IO_PROTOCOL_REVISION, &Media, NoReset, ReadWindow, DenyWrite, NoCache
 };
 
+#ifndef A05_MSDC_GPT
 STATIC
 BOOLEAN
 Partition (
@@ -104,6 +105,7 @@ Partition (
          (Entry->StartingLBA == Start) && (Entry->EndingLBA == (UINT64)Start + Count - 1) &&
          (CompareMem (Entry->PartitionName, Name, StrSize (Name)) == 0);
 }
+#endif
 
 STATIC
 BOOLEAN
@@ -111,6 +113,11 @@ CheckTable (
   OUT UINT8  *Buffer
   )
 {
+#ifdef A05_MSDC_GPT
+  if (!A05ReadGpt (&Card, Buffer)) {
+    return FALSE;
+  }
+#else
   EFI_PARTITION_TABLE_HEADER  *Gpt;
   EFI_PARTITION_ENTRY         *Entries;
   UINT32                      Crc;
@@ -170,6 +177,7 @@ CheckTable (
     }
   }
 
+#endif
   Card.GptVerified = TRUE;
   if (!A05ReadSectors (&Card, SUPER_LBA + 8, 1, Buffer) ||
       !A05ReadSectors (&Card, SUPER_LBA + 16, 1, Buffer + SECTOR_BYTES)) {
@@ -192,6 +200,7 @@ CheckTable (
   return TRUE;
 }
 
+#ifndef A05_MSDC_GPT
 STATIC
 BOOLEAN
 Run (
@@ -267,6 +276,7 @@ Run (
   A05Show (Row, Text);
   return TRUE;
 }
+#endif
 
 STATIC
 VOID
@@ -282,8 +292,14 @@ ShowCard (
            (Card.Timing == 1) ? "HS" : "LEGACY";
   // There are 2^21 sectors of 512 bytes per GiB.
   Tenths = ((UINT64)Card.SectorCount * 10 + (1U << 20)) >> 21;
+#ifdef A05_MSDC_GPT
+  AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u %Lu.%Lu GIB %a %a QD1 T%02X V%02X%a",
+               Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method,
+               Card.DeviceType, Card.LayoutVariant, Card.Fast ? " X3" : "");
+#else
   AsciiSPrint (Text, sizeof (Text), "A05 EMMC %u SECTORS %Lu.%Lu GIB %a %a QD1",
                Card.SectorCount, Tenths / 10, Tenths % 10, Timing, Method);
+#endif
   A05Show (0, Text);
 }
 
@@ -337,6 +353,11 @@ A05RunReadTest (
   }
   ShowCard ("DMA");
 #endif
+#ifdef A05_MSDC_GPT
+  if (!A05MeasureRounds (&Card, &Window, Buffer, Reference)) {
+    goto Finish;
+  }
+#else
   if (!Run (1, "SEQ 1M", SIZE_1MB, 16, FALSE, Buffer, Reference)) {
     goto Finish;
   }
@@ -348,18 +369,33 @@ A05RunReadTest (
   if (!Run (3, "RND 4K", SIZE_4KB, 256, TRUE, Buffer, Reference)) {
     goto Finish;
   }
+#endif
   Row = 4;
 
 Finish:
   A05CardClose (&Card);
+#ifdef A05_MSDC_GPT
+  if (Row == 4) {
+    if ((Card.Failure == NULL) && Card.Restored && !Card.Quarantine) {
+      A05ReportRounds ();
+    } else {
+      Row = 1;
+    }
+  }
+#else
   if ((Row == 4) && (Card.Failure != NULL)) {
     Row = 3;
   }
+#endif
   if (Row < 4) {
     AsciiSPrint (Text, sizeof (Text), "STOP  %a", Card.Failure == NULL ? "READ FAILED" : Card.Failure);
     A05Show (Row, Text);
 #ifdef A05_MSDC_CLOCK
+#ifdef A05_MSDC_GPT
+    if (!A05ReportGpt (&Card) && Card.Sampled) {
+#else
     if ((Row == 1) && Card.Sampled) {
+#endif
       A05ReportHost (&Card);
     }
 #endif

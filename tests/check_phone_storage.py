@@ -13,6 +13,7 @@ import tempfile
 import time
 import zlib
 
+import gpt_fixture as gpt
 from check_phone_framebuffer import (BASE, END, FIXTURES, expected_pixels, machine_args,
                                      make_fixture, verify_handoff, write_entry)
 from qemu_monitor import monitor
@@ -81,14 +82,17 @@ CLOCK_NO_UNDO = ("gated-ignored", "gated-bounce", "gated-dma-no-stop", "gated-dm
 
 def matrix(profile):
     passed, stopped, rejected = PASS, STOP.copy(), DT_ERRORS
-    if profile in ("emmc-dma", "emmc-clock"):
+    if profile in ("emmc-dma", "emmc-clock", "emmc-gpt"):
         rejected += DMA_DT_ERRORS
         stopped.update(DMA_STOP)
-    if profile == "emmc-clock":
+    if profile in ("emmc-clock", "emmc-gpt"):
         passed += CLOCK_PASS
         rejected += CLOCK_DT_ERRORS
         del stopped["gated"]
         stopped.update(CLOCK_STOP)
+    if profile == "emmc-gpt":
+        passed += gpt.PASS
+        stopped.update(gpt.STOP)
     return passed, stopped, rejected
 
 
@@ -220,11 +224,14 @@ def decode(data):
     return lines
 
 
-def check_clock(case, lines, counters, clock, passed, stopped, rejected):
+def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=False):
     initial, writes, on, off, gates, samples = clock
     _, _, ext, reads, requests, words, config, blocks = counters
-    if (on, off) != (int(case in CLOCK_ATTEMPT), int(case in CLOCK_ATTEMPT and case not in CLOCK_NO_UNDO)):
+    attempted = case in CLOCK_ATTEMPT or case in gpt.GATED
+    if (on, off) != (int(attempted), int(attempted and case not in CLOCK_NO_UNDO)):
         raise ValueError(f"{case}: wrong CKPDN lifetime: {clock}")
+    if case in gpt.GATED and initial != 0x02200199:
+        raise ValueError("The observed MSDC0 configuration was not injected")
     if case in rejected:
         if any(clock[1:]):
             raise ValueError("MMIO with invalid clock tree")
@@ -237,8 +244,12 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected):
         if gates or not writes or config != (initial | 0x80) or blocks != 7:
             raise ValueError(f"{case}: clock not restored: {clock} {counters}")
         return
+    if gpt9 and case in gpt.PANEL:
+        gpt.check_panel(case, gpt.variant(make_table(case), case), lines, counters, clock)
+        return
     if case == "gated-undo":
-        if lines[3] != "STOP  HOST RESTORE" or (ext, reads, requests, blocks) != (1, 422, 418, 7):
+        total = 1252 if gpt9 else 418
+        if lines[1 if gpt9 else 3] != "STOP  HOST RESTORE" or (ext, reads, requests, blocks) != (1, 4 + total, total, 7):
             raise ValueError(f"Unreported failed restore: {lines} {counters}")
         if gates or config != initial | 2:
             raise ValueError(f"Expected a stuck output: {clock}")
@@ -270,13 +281,14 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected):
     if case in CLOCK_BLOCK and config != (initial & ~0x80 if case == "gated-lost" else initial):
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
-def check_case(case, lines, counters, dma=None, clock=None):
-    profile = "emmc-clock" if clock is not None else "emmc-dma" if dma is not None else "emmc-read"
+def check_case(case, lines, counters, dma=None, clock=None, gpt9=False):
+    profile = ("emmc-gpt" if gpt9 else "emmc-clock" if clock is not None else
+               "emmc-dma" if dma is not None else "emmc-read")
     passed, stopped, rejected = matrix(profile)
     if case not in (*passed, *stopped, *rejected):
         raise ValueError("Unexpected case for selected profile")
     if clock is not None:
-        check_clock(case, lines, counters, clock, passed, stopped, rejected)
+        check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9)
     base = case.removeprefix("gated-") if clock is not None else case
     signature, bad, ext, reads, requests, words, config, blocks = counters
     if signature != 0xa0550001 or bad:
@@ -284,7 +296,9 @@ def check_case(case, lines, counters, dma=None, clock=None):
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
         if case in passed or case == "gated-undo":
-            expected_starts = 417
+            expected_starts = 1251 if gpt9 else 417
+        elif case in ("round2", "round3"):
+            expected_starts = 418 if case == "round2" else 835
         elif case in ("dma-second", "unstable", "dma-missing-half"):
             # Reference and both halves of the first logical 1 MiB read.
             expected_starts = 3
@@ -307,7 +321,12 @@ def check_case(case, lines, counters, dma=None, clock=None):
             raise ValueError(f"{case}: unexpected DMA result: {lines}")
         if ext != 1 or requests != 1 + starts + int(case == "dma-early") or reads != 4 + requests:
             raise ValueError(f"{case}: unexpected read after DMA failure: {counters}")
-    elif case in stopped and case != "gated-undo":
+    elif gpt9 and case in ("round2", "round3"):
+        if (ext, reads, requests) != (1, starts + 5, starts + 1) or clock[0] != config or blocks != 7:
+            raise ValueError(f"{case}: missing stop at changed reference")
+    elif case in stopped and (case != "gated-undo" or gpt9):
+        if case == "gated-undo":
+            return
         if clock is None and lines[1:] != ["STOP  " + stopped[case], "", ""]:
             raise ValueError(f"{case}: unexpected panel stop: {lines}")
         before_cmd = stopped[case].startswith("HOST ") or stopped[case] in ("PRIOR ERROR", "STALE EVENT")
@@ -320,18 +339,29 @@ def check_case(case, lines, counters, dma=None, clock=None):
         capacity = 244277248 if case == "large" else 122142720
         mode = "HS200" if case == "hs200" else "HS400"
         method = "DMA" if dma is not None else "PIO"
-        if lines[0] != f"A05 EMMC {capacity} SECTORS {capacity / 2**21:.1f} GIB {mode} {method} QD1":
+        header = f"A05 EMMC {capacity} SECTORS {capacity / 2**21:.1f} GIB {mode} {method} QD1"
+        if gpt9:
+            mode = "HS" if case in gpt.GATED else mode
+            header = (f"A05 EMMC {capacity} {capacity / 2**21:.1f} GIB {mode} DMA QD1 "
+                      f"T57 V{gpt.VARIANT.get(case, 0):02X} X3")
+        if lines[0] != header:
             raise ValueError(f"Missing EXT_CSD result: {lines}")
         for text, label in zip(lines[1:], ("SEQ 1M", "SEQ 128K", "RND 4K"), strict=True):
             if case == "gated-undo" and label == "RND 4K":
                 continue
-            result = re.fullmatch(label + r" (\d+\.\d) MB/S  P50 (\d+) US  P95 (\d+) US", text)
+            form = (r" (\d+\.\d{3}) MB/S P50 (\d+) P95 (\d+) NS" if gpt9 else
+                    r" (\d+\.\d) MB/S  P50 (\d+) US  P95 (\d+) US")
+            result = re.fullmatch(label + form, text)
             if not result or float(result[1]) <= 0 or not 0 < int(result[2]) <= int(result[3]):
                 raise ValueError(f"Invalid read metrics: {lines}")
         expected_words = (1 + 1 + 32 + 2 + 8 + 2 * 32768 + 256 * 8) * 128
         extra = 17 if dma is not None else 0
         if dma is not None:
             expected_words += 4096 // 4
+        if gpt9:
+            extra += 834
+            expected_words += 2 * (4096 + 33 * 2**20) // 4
+            expected_words -= {"compact": 19, "shifted": 7}.get(case, 0) * 128
         if (ext, reads, requests, words) != (1, 405 + extra, 401 + extra, expected_words):
             raise ValueError(f"Incomplete read plan: {counters}")
         if clock is None and (config, blocks) != (0x30008b if case == "pio" else 0x300083, 7):
@@ -379,15 +409,21 @@ def verify_clock_mappings(read_word, level, registers):
 
 
 def run(folder, args, machine, entry, case, level):
-    gpt = folder / "gpt.bin"
-    gpt.write_bytes(make_table(case))
-    env = dict(os.environ, A05_TEST_GPT=str(gpt), A05_TEST_CARD=case)
+    path_gpt = folder / "gpt.bin"
+    table = make_table(case)
+    if args.gpt9:
+        table = gpt.variant(table, case)
+    path_gpt.write_bytes(table)
+    env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
     env.pop("A05_TEST_CLOCK", None)
     if args.clock:
         env["A05_TEST_CLOCK"] = "1"
     env.pop("A05_TEST_DMA", None)
     if args.dma:
         env["A05_TEST_DMA"] = "1"
+    env.pop("A05_TEST_GPT9", None)
+    if args.gpt9:
+        env["A05_TEST_GPT9"] = "1"
     tree = folder / "test.dtb"
     make_fixture(args.dtb or machine, tree)
     fixture_errors(tree, case)
@@ -416,7 +452,7 @@ def run(folder, args, machine, entry, case, level):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
-                check_case(case, lines, counters, dma, clock)
+                check_case(case, lines, counters, dma, clock, args.gpt9)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -441,12 +477,12 @@ def main():
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--a05-emulator", required=True, type=Path)
     all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
-                                    CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS))
+                                    CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP)))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock"),
+    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt"),
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
     binary = args.firmware.read_bytes()
@@ -455,9 +491,10 @@ def main():
     info = inspect_fd(binary)
     if args.profile and info.profile != args.profile:
         parser.error("The firmware does not match --profile")
-    if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock"):
+    if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt"):
         parser.error("Expected an eMMC diagnostic")
-    args.clock = info.profile == "emmc-clock"
+    args.gpt9 = info.profile == "emmc-gpt"
+    args.clock = info.profile == "emmc-clock" or args.gpt9
     args.dma = info.profile != "emmc-read"
     args.passed, args.stopped, args.rejected = matrix(info.profile)
     supported = args.passed + tuple(args.stopped) + args.rejected

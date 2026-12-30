@@ -1,4 +1,4 @@
-// A05P8 only. Keep the inherited source, divider, tuning, width and rails.
+// A05P8 and A05P9. Keep the inherited source, divider, tuning, width and rails.
 // See docs/emmc.md for the stock clock bindings and references.
 #include "Msdc.h"
 #include <Library/IoLib.h>

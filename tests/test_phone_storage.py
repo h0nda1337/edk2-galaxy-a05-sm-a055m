@@ -11,14 +11,15 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table,
                                  matrix, verify_clock_mappings)
-from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_READ
+import gpt_fixture as gpt
+from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_GPT, EMMC_READ
 
 
 class Storage(unittest.TestCase):
     def test_published_results_match_distinct_profiles(self):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
         for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
-                                         ("emmc-clock", "-clock", EMMC_CLOCK)):
+                                         ("emmc-clock", "-clock", EMMC_CLOCK), ("emmc-gpt", "-gpt", EMMC_GPT)):
             passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
@@ -36,9 +37,43 @@ class Storage(unittest.TestCase):
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
-            self.assertEqual(report["nominal_per_run"]["window_requests"], 418 if suffix else 401)
-            self.assertEqual(report["nominal_per_run"]["dma_starts"], 417 if suffix else 0)
-            self.assertEqual(report["nominal_per_run"]["dma_stops"], 417 if suffix else 0)
+            dma = (1251 if profile == "emmc-gpt" else 417) if suffix else 0
+            self.assertEqual(report["nominal_per_run"]["window_requests"], dma + 1 if suffix else 401)
+            self.assertEqual(report["nominal_per_run"]["dma_starts"], dma)
+            self.assertEqual(report["nominal_per_run"]["dma_stops"], dma)
+
+    def test_extended_gpt_bounds_and_crcs(self):
+        for case in gpt.PASS:
+            with self.subTest(case=case):
+                table = gpt.variant(make_table(case), case)
+                _, _, size, crc, _, _, _, first, _, _, array, count, stride, target = gpt.HEADER.unpack_from(table, 512)
+                self.assertLessEqual(array * 512 + count * stride, min(first, 34) * 512)
+                self.assertEqual(len(table), 36 * 512)
+                head = bytearray(table[512:512 + size])
+                head[16:20] = bytes(4)
+                self.assertEqual(zlib.crc32(head), crc)
+                entries = table[array * 512:array * 512 + count * stride]
+                self.assertEqual(zlib.crc32(entries), target)
+                self.assertEqual(struct.unpack_from("<QQ", entries, 43 * stride + 32),
+                                 (1490944, 1490944 + 18022400 - 1))
+
+    def test_observed_clock_does_not_validate_an_invalid_gpt(self):
+        case = "gated-observed-alt"
+        table = gpt.variant(make_table(case), case)
+        lines = ["A05 EMMC 122142720 58.2 GIB HS PIO QD1 T57 V00",
+                 "STOP  GPT HEADER F0010 I0 SET 1 BACK 1",
+                 f"REV 00010000 SIZE 0000005C MY 00000001 ALT {122142718:08X}",
+                 f"U 00000022 {122142720 - 34:08X} A 00000002 N 00000080 E 00000080"]
+        counters = [0xa0550001, 0, 1, 1, 0, 256, 0x02200199, 7]
+        clock = [0x02200199, 10, 1, 1, 0, 4]
+        gpt.check_panel(case, table, lines, counters, clock)
+        for i in range(2, 8):
+            wrong = counters.copy()
+            wrong[i] ^= 1
+            with self.assertRaises(ValueError):
+                gpt.check_panel(case, table, lines, wrong, clock)
+        with self.assertRaises(ValueError):
+            gpt.check_panel(case, table, [lines[0], lines[1].replace("F0010", "F0000"), *lines[2:]], counters, clock)
 
     def test_shared_clocks_are_read_only(self):
         # Synthetic TTBR0, 39-bit VA, 4 KiB pages. Entries stay in the SEC pool.

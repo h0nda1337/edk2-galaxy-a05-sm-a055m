@@ -10,6 +10,8 @@ Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la
 
 **[EDK II ya leyó la eMMC física](docs/hardware-emmc.md#capacidad-y-primera-lectura).** El perfil `emmc-clock` obtuvo 122 142 720 sectores (58,24 GiB) por CMD8 y leyó el LBA 1 por PIO. `STOP  GPT LAYOUT` detuvo la prueba antes de DMA. Volvió a arrancar Android con el `boot` original. Los [1512 casos de QEMU](docs/results/qemu-storage-clock.json) validan la lógica. Faltan mediciones de rendimiento de EDK II en el teléfono. Las [referencias cortas de lectura y escritura](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) corresponden a One UI.
 
+El [perfil `emmc-gpt`](docs/gpt.md) agrega diagnósticos de cabecera, validación de solapamientos y tres rondas de lectura con mediana de caudal, p50 y p95. Pasó [1980 casos en QEMU](docs/results/qemu-storage-gpt.json).
+
 ## Resultados en el emulador
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.

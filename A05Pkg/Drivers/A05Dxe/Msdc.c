@@ -268,6 +268,9 @@ A05CardOpen (
 
   Card->SectorCount = ReadUnaligned32 ((CONST UINT32 *)Ext.Csd.SecCount);
   Card->Timing      = Ext.Csd.HsTiming & 0x0F;
+#ifdef A05_MSDC_GPT
+  Card->DeviceType = Ext.Csd.DeviceType;
+#endif
   // EXT_CSD[15] is CMDQ_MODE_EN in eMMC 5.1.
   if ((Ext.Csd.ExtCsdRev < 7) || (Ext.Csd.ExtCsdRev > 8)) {
     return Stop (Card, "EXT CSD VERSION");

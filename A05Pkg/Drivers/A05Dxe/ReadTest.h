@@ -22,6 +22,10 @@ typedef struct {
   BOOLEAN      Open;
   BOOLEAN      GptVerified;
   BOOLEAN      Verified;
+#ifdef A05_MSDC_GPT
+  UINT32       DeviceType;
+  UINT32       LayoutVariant;
+#endif
 #ifdef A05_MSDC_CLOCK
   UINT32       FirstConfig;
   UINT32       LastConfig;
@@ -37,6 +41,34 @@ typedef struct {
   BOOLEAN      Quarantine;
 #endif
 } A05_CARD;
+
+#ifdef A05_MSDC_GPT
+#include <Protocol/BlockIo.h>
+
+BOOLEAN
+A05ReadGpt (
+  IN OUT A05_CARD  *Card,
+  OUT UINT8        *Buffer
+  );
+
+BOOLEAN
+A05ReportGpt (
+  IN CONST A05_CARD  *Card
+  );
+
+BOOLEAN
+A05MeasureRounds (
+  IN OUT A05_CARD           *Card,
+  IN EFI_BLOCK_IO_PROTOCOL  *Window,
+  OUT UINT8                 *Buffer,
+  IN CONST UINT8            *Reference
+  );
+
+VOID
+A05ReportRounds (
+  VOID
+  );
+#endif
 
 #ifdef A05_MSDC_CLOCK
 VOID

@@ -2,6 +2,8 @@
 
 **El [perfil `emmc-clock` en el A05 real](hardware-emmc.md#capacidad-y-primera-lectura) leyó EXT_CSD y el sector 1 por PIO.** Informó 58,2 GiB en modo HS y se detuvo al validar la cabecera GPT. Aún no hay cifras físicas de caudal ni latencia en EDK II. El ensayo previo `emmc-dma` se detuvo antes de CMD8. El perfil `emmc-read` solo se ha ejecutado en el emulador.
 
+La [marca 9, `emmc-gpt`](gpt.md), identifica los campos que fallan y mide tres rondas cuando la GPT y la geometría LP son válidas. Las siguientes instrucciones de pantalla describen las marcas 6 a 8.
+
 ## Qué mostraría el teléfono
 
 Bajo las franjas de SEC, MMU y DXE, [el controlador](../A05Pkg/Drivers/A05Dxe/ReadTest.c) pinta cuatro líneas. El primer renglón contiene el número de sectores de 512 bytes del área de usuario de la eMMC, la capacidad equivalente en GiB, el modo anunciado por la tarjeta, el método de transferencia y la profundidad de cola. La capacidad sale de `EXT_CSD.SEC_COUNT`. Excluye las áreas de arranque propias de la tarjeta y RPMB. El espacio libre en Android es otra medida.
