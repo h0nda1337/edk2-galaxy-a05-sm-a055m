@@ -18,7 +18,7 @@ El perfil [`emmc-crc`](docs/muestra-emmc.md) añade una comprobación de los dat
 
 El perfil [`emmc-system`](docs/control-sistema.md#comparación-desde-edk-ii) replica las posiciones del control EROFS de One UI y verifica los 99 MiB de las tres rondas tras cronometrar cada fila. Pasó [2256 ensayos en QEMU](docs/results/qemu-storage-system.json). Las metas de rendimiento siguen siendo las de la prueba corta sobre F2FS.
 
-El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. Sigue pendiente la medición física de rendimiento.
+El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. La [calibración de HS200 y del estrobo de HS400](docs/enlace-emmc.md#calibración-simulada-de-hs200) se prueba en QEMU con respuestas simuladas. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. Sigue pendiente la medición física de rendimiento.
 
 ## Resultados en el emulador
 

@@ -8,6 +8,8 @@
 
 [Sources]
   A05StrobeLib.c
+  Delay.h
+  Hs200.c
 
 [Packages]
   MdePkg/MdePkg.dec

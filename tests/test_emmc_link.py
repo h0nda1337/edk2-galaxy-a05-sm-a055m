@@ -10,6 +10,45 @@ from check_hs400_board import clock_budget, pad_fields
 
 
 class LinkTest(unittest.TestCase):
+    def test_joint_delay_banks(self):
+        data = read_report("a05-hs200-board")
+        self.assertIs(data["hardware_test"], False)
+        self.assertEqual(data["dtb_sha256"], read_report("a05-emmc-link")["board"]["dtb_sha256"])
+        self.assertEqual([(scan["first"], scan["last"]) for scan in data["joint_scans"]], [(0, 63)] * 2)
+        for name, shift in (("top_cmd", 0), ("top_control", 2)):
+            fields = data[name]
+            self.assertEqual(fields["secondary_shift"], shift)
+            self.assertEqual(fields["primary_shift"], 5 + shift)
+            self.assertEqual(fields["secondary_enable_bit"], 10 + shift)
+            self.assertEqual(fields["primary_enable_bit"], 11 + shift)
+            self.assertEqual(fields["field_bits"], 5)
+            self.assertEqual(int(fields["field_mask"], 16), 4095 << shift)
+
+    def test_diskless_hs200_report(self):
+        from hs200_vectors import PATTERN_SHA256, oracle, vectors
+
+        saved = read_report("qemu-hs200")
+        self.assertIs(saved["hardware_test"], False)
+        self.assertEqual(saved["profile"], "qemu-shell")
+        self.assertEqual(saved["strobe_vectors_per_binary"],
+                         read_report("qemu-strobe")["vectors_per_binary"]["cases"])
+        runs = saved["shell_cases_per_binary_per_tree"]
+        self.assertEqual(len(saved["firmware"]) * len(saved["trees"]) * len(runs),
+                         saved["total_diskless_boots"])
+        self.assertTrue(all(r["disks"] == 0 and (r["cmd21_edge"], r["cmd21_tap"]) == (1, 44)
+                            for r in runs))
+        stats = saved["cmd21_vectors_per_binary"]
+        self.assertEqual(stats["pattern_sha256"], PATTERN_SHA256)
+        accepted = 0
+        groups = {}
+        for group, probe in vectors():
+            accepted += oracle(probe)[0] == 0
+            groups[group] = groups.get(group, 0) + 1
+        self.assertEqual(groups, stats["groups"])
+        self.assertEqual(accepted, stats["passed"])
+        self.assertEqual(sum(groups.values()), stats["cases"])
+        self.assertEqual(stats["cases"] - accepted, stats["rejected"])
+
     def test_hs400_static_inputs_are_not_live_measurements(self):
         board = read_report("a05-hs400-board")
         self.assertEqual(board["dtb_sha256"], read_report("a05-emmc-link")["board"]["dtb_sha256"])

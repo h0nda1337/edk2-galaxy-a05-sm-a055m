@@ -1,4 +1,4 @@
-"""Exercise the EDK II strobe selector on simulated EXT_CSD responses only."""
+"""Exercise the EDK II sampling selectors using synthetic, diskless responses."""
 
 import argparse
 from collections import Counter
@@ -14,6 +14,7 @@ import time
 
 from check_phone_framebuffer import (BASE, CANARY, TIMEOUT, machine_args, verify_handoff, write_entry)
 from check_phone_shell import prepare_shell, talk
+from hs200_vectors import replay_cmd21
 from inspect_fd import inspect_fd
 from package_boot_v4 import NATIVE_PROFILES
 from qemu_monitor import monitor
@@ -25,6 +26,7 @@ ALL = (1 << 32) - 1
 UNSUPPORTED, DEVICE, TIMEOUT_ERR, CRC, CORRUPT = (2**63 + n for n in (3, 7, 18, 27, 33))
 TOP = 0x12814
 APP = rb"fs0:\A05Handoff.efi -strobe"
+CMD21 = rb"fs0:\A05Handoff.efi -hs200"
 
 
 @dataclass(frozen=True)
@@ -120,17 +122,22 @@ def expected(c):
             tap, tap-2, tap+2, tap-1, tap+1, tap, tap, tap]
 
 
-def replay(fd, edk, exe):
+def link_model(fd, edk, exe, source, *objects):
     arch = fd.parent.parent / "AARCH64"
     inc = edk / "MdePkg/Include"
-    obj = arch / "A05Pkg/Library/A05StrobeLib/A05StrobeLib/OUTPUT/A05StrobeLib.obj"
+    obj = arch / "A05Pkg/Library/A05StrobeLib/A05StrobeLib/OUTPUT"
     libs = [arch / f"MdePkg/Library/{name}/{name}/OUTPUT/{name}.lib"
             for name in ("BaseLib", "BaseMemoryLib", "BaseDebugLibNull")]
     subprocess.run(["aarch64-linux-gnu-gcc", "-static", "-O2", "-std=gnu11", "-fshort-wchar",
                     "-Wall", "-Wextra", "-Werror", "-ffunction-sections", "-fdata-sections",
                     "-I", inc, "-I", inc / "AArch64", "-I", ROOT / "A05Pkg/Include",
-                    ROOT / "tests/ReplayStrobe.c", obj, "-Wl,--gc-sections,--start-group",
+                    ROOT / "tests" / source, *(obj / name for name in objects),
+                    "-Wl,--gc-sections,--start-group",
                     *libs, "-Wl,--end-group", "-o", exe], check=True)
+
+
+def replay(fd, edk, exe):
+    link_model(fd, edk, exe, "ReplayStrobe.c", "A05StrobeLib.obj")
     tests = list(cases())
     output = subprocess.run(["qemu-aarch64", exe], input=b"".join(c.pack() for _, c in tests),
                             stdout=subprocess.PIPE, check=True, timeout=150)
@@ -164,13 +171,16 @@ def run_shell(fd, model, board, shape, directory):
                         raise ValueError("Expected application in firmware volume")
                     lines = [b"A05 SIM HS400 200000000 DIV 2 MAP 000FFE00 TAP 14 WIDTH 11 DS 00013814",
                              b"A05 SIM REJECT CRC TIMEOUT DATA"]
-                    for option, expected_lines, status in ((APP + b" invalid", [], b"0x2"),
-                                                           (APP, lines, b"0x0"), (APP, lines, b"0x0")):
+                    cmd21 = [b"A05 SIM HS200 CMD21 EDGE 1 TAP 44 WIDTH 13 CMD ACF05FEC DAT 80003FB3",
+                             b"A05 SIM REJECT BANK TIMEOUT CRC SHORT R1 DATA"]
+                    checks = [(app + b" invalid", [], b"0x2") for app in (APP, CMD21)]
+                    checks.extend([(CMD21, cmd21, b"0x0"), (APP, lines, b"0x0")] * 2)
+                    for option, expected_lines, status in checks:
                         out = talk(vm, trace, option)
                         got = [s for s in out.splitlines() if s.startswith(b"A05 SIM")]
                         code = talk(vm, trace, b"echo %lasterror%")
                         if got != expected_lines or re.findall(rb"^(0x[0-9a-fA-F]+)\r?$", code, re.M) != [status]:
-                            raise ValueError(f"Unexpected strobe test {out!r}, status {code!r}")
+                            raise ValueError(f"Unexpected tuning test {out!r}, status {code!r}")
                     if command("query-block"):
                         raise ValueError("Unexpected disk after test")
                     talk(vm, trace, b"exit 0", b"A05 BDS  Shell returned successfully.")
@@ -186,7 +196,7 @@ def run_shell(fd, model, board, shape, directory):
             finally:
                 if vm.poll() is None:
                     vm.terminate()
-        yield dict(el=level, shape=shape, repetitions=2, disks=0, synthetic_tap=14)
+        yield dict(el=level, shape=shape, repetitions=2, disks=0, synthetic_tap=14, cmd21_tap=44, cmd21_edge=1)
 
 
 def main():
@@ -203,13 +213,17 @@ def main():
     model = args.a05_emulator.resolve(strict=True)
     runs = []
     with tempfile.TemporaryDirectory() as root:
-        vectors = replay(fd, args.edk2.resolve(strict=True), Path(root) / "replay")
+        edk = args.edk2.resolve(strict=True)
+        vectors = replay(fd, edk, Path(root) / "replay")
+        hs200 = Path(root) / "cmd21"
+        link_model(fd, edk, hs200, "ReplayHs200.c", "Hs200.obj", "A05StrobeLib.obj")
+        cmd21 = replay_cmd21(hs200)
         for shape in ("mblocks", "ranks", "contiguous"):
             path = Path(root) / shape
             path.mkdir()
             runs.extend(run_shell(fd, model, args.dtb, shape, path))
     print(json.dumps(dict(hardware_test=False, profile=info.profile, fd_sha256=info.sha256,
-                          mode=fd.parent.parent.name, vectors=vectors, shell=runs), indent=2))
+                          mode=fd.parent.parent.name, vectors=vectors, cmd21=cmd21, shell=runs), indent=2))
 
 
 if __name__ == "__main__":

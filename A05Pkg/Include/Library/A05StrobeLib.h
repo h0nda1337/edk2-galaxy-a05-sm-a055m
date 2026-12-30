@@ -63,4 +63,63 @@ A05QualifyStrobe (
   OUT A05_STROBE           *Result
   );
 
+// HS200 is a separate command/data calibration. Only the QEMU application
+// supplies a CMD21 callback. No host register or card access lives here.
+#define A05_CMD21_BYTES     128U
+#define A05_HS200_TAPS      64U
+#define A05_HS200_EDGES     2U
+#define A05_HS200_PASSES    3U
+#define A05_HS200_RECHECKS  8U
+
+typedef struct {
+  UINT32  Command;
+  UINT32  Control;
+  UINT32  Edge;     // Logical edge, not an IOCON/PATCH register value.
+} A05_HS200_PAD;
+
+typedef struct {
+  UINT32  R1;
+  UINT32  Bytes;
+  UINT8   Pattern[A05_CMD21_BYTES];
+} A05_CMD21_REPLY;
+
+typedef struct {
+  UINT64         Common[A05_HS200_EDGES];
+  A05_HS200_PAD  Selected;
+  UINT32         First;
+  UINT32         Count;
+  UINT32         Center;
+  UINT32         CardHz;
+  UINT32         Divisor;
+} A05_HS200_RESULT;
+
+// EFI_CRC_ERROR represents a recovered miss with an idle controller.
+// An unhandled transport error, false R1 or silent data error aborts.
+typedef
+EFI_STATUS
+(EFIAPI *A05_CMD21_PROBE) (
+  IN OUT VOID                 *Context,
+  IN CONST A05_HS200_PAD      *Pad,
+  IN UINT32                   Opcode,
+  IN UINT32                   Argument,
+  OUT A05_CMD21_REPLY         *Reply
+  );
+
+VOID
+A05TuningPattern (
+  OUT UINT8  *Block
+  );
+
+// The caller supplies a previously verified HS200 reference and a logical
+// sampling edge. Only the CMD/DAT delay bits can change in the TOP words.
+EFI_STATUS
+A05QualifyHs200 (
+  IN CONST A05_HS400_LINK  *Link,
+  IN CONST EMMC_EXT_CSD    *Reference,
+  IN CONST A05_HS200_PAD   *Initial,
+  IN A05_CMD21_PROBE       Probe,
+  IN OUT VOID              *Context,
+  OUT A05_HS200_RESULT     *Result
+  );
+
 #endif

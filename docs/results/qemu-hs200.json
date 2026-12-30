@@ -1,0 +1,89 @@
+{
+  "hardware_test": false,
+  "profile": "qemu-shell",
+  "firmware": {
+    "DEBUG_GCC": "b213b6aa0246a6ca4f1c46ca0c90a91f1bd8efbef702cf65c8fdf39902819e59",
+    "RELEASE_GCC": "0ca67ea11abe8ae98fa9016846cab590f8cdb795aa736600ad09d32606b22d8d"
+  },
+  "trees": [
+    "stock",
+    "synthetic"
+  ],
+  "cmd21_vectors_per_binary": {
+    "pattern_sha256": "53090f4593a58c98ee2413812d04c96a4374d1428e2c376aea035e1626a43669",
+    "groups": {
+      "span": 4160,
+      "tie": 12,
+      "scattered": 2048,
+      "input": 12,
+      "clock": 8,
+      "fatal": 1960,
+      "margin": 8,
+      "missing_tail": 640,
+      "bit_flip": 640,
+      "length": 640,
+      "response": 160
+    },
+    "cases": 10288,
+    "passed": 4874,
+    "rejected": 5414
+  },
+  "strobe_vectors_per_binary": 5301,
+  "shell_cases_per_binary_per_tree": [
+    {
+      "el": 1,
+      "shape": "mblocks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    },
+    {
+      "el": 2,
+      "shape": "mblocks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    },
+    {
+      "el": 1,
+      "shape": "ranks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    },
+    {
+      "el": 2,
+      "shape": "ranks",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    },
+    {
+      "el": 1,
+      "shape": "contiguous",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    },
+    {
+      "el": 2,
+      "shape": "contiguous",
+      "repetitions": 2,
+      "disks": 0,
+      "synthetic_tap": 14,
+      "cmd21_tap": 44,
+      "cmd21_edge": 1
+    }
+  ],
+  "total_diskless_boots": 24
+}

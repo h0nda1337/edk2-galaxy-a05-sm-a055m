@@ -42,11 +42,36 @@ La [ficha de A055MUBUGDZB2](results/a05-hs400-board.json) procede del árbol de 
 * **Señal.** Las propiedades verificadas de los grupos de comando y datos, reloj, estrobo y reinicio coinciden en `default` y `state_uhs`. El DTB declara una segunda región de registros en `0x11cd0000`. Al interpretar `hs400-ds-delay=0x12814` con [los campos TOP de Linux](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L306-L309), se obtienen `SEL=1`, `DLY1=10` y `DLY3=20`. Es la configuración inicial. El [barrido de retardo de Linux](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L2307-L2379) usa las respuestas de EXT_CSD para seleccionar una fase. En el módulo del A05, `msdc_execute_hs400_tuning` también llama a `mmc_get_ext_csd`. La fase estable de este teléfono sigue pendiente de medir.
 * **Alimentación.** `req-vcore` vale 700000 en el árbol y el regulador del núcleo declara un intervalo de 650000 a 800000 µV. El regulador `vemc` declara de 2,9 a 3,3 V para la alimentación de la tarjeta. La tensión de señalización de 1,8 V es un parámetro distinto. El módulo de Samsung llama a `regulator_set_voltage` al detectar el controlador y al suspenderlo y reanudarlo. Las propiedades guardadas no indican las tensiones activas.
 
-La [secuencia de cambio de modo](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/core/mmc.c#L1162-L1252) coordina tarjeta y controlador. Las marcas 9 a 11 conservan el modo heredado y mantienen sin mapear la página TOP de ajustes del estrobo. No hay todavía una prueba de HS400 en el A05. Para verificar la ficha en la PC, usar el árbol con el overlay 0 y una carpeta local con `mtk-mmc-mod.ko`, `clk-mt6768.ko` y `clkchk-mt6768.ko` de la misma compilación.
+La [secuencia de cambio de modo](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/core/mmc.c#L1162-L1252) coordina tarjeta y controlador. Las marcas 9 a 12 conservan el modo heredado y mantienen sin mapear la página TOP de ajustes del estrobo. No hay todavía una prueba de HS400 en el A05. Para verificar la ficha en la PC, usar el árbol con el overlay 0 y una carpeta local con `mtk-mmc-mod.ko`, `clk-mt6768.ko` y `clkchk-mt6768.ko` de la misma compilación.
 
 ```bash
 python3 tools/check_hs400_board.py --dtb "$STOCK/board.dtb" --modules "$RAMDISK/lib/modules"
 python3 -m unittest discover -s tests -p 'test_emmc_link.py'
+```
+
+## Calibración simulada de HS200
+
+El [módulo de fábrica](results/a05-hs200-board.json) contiene dos bucles que aplican el mismo índice a los retardos de comando y datos antes de pedir el patrón de ajuste. En ambos, el índice toma valores de 0 a 63. El [verificador de la PC](../tools/check_hs200_board.py) coteja la huella del módulo, los saltos, las llamadas, la reubicación hacia `mmc_send_tuning` y las constantes de los campos en la ruta TOP. Que exista esa ruta no demuestra qué rama usó One UI durante las mediciones.
+
+| Palabra de TOP | Habilitación primaria | Retardo primario | Habilitación secundaria | Retardo secundario |
+| --- | ---: | ---: | ---: | ---: |
+| CMD, desplazamiento 4 | 11 | 9–5 | 10 | 4–0 |
+| CONTROL, desplazamiento 0 | 13 | 11–7 | 12 | 6–2 |
+
+La [rutina de EDK II](../A05Pkg/Library/A05StrobeLib/Hs200.c) construye dos palabras en memoria y mantiene intactos los demás bits. En 0–31 deja la segunda etapa desactivada. En 32–63 satura la primera a 31 y habilita la segunda con el índice menos 32. Rechaza la selección de ajuste alternativo en CONTROL. El flanco sigue siendo una entrada lógica de la simulación. Los [campos TOP de MediaTek](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L289-L304) sirven de referencia para la primera etapa. Los campos de la segunda se verificaron con el módulo de Samsung de esta compilación.
+
+Con una referencia HS200 y los requisitos de la placa ya verificados en el modelo, la prueba genera el [patrón CMD21 de ocho líneas](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/core/mmc_ops.c#L38-L55) y exige 128 bytes exactos, argumento cero y R1 igual a `0x900`. Inicializa el destino con el complemento del patrón antes de cada muestra. Una transferencia incompleta, un estado incorrecto, una advertencia o un solo byte alterado anulan el resultado. Solo un fallo de CRC ya recuperado puede excluir una posición durante la exploración.
+
+Se intersectan tres barridos de 64 posiciones para cada flanco. Se elige una franja de al menos cinco posiciones dentro de un solo banco. Hasta comprobar su continuidad en la placa no se unen 31 y 32. Se prefiere la mayor longitud, después el flanco de partida y luego el primer banco. Dentro de un banco se desempata por proximidad al índice local 15 y después por el índice menor. Ocho comprobaciones vuelven a probar el centro y los vecinos hasta dos posiciones a cada lado. Cualquier fallo deja la salida en cero.
+
+Estas 384 observaciones y ocho comprobaciones son llamadas de software sin controlador. No se propone mandar esa cantidad de comandos al teléfono. La [rutina genérica de EDK II para SDHCI](https://github.com/tianocore/edk2/blob/2970e5699ba6267f3384ffab20f96647578aebc8/MdeModulePkg/Bus/Sd/EmmcBlockIoPei/EmmcHci.c#L2295-L2353) usa otro mecanismo de ajuste. La programación real de flancos, los tiempos máximos y la recuperación de errores de MSDC0 siguen pendientes.
+
+El [ensayo AArch64](../tests/ReplayHs200.c) enlaza los objetos del firmware y comprueba el orden de las muestras y las dos palabras en cada llamada. El [cálculo independiente](../tests/hs200_vectors.py) verifica la huella del patrón, el flanco, los límites de la franja elegida y los ocho índices finales. En [DEBUG y RELEASE](results/qemu-hs200.json), cada binario aceptó 4874 entradas y rechazó 5414 de 10 288 casos. También pasó los 5301 casos de estrobo. Hubo 24 arranques de la Shell de laboratorio sin discos.
+
+Para repetir la comprobación del módulo hacen falta el DTB local, `pyelftools`, `fdtget` y GNU objdump para AArch64. La orden de la sección siguiente prueba ambas calibraciones en cada sesión de QEMU.
+
+```bash
+python3 tools/check_hs200_board.py --dtb "$STOCK/board.dtb" --modules "$RAMDISK/lib/modules"
 ```
 
 ## Calibración simulada del estrobo de lectura

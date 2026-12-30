@@ -93,7 +93,9 @@ Los [resultados de QEMU](results/qemu-ram-write.json) cubren DEBUG y RELEASE, el
 
 ## Ensayar la selección de fase HS400
 
-Tras `map -r`, ejecutar `fs0:\A05Handoff.efi -strobe`. Las dos líneas `A05 SIM` muestran la elección para un conjunto artificial de respuestas y el rechazo de tres fallos. El [ensayo de estrobo](enlace-emmc.md#calibración-simulada-del-estrobo-de-lectura) solo funciona en la Shell de laboratorio y conserva el aislamiento de la eMMC.
+Tras `map -r`, ejecutar `fs0:\A05Handoff.efi -hs200` para el [ensayo de CMD21](enlace-emmc.md#calibración-simulada-de-hs200). Las dos líneas `A05 SIM` indican el flanco, el centro, el ancho de la franja y las palabras de prueba, seguidas por los seis fallos simulados que se rechazaron.
+
+Para HS400, ejecutar `fs0:\A05Handoff.efi -strobe`. Las dos líneas `A05 SIM` muestran la elección para un conjunto artificial de respuestas y el rechazo de tres fallos. El [ensayo de estrobo](enlace-emmc.md#calibración-simulada-del-estrobo-de-lectura) solo funciona en la Shell de laboratorio y conserva el aislamiento de la eMMC.
 
 ## Probar cada palabra libre
 

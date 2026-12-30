@@ -2,6 +2,7 @@
 // transport and does not map the TOP or clock registers.
 #include <Library/A05StrobeLib.h>
 #include <Library/BaseMemoryLib.h>
+#include "Delay.h"
 
 #define MIN_HZ          145807000U
 #define MAX_HZ          200000000U
@@ -76,43 +77,48 @@ Distance (
 
 // Delay cells are linear. Do not combine taps 31 and 0. Prefer the widest
 // common run, then a center nearest the initial setting, then the lower tap.
-STATIC
 BOOLEAN
-Choose (
-  IN OUT A05_STROBE  *Scan,
-  IN UINT32          Initial
+A05SelectWindow (
+  IN UINT32   Common,
+  IN UINT32   Hint,
+  OUT UINT32  *First,
+  OUT UINT32  *Count,
+  OUT UINT32  *Center
   )
 {
   UINT32  Tap;
   UINT32  Start;
   UINT32  Length;
-  UINT32  Center;
+  UINT32  Mid;
 
-  Tap = 0;
+  *First  = 0;
+  *Count  = 0;
+  *Center = 0;
+  Tap     = 0;
   while (Tap < A05_DS_TAPS) {
-    if ((Scan->Common & (1U << Tap)) == 0) {
+    if ((Common & (1U << Tap)) == 0) {
       Tap++;
       continue;
     }
     Start = Tap;
     do {
       Tap++;
-    } while ((Tap < A05_DS_TAPS) && ((Scan->Common & (1U << Tap)) != 0));
+    } while ((Tap < A05_DS_TAPS) && ((Common & (1U << Tap)) != 0));
     Length = Tap - Start;
-    Center = Start + (Length - 1) / 2;
-    if (((Length & 1) == 0) && (Center < Initial)) {
-      Center++;
+    Mid    = Start + (Length - 1) / 2;
+    if (((Length & 1) == 0) && (Mid < Hint)) {
+      Mid++;
     }
 
-    if ((Length > Scan->Count) ||
-        ((Length == Scan->Count) &&
-         (Distance (Center, Initial) < Distance (Scan->Center, Initial)))) {
-      Scan->First  = Start;
-      Scan->Count  = Length;
-      Scan->Center = Center;
+    if ((Length > *Count) ||
+        ((Length == *Count) &&
+         (Distance (Mid, Hint) < Distance (*Center, Hint)))) {
+      *First  = Start;
+      *Count  = Length;
+      *Center = Mid;
     }
   }
-  return Scan->Count >= MIN_SPAN;
+  return *Count >= MIN_SPAN;
 }
 
 STATIC
@@ -205,7 +211,7 @@ A05QualifyStrobe (
     }
   }
 
-  if (!Choose (&Scan, Initial)) {
+  if (!A05SelectWindow (Scan.Common, Initial, &Scan.First, &Scan.Count, &Scan.Center)) {
     return EFI_CRC_ERROR;
   }
   for (Index = 0; Index < A05_DS_RECHECKS; Index++) {

@@ -1,0 +1,34 @@
+{
+  "hardware_test": false,
+  "build": "A055MUBUGDZB2",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "module_sha256": "6044c26752708898f2455f3306681cfebafbca7a9543bc94f34851fcee4764a9",
+  "joint_scans": [
+    {
+      "send_tuning_text_offset": "0x47f8",
+      "first": 0,
+      "last": 63
+    },
+    {
+      "send_tuning_text_offset": "0x4ae8",
+      "first": 0,
+      "last": 63
+    }
+  ],
+  "top_cmd": {
+    "primary_shift": 5,
+    "secondary_shift": 0,
+    "field_bits": 5,
+    "primary_enable_bit": 11,
+    "secondary_enable_bit": 10,
+    "field_mask": "0xfff"
+  },
+  "top_control": {
+    "primary_shift": 7,
+    "secondary_shift": 2,
+    "field_bits": 5,
+    "primary_enable_bit": 13,
+    "secondary_enable_bit": 12,
+    "field_mask": "0x3ffc"
+  }
+}
