@@ -14,6 +14,9 @@
 #include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef A05_TRACE_CLOCK
+#include "a05_trace_clock.h"
+#endif
 
 #define PAGE 4096U
 #define MIB (1024U * 1024U)
@@ -34,7 +37,11 @@ static void die(const char *message)
 static uint64_t clock_ns(void)
 {
     struct timespec ts;
+#ifdef A05_TRACE_CLOCK
+    if (clock_gettime(CLOCK_BOOTTIME, &ts))
+#else
     if (clock_gettime(CLOCK_MONOTONIC_RAW, &ts))
+#endif
         die("clock_gettime");
     return (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
@@ -149,6 +156,9 @@ static void run(int fd, unsigned round, unsigned size, int random, int candidate
             fprintf(stderr, "Read data mismatch\n");
             exit(1);
         }
+#ifdef A05_TRACE_CLOCK
+        trace_record(i, t0, t1);
+#endif
         samples[i] = t1 - t0;
         sum += samples[i];
     }
@@ -158,9 +168,13 @@ static void run(int fd, unsigned round, unsigned size, int random, int candidate
     printf("{\"round\":%u,\"pattern\":\"%s\",\"size\":%u,\"count\":%u,"
            "\"wall_ns\":%" PRIu64 ",\"read_ns\":%" PRIu64 ",\"min_ns\":%" PRIu64
            ",\"p50_ns\":%" PRIu64 ",\"p95_ns\":%" PRIu64 ",\"p99_ns\":%" PRIu64
-           ",\"max_ns\":%" PRIu64 ",\"resident_pages_before_after\":[0,0]}\n",
+           ",\"max_ns\":%" PRIu64 ",\"resident_pages_before_after\":[0,0]",
            round, random ? "random" : "sequential", size, n, elapsed, sum,
            samples[0], percentile(n, 50), percentile(n, 95), percentile(n, 99), samples[n - 1]);
+#ifdef A05_TRACE_CLOCK
+    trace_fields(n);
+#endif
+    printf("}\n");
     fflush(stdout);
 }
 
@@ -197,6 +211,9 @@ static void write_row(int fd, unsigned round, unsigned size, int random)
             fprintf(stderr, "Invalid direct write (%zd, errno %d) or timer\n", bytes, errno);
             exit(1);
         }
+#ifdef A05_TRACE_CLOCK
+        trace_record(i, t0, t1);
+#endif
         samples[i] = t1 - t0;
         sum += samples[i];
     }
@@ -218,10 +235,14 @@ static void write_row(int fd, unsigned round, unsigned size, int random)
            "\"wall_ns\":%" PRIu64 ",\"write_ns\":%" PRIu64 ",\"min_ns\":%" PRIu64
            ",\"p50_ns\":%" PRIu64 ",\"p95_ns\":%" PRIu64 ",\"p99_ns\":%" PRIu64
            ",\"max_ns\":%" PRIu64 ",\"fdatasync_ns\":%" PRIu64
-           ",\"verified_bytes\":%u,\"resident_pages_before_after\":[0,0]}\n",
+           ",\"verified_bytes\":%u,\"resident_pages_before_after\":[0,0]",
            round, random ? "random" : "sequential", size, n, end - start, sum,
            samples[0], percentile(n, 50), percentile(n, 95), percentile(n, 99),
            samples[n - 1], sync_ns, size * n);
+#ifdef A05_TRACE_CLOCK
+    trace_fields(n);
+#endif
+    printf("}\n");
     fflush(stdout);
 }
 
@@ -231,6 +252,10 @@ int main(int argc, char **argv)
         return 2;
     int candidate = strcmp(argv[1], "--candidate-read-test") == 0;
     int write_test = strcmp(argv[1], "--candidate-write-test") == 0;
+#ifdef A05_TRACE_CLOCK
+    if ((!candidate && !write_test) || getuid() != 2000 || geteuid() != 2000)
+        return 2;
+#endif
     if (!candidate && !write_test && strcmp(argv[1], "--temporary-read-test") != 0)
         return 2;
     int fd = prepare(write_test);

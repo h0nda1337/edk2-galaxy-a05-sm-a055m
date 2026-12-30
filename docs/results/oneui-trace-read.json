@@ -1,0 +1,177 @@
+{
+  "model": "SM-A055M",
+  "build": "A055MUBUGDZB2",
+  "mode": "read",
+  "goal_reference": false,
+  "clock": "CLOCK_BOOTTIME",
+  "source": "One UI, O_DIRECT. Perfetto block_rq_issue and block_rq_complete on mmcblk0",
+  "caller_queue_depth": 1,
+  "aggregation": "Median of three nearest-rank percentiles per interval",
+  "rows": [
+    {
+      "size": 1048576,
+      "calls": 48,
+      "MB_s": 285.08,
+      "request_bytes_and_counts": {
+        "524288": 96
+      },
+      "overlapping_calls": 48,
+      "block_span_sums_ns": [
+        54568996,
+        54511001,
+        54559308
+      ],
+      "hypothetical_margin_ns": {
+        "rate": 212342,
+        "p50": 214615,
+        "p95": 374154,
+        "limiting": "rate",
+        "minimum_ns": 212342
+      },
+      "intervals": {
+        "call": {
+          "p50_ns": 3642154,
+          "p95_ns": 3851385
+        },
+        "before_issue": {
+          "p50_ns": 173461,
+          "p95_ns": 280539
+        },
+        "issue_to_complete": {
+          "p50_ns": 3381154,
+          "p95_ns": 3476923
+        },
+        "after_complete": {
+          "p50_ns": 87615,
+          "p95_ns": 95077
+        },
+        "outside_span": {
+          "p50_ns": 261077,
+          "p95_ns": 375769
+        },
+        "gap": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        },
+        "overlap": {
+          "p50_ns": 1688846,
+          "p95_ns": 1866693
+        },
+        "issue_spread": {
+          "p50_ns": 54077,
+          "p95_ns": 57153
+        }
+      }
+    },
+    {
+      "size": 131072,
+      "calls": 384,
+      "MB_s": 211.283,
+      "request_bytes_and_counts": {
+        "131072": 384
+      },
+      "overlapping_calls": 0,
+      "block_span_sums_ns": [
+        66587001,
+        67021232,
+        66845851
+      ],
+      "hypothetical_margin_ns": {
+        "rate": 84823,
+        "p50": 81924,
+        "p95": 80768,
+        "limiting": "p95",
+        "minimum_ns": 80768
+      },
+      "intervals": {
+        "call": {
+          "p50_ns": 616000,
+          "p95_ns": 673462
+        },
+        "before_issue": {
+          "p50_ns": 46846,
+          "p95_ns": 48692
+        },
+        "issue_to_complete": {
+          "p50_ns": 516846,
+          "p95_ns": 573770
+        },
+        "after_complete": {
+          "p50_ns": 50847,
+          "p95_ns": 54462
+        },
+        "outside_span": {
+          "p50_ns": 97231,
+          "p95_ns": 102846
+        },
+        "gap": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        },
+        "overlap": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        },
+        "issue_spread": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        }
+      }
+    },
+    {
+      "size": 4096,
+      "calls": 768,
+      "MB_s": 22.008,
+      "request_bytes_and_counts": {
+        "4096": 768
+      },
+      "overlapping_calls": 0,
+      "block_span_sums_ns": [
+        29598062,
+        29596000,
+        29856168
+      ],
+      "hypothetical_margin_ns": {
+        "rate": 76286,
+        "p50": 71769,
+        "p95": 70538,
+        "limiting": "p95",
+        "minimum_ns": 70538
+      },
+      "intervals": {
+        "call": {
+          "p50_ns": 171923,
+          "p95_ns": 232231
+        },
+        "before_issue": {
+          "p50_ns": 27461,
+          "p95_ns": 30770
+        },
+        "issue_to_complete": {
+          "p50_ns": 103385,
+          "p95_ns": 161462
+        },
+        "after_complete": {
+          "p50_ns": 41615,
+          "p95_ns": 50461
+        },
+        "outside_span": {
+          "p50_ns": 68231,
+          "p95_ns": 80616
+        },
+        "gap": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        },
+        "overlap": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        },
+        "issue_spread": {
+          "p50_ns": 0,
+          "p95_ns": 0
+        }
+      }
+    }
+  ]
+}

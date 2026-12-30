@@ -14,6 +14,9 @@
 #include <sys/sysmacros.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef A05_TRACE_CLOCK
+#include "a05_trace_clock.h"
+#endif
 
 #define PAGE 4096U
 #define MIB 1048576U
@@ -62,7 +65,11 @@ static void require(int good, const char *reason)
 static uint64_t clock_ns(void)
 {
     struct timespec ts;
+#ifdef A05_TRACE_CLOCK
+    require(clock_gettime(CLOCK_BOOTTIME, &ts) == 0, "Boot timer failed");
+#else
     require(clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0, "Timer failed");
+#endif
     return (uint64_t)ts.tv_sec * 1000000000U + ts.tv_nsec;
 }
 
@@ -158,7 +165,9 @@ static void read_row(unsigned pass, unsigned size)
     unsigned bytes = random ? MIB : LINEAR;
     unsigned count = bytes / size;
     struct request req[RANDOM_COUNT];
+#ifndef A05_TRACE_CLOCK
     uint64_t ns[RANDOM_COUNT];
+#endif
     uint32_t page = 8191;
     unsigned char *reference = snapshot + (random ? LINEAR : 0);
     unsigned char *dst = pass ? buffer : reference;
@@ -177,7 +186,11 @@ static void read_row(unsigned pass, unsigned size)
         ssize_t got = pread(req[i].fd, dst + i * size, size, req[i].offset);
         uint64_t t1 = clock_ns();
         require(got == (ssize_t)size && t1 > t0, "Bad pread or clock");
+#ifdef A05_TRACE_CLOCK
+        trace_record(i, t0, t1);
+#else
         ns[i] = t1 - t0;
+#endif
     }
     uint64_t wall = clock_ns() - start;
     counters(after);
@@ -199,10 +212,15 @@ static void read_row(unsigned pass, unsigned size)
         printf(",\"%s\":[%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "]",
                k ? "super" : "system", after[k].reads - before[k].reads,
                after[k].sectors - before[k].sectors, before[k].active, after[k].active);
+#ifdef A05_TRACE_CLOCK
+    trace_fields(count);
+#else
     printf(",\"ns\":[");
     for (unsigned i = 0; i < count; ++i)
         printf("%s%" PRIu64, i ? "," : "", ns[i]);
-    printf("]}\n");
+    printf("]");
+#endif
+    printf("}\n");
     fflush(stdout);
 }
 

@@ -50,6 +50,8 @@ En una consulta independiente, `dumpsys diskstats` indicó **13 ms** para la ope
 
 Los ensayos físicos de EDK II mantienen la tarjeta en solo lectura. Medir escritura allí requiere reservar y comprobar primero un destino temporal aislado y contar con autorización explícita. La prueba de One UI opera sobre un archivo propio a través del sistema de archivos. La [prueba de escritura en RAM](consola.md#verificar-las-escrituras-cortas-en-ram) comprueba las nueve filas desde la Shell de EDK II en QEMU.
 
+El [rastreo adicional de E/S de One UI](tiempos-bloque.md) emparejó las 3600 llamadas de tres pruebas con los envíos y finalizaciones del dispositivo. En las 144 llamadas de 1 MiB, Linux envió la segunda mitad de 512 KiB antes de recibir la primera finalización. Se conservaron los intervalos relativos para contrastar el tiempo del bloque y el tiempo de la llamada.
+
 ## Presupuesto de tiempo por fila
 
 El [contador del A05](results/android-counter.json) indicó **13 000 000 Hz** desde One UI en `A055MUBUGDZB2`. El [programa de comprobación](../tools/a05_counter.c) leyó `CNTFRQ_EL0` y encerró cada lectura de `CNTVCT_EL0` entre dos llamadas al mismo `CLOCK_MONOTONIC_RAW` de la prueba de Android. Las tres diferencias del contador quedaron dentro de sus intervalos. Es una comprobación de coherencia entre dos interfaces que pueden usar la misma fuente de tiempo. El reloj del bus MSDC0 se analiza [por separado](enlace-emmc.md).
