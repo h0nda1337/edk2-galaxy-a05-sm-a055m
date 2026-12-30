@@ -31,17 +31,23 @@ def expected_rows(plan):
             for n, size, count, pos, crc in plan]
 
 
-def exercise(vm, endpoint, trace, tree, level, stride, rows, crc, control):
+def exercise(vm, endpoint, trace, tree, level, stride, rows, crc, control, with_link=False):
     regions = expected_map(tree, KERNEL_ADDRESS, DTB_ADDRESS)
 
     def call(option, expected, status):
         output = talk(vm, trace, APP + option)
-        lines = [line for line in output.splitlines() if line.startswith(b"A05 RAM")]
+        lines = [line for line in output.splitlines() if line.startswith((b"A05 RAM", b"A05 SIM"))]
         result = talk(vm, trace, b"echo %lasterror%")
         if lines != expected or re.findall(rb"^(0x[0-9a-fA-F]+)\r?$", result, re.M) != [status]:
             raise ValueError(f"{option}: {lines!r} {result!r}")
 
     def snapshot():
+        if with_link:
+            from check_strobe import LINK_LINES
+            if control:
+                call(b"-linksim invalid", [], b"0x2")
+            else:
+                call(b"-linksim", LINK_LINES, b"0x0")
         mapping = talk(vm, trace, b"memmap")
         return check_shell_map(mapping, regions)[0], REGION.findall(mapping)
 
@@ -77,7 +83,7 @@ def exercise(vm, endpoint, trace, tree, level, stride, rows, crc, control):
         return before, normal, failed
 
 
-def run(directory, fd, emulator, board, shape, plan, crc):
+def run(directory, fd, emulator, board, shape, plan, crc, with_link=False):
     prefix, machine, tree = prepare_shell(directory, board, emulator, shape)
     stride = make_console(tree, "native")
     entry = directory / "entry.bin"
@@ -93,7 +99,7 @@ def run(directory, fd, emulator, board, shape, plan, crc):
             with subprocess.Popen([*args, "-nodefaults"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as vm:
                 try:
                     snapshots.append(exercise(vm, endpoint, trace, tree, level, stride,
-                                              expected_rows(plan), crc, control))
+                                              expected_rows(plan), crc, control, with_link))
                     if vm.wait(timeout=5):
                         raise RuntimeError("Emulator did not exit cleanly")
                 finally:
@@ -112,6 +118,8 @@ def main():
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--a05-emulator", type=Path, required=True)
+    parser.add_argument("--with-link", action="store_true",
+                        help="Check -linksim before, between and after the two RAM workloads")
     args = parser.parse_args()
     fd = args.firmware.resolve(strict=True)
     info = inspect_fd(fd.read_bytes())
@@ -122,9 +130,10 @@ def main():
     if [r[1] for r in plan] != [r["size"] for r in short_reference("write")] * 3:
         raise ValueError("Workload differs from One UI")
     with tempfile.TemporaryDirectory() as path:
-        runs = list(run(Path(path), fd, model, args.dtb, args.ram_shape, plan, crc))
+        runs = list(run(Path(path), fd, model, args.dtb, args.ram_shape, plan, crc, args.with_link))
     print(json.dumps(dict(profile=info.profile, fd_sha256=info.sha256, hardware_test=False,
                           ram_shape=args.ram_shape, allocation_test_only=True, runs=runs,
+                          **({"link_rehearsals_per_test_boot": 3} if args.with_link else {}),
                           window_crc32=f"{crc:08X}", rows=[s.decode() for s in expected_rows(plan)]), indent=2))
 
 

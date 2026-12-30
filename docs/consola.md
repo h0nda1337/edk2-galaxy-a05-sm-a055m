@@ -64,6 +64,10 @@ Esta prueba finaliza en la aplicación de laboratorio. El [ensayo con Linux](lin
 
 El formato y el paso de fila se proporcionan expresamente para QEMU. En el arranque real, los [bordes de las franjas](pantalla.md#paso-de-fila-observado) respaldan el paso de 2944 bytes. El orden de canales sigue abierto. La captura procede de la memoria de la máquina virtual. En el teléfono ya se observaron las [marcas del perfil mínimo](hardware.md) sobre el panel que inicializó LK. Quedan por probar GOP y la entrada física. El [empaquetador](paquetes.md) rechaza este perfil.
 
+## Ensayar el cambio del enlace eMMC
+
+Después de `map -r`, ejecutar `fs0:\A05Handoff.efi -linksim`. El [ensayo de ida y vuelta](cambio-enlace.md) reúne los ajustes simulados de HS200 y HS400 con el control de estado y datos. El resultado esperado incluye `A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1`. Se usa una página privada en RAM.
+
 ## Verificar las escrituras cortas en RAM
 
 La [carga de escritura de One UI](almacenamiento.md#escritura-corta-desde-one-ui) se puede ensayar en el perfil `qemu-shell`. [RamWrite.c](../A05Pkg/Applications/Handoff/RamWrite.c) usa una instancia privada de `EFI_BLOCK_IO_PROTOCOL`. Sus funciones solo copian memoria de una asignación de la aplicación. La instancia no se publica, no busca otros dispositivos y no acepta destinos por parámetro. El empaquetador de Android rechaza este perfil. Los perfiles de eMMC del teléfono mantienen la escritura bloqueada.

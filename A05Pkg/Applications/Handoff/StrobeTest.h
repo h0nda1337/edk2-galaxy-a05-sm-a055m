@@ -13,4 +13,9 @@ A05Hs200Test (
   IN EFI_SYSTEM_TABLE  *Table
   );
 
+EFI_STATUS
+A05LinkTest (
+  IN EFI_SYSTEM_TABLE  *Table
+  );
+
 #endif

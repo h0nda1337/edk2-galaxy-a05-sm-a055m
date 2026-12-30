@@ -49,6 +49,8 @@ python3 tools/check_hs400_board.py --dtb "$STOCK/board.dtb" --modules "$RAMDISK/
 python3 -m unittest discover -s tests -p 'test_emmc_link.py'
 ```
 
+El [ensayo de cambio de modo y regreso](cambio-enlace.md) combina ambas calibraciones en la Shell de QEMU. Verifica las acciones del host y de la tarjeta, la conservación de una página privada y las paradas ante un cambio incierto.
+
 ## Calibración simulada de HS200
 
 El [módulo de fábrica](results/a05-hs200-board.json) contiene dos bucles que aplican el mismo índice a los retardos de comando y datos antes de pedir el patrón de ajuste. En ambos, el índice toma valores de 0 a 63. El [verificador de la PC](../tools/check_hs200_board.py) coteja la huella del módulo, los saltos, las llamadas, la reubicación hacia `mmc_send_tuning` y las constantes de los campos en la ruta TOP. Que exista esa ruta no demuestra qué rama usó One UI durante las mediciones.

@@ -182,6 +182,8 @@ UefiMain (
       return A05StrobeTest (SystemTable);
     } else if (StrCmp (Args->Argv[1], L"-hs200") == 0) {
       return A05Hs200Test (SystemTable);
+    } else if (StrCmp (Args->Argv[1], L"-linksim") == 0) {
+      return A05LinkTest (SystemTable);
     } else if (StrCmp (Args->Argv[1], L"-shutdown") == 0) {
       ResetType = EfiResetShutdown;
     } else if (StrCmp (Args->Argv[1], L"-cold") == 0) {

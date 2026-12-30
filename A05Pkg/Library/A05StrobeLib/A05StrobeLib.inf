@@ -10,6 +10,7 @@
   A05StrobeLib.c
   Delay.h
   Hs200.c
+  LinkSim.c
 
 [Packages]
   MdePkg/MdePkg.dec

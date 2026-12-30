@@ -1,5 +1,6 @@
 // Synthetic inputs only. This application never opens a disk or an MMC host.
 #include "StrobeTest.h"
+#include <Library/A05LinkSim.h>
 #include <Library/A05StrobeLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/PrintLib.h>
@@ -197,4 +198,200 @@ A05Hs200Test (
     }
   }
   return Table->ConOut->OutputString (Table->ConOut, L"A05 SIM REJECT BANK TIMEOUT CRC SHORT R1 DATA\r\n");
+}
+
+// The laboratory owns only a RAM page and the two synthetic tuning models.
+typedef struct {
+  EMMC_EXT_CSD        Card;
+  MODEL               Command;
+  MODEL               Strobe;
+  CONST UINT8         *Page;
+  UINT32              Width;
+  UINT32              Mode;
+  UINT32              Hertz;
+  UINT32              Steps;
+  UINT32              Fault;
+  BOOLEAN             Pending;
+} LINK_MODEL;
+
+STATIC
+EFI_STATUS
+EFIAPI
+SimulatedStep (
+  IN OUT VOID               *Context,
+  IN CONST A05_SIM_REQUEST  *Request,
+  OUT A05_SIM_REPLY         *Reply
+  )
+{
+  LINK_MODEL  *Link;
+  UINT32      Mode;
+
+  Link = Context;
+  Link->Steps++;
+  Reply->Idle  = 1;
+  Reply->R1    = 0x900;
+  Reply->Mode  = Link->Mode;
+  Reply->Hertz = Link->Hertz;
+  if (((Link->Fault == 6) && (Link->Steps == 1)) || ((Link->Fault == 7) && (Link->Steps == 31))) {
+    Reply->Hertz++;
+  }
+  if (Link->Pending && (Request->Event != A05SimHost)) {
+    return EFI_DEVICE_ERROR;
+  }
+  switch (Request->Event) {
+    case A05SimWidth:
+    case A05SimTiming:
+      if (Request->TimeoutUs != 30000) {
+        return EFI_DEVICE_ERROR;
+      }
+      if (Request->Event == A05SimWidth) {
+        Link->Width = Request->Value;
+      } else {
+        Link->Card.HsTiming = (UINT8)Request->Value;
+      }
+      Link->Pending = TRUE;
+      Reply->ElapsedUs = (Link->Fault == 1) ? 30001 : 30000;
+      break;
+    case A05SimHost:
+      Mode = (Link->Card.HsTiming == 1) ? ((Link->Width == 2) ? A05SimSdr : A05SimDdr) :
+             ((Link->Card.HsTiming == 2) ? A05SimHs200 : A05SimHs400);
+      if ((Request->Value != Mode) ||
+          ((Mode >= A05SimHs200) && ((Mode == A05SimHs200) != (Link->Width == 2)))) {
+        return EFI_DEVICE_ERROR;
+      }
+      Link->Mode    = Mode;
+      Link->Hertz   = Request->Hertz;
+      Link->Pending = FALSE;
+      Reply->Mode   = Mode;
+      Reply->Hertz  = Link->Hertz;
+      if ((Link->Fault == 3) && (Mode == A05SimHs400) && (Link->Hertz == 50000000)) {
+        Reply->Hertz++;
+      }
+      break;
+    case A05SimStatus:
+      break;
+    case A05SimExt:
+      Reply->Bytes = sizeof (Link->Card);
+      CopyMem (Reply->Data, &Link->Card, Reply->Bytes);
+      break;
+    case A05SimPage:
+      Reply->Bytes = A05_SIM_PAGE;
+      CopyMem (Reply->Data, Link->Page, Reply->Bytes);
+      if ((Link->Fault == 2) && (Link->Mode == A05SimHs400)) {
+        Reply->Data[A05_SIM_PAGE - 1] ^= 1;
+      }
+      break;
+    default:
+      return EFI_UNSUPPORTED;
+  }
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+LinkCmd21 (
+  IN OUT VOID                 *Context,
+  IN CONST A05_HS200_PAD      *Pad,
+  IN UINT32                   Opcode,
+  IN UINT32                   Argument,
+  OUT A05_CMD21_REPLY         *Reply
+  )
+{
+  LINK_MODEL  *Link;
+
+  Link = Context;
+  if ((Link->Mode != A05SimHs200) || (Link->Hertz != 200000000) || Link->Pending) {
+    return EFI_DEVICE_ERROR;
+  }
+  return SimulateCmd21 (&Link->Command, Pad, Opcode, Argument, Reply);
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+LinkDs (
+  IN OUT VOID       *Context,
+  IN UINT32         TopDs,
+  OUT EMMC_EXT_CSD  *Response
+  )
+{
+  LINK_MODEL  *Link;
+
+  Link = Context;
+  if ((Link->Mode != A05SimHs400) || (Link->Hertz != 200000000) ||
+      (Link->Command.Calls != 392) || Link->Pending) {
+    return EFI_DEVICE_ERROR;
+  }
+  CopyMem (&Link->Strobe.Reply, &Link->Card, sizeof (Link->Card));
+  return Simulate (&Link->Strobe, TopDs, Response);
+}
+
+EFI_STATUS
+A05LinkTest (
+  IN EFI_SYSTEM_TABLE  *Table
+  )
+{
+  STATIC CONST A05_HS200_PAD  Pad = { 0xACF05001U, 0x80000003U, 0 };
+  STATIC CONST EFI_STATUS     Expected[] = {
+    EFI_SUCCESS, EFI_TIMEOUT, EFI_COMPROMISED_DATA, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_CRC_ERROR,
+    EFI_DEVICE_ERROR, EFI_DEVICE_ERROR
+  };
+  STATIC CONST UINT32         Steps[] = { 31, 4, 31, 25, 10, 20, 1, 31 };
+  LINK_MODEL                  Link;
+  A05_SIM_MODEL               Model;
+  A05_SIM_RESULT              Result;
+  UINT8                       Page[A05_SIM_PAGE];
+  EMMC_EXT_CSD                Ref;
+  UINT32                      I;
+  BOOLEAN                     Restored;
+  EFI_STATUS                  Status;
+
+  MakeReference (&Ref);
+  Ref.GenericCmd6Time = 3;
+  Ref.HsTiming        = 1;
+  Model.Step          = SimulatedStep;
+  Model.Cmd21         = LinkCmd21;
+  Model.Ext           = LinkDs;
+  Model.Context       = &Link;
+  for (I = 0; I < sizeof (Page); I++) {
+    Page[I] = (UINT8)(I * 31U + (I >> 8));
+  }
+
+  for (I = 0; I < ARRAY_SIZE (Expected); I++) {
+    ZeroMem (&Link, sizeof (Link));
+    CopyMem (&Link.Card, &Ref, sizeof (Ref));
+    Link.Page            = Page;
+    Link.Mode            = A05SimDdr;
+    Link.Width           = 6;
+    Link.Hertz           = 50000000;
+    Link.Fault           = I;
+    Link.Command.Failure = (I == 4) ? 4 : 0;
+    Link.Strobe.Failure  = (I == 5) ? 1 : 0;
+    SetMem (&Result, sizeof (Result), 0xA5);
+    Status = A05SimulateLink (&mLink, &Ref, A05SimDdr, &Pad, Page, &Model, &Result, &Restored);
+    if ((Status != Expected[I]) || (Link.Steps != Steps[I]) ||
+        (Restored != ((I == 0) || (I == 2))) ||
+        (Restored && ((Link.Mode != A05SimDdr) || (Link.Width != 6) ||
+                      (Link.Hertz != 50000000) || Link.Pending || (Link.Card.HsTiming != 1)))) {
+      return EFI_DEVICE_ERROR;
+    }
+    if (I != 0) {
+      if (!IsZeroBuffer (&Result, sizeof (Result))) {
+        return EFI_DEVICE_ERROR;
+      }
+      continue;
+    }
+    if ((Result.Hs200.Center != 44) || (Result.Hs400.Center != 14) ||
+        (Result.Hs400.CardHz != 200000000) || (Result.LowHz != 50000000) ||
+        (Link.Command.Calls != 392) || (Link.Strobe.Calls != 104)) {
+      return EFI_DEVICE_ERROR;
+    }
+  }
+
+  return Table->ConOut->OutputString (
+                          Table->ConOut,
+                          L"A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1\r\n"
+                          L"A05 SIM REJECT SWITCH DATA CLOCK CMD21 STROBE\r\n"
+                          );
 }

@@ -27,6 +27,9 @@ UNSUPPORTED, DEVICE, TIMEOUT_ERR, CRC, CORRUPT = (2**63 + n for n in (3, 7, 18, 
 TOP = 0x12814
 APP = rb"fs0:\A05Handoff.efi -strobe"
 CMD21 = rb"fs0:\A05Handoff.efi -hs200"
+LINK = rb"fs0:\A05Handoff.efi -linksim"
+LINK_LINES = [b"A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1",
+              b"A05 SIM REJECT SWITCH DATA CLOCK CMD21 STROBE"]
 
 
 @dataclass(frozen=True)
@@ -173,8 +176,8 @@ def run_shell(fd, model, board, shape, directory):
                              b"A05 SIM REJECT CRC TIMEOUT DATA"]
                     cmd21 = [b"A05 SIM HS200 CMD21 EDGE 1 TAP 44 WIDTH 13 CMD ACF05FEC DAT 80003FB3",
                              b"A05 SIM REJECT BANK TIMEOUT CRC SHORT R1 DATA"]
-                    checks = [(app + b" invalid", [], b"0x2") for app in (APP, CMD21)]
-                    checks.extend([(CMD21, cmd21, b"0x0"), (APP, lines, b"0x0")] * 2)
+                    checks = [(app + b" invalid", [], b"0x2") for app in (APP, CMD21, LINK)]
+                    checks.extend([(CMD21, cmd21, b"0x0"), (APP, lines, b"0x0"), (LINK, LINK_LINES, b"0x0")] * 2)
                     for option, expected_lines, status in checks:
                         out = talk(vm, trace, option)
                         got = [s for s in out.splitlines() if s.startswith(b"A05 SIM")]
@@ -196,7 +199,8 @@ def run_shell(fd, model, board, shape, directory):
             finally:
                 if vm.poll() is None:
                     vm.terminate()
-        yield dict(el=level, shape=shape, repetitions=2, disks=0, synthetic_tap=14, cmd21_tap=44, cmd21_edge=1)
+        yield dict(el=level, shape=shape, repetitions=2, disks=0, synthetic_tap=14,
+                   cmd21_tap=44, cmd21_edge=1, link_steps=31, link_faults=7)
 
 
 def main():
