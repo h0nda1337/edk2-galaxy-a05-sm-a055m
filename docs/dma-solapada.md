@@ -57,4 +57,6 @@ python3 tests/compare_dma_schedule.py "$SYSTEM_FD" "$fd" --dtb "$DTB" \
   --super-image "$SUPER" --a05-emulator "$EMU" > local/intervals.json
 ```
 
-Para la matriz, repetir con DEBUG sin `--release` y con el árbol sintético omitiendo `"$DTB"`. Usar un nombre nuevo para cada informe. Para las trazas, repetir también con el perfil `emmc-system` y con respuesta inmediata omitiendo `--icount --pair-delay 32768`. El comparador usa los dos FD RELEASE. Las rutas de compilación pueden modificar el hash global del FD. El verificador de código permite comprobar por separado las secciones ejecutables.
+Para la matriz, repetir con DEBUG sin `--release` y con el árbol sintético omitiendo `"$DTB"`. Usar un nombre nuevo para cada informe. Para las trazas, repetir también con el perfil `emmc-system` y con respuesta inmediata omitiendo `--icount --pair-delay 32768`. El comparador usa los dos FD RELEASE.
+
+Al recompilar `emmc-system` en otra carpeta coincidieron las siete secciones ejecutables con las [huellas archivadas](results/emmc-system-code.json). El hash global del FD cambió. Dentro de los módulos se observaron diferencias en las rutas de depuración y en los datos de protección de la pila de DXE. Para un paquete de teléfono se sigue exigiendo la comprobación completa de la pareja de imágenes correspondiente.

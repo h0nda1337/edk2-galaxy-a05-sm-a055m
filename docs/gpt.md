@@ -29,6 +29,38 @@ En una parada de cabecera, `F` es la suma hexadecimal de los indicadores siguien
 
 Las dos filas inferiores muestran en hexadecimal la revisión, tamaño, LBA primario y alternativo, límites utilizables, inicio del arreglo, cantidad y tamaño de entradas. Si aparece `2000`, solo se ven las palabras bajas. Una parada de CRC del arreglo, extensión, partición de referencia, rango o solapamiento se identifica por su propio mensaje. La ausencia de una bandera CRC no significa que se haya calculado si la longitud de la cabecera está fuera de rango.
 
+## Comparación de las marcas 8 y 9 con las 50 entradas
+
+**31 de los 46 escenarios de laboratorio reprodujeron las cuatro líneas de [la foto del A05](hardware-emmc.md#capacidad-y-primera-lectura) en la marca 8.** El [ensayo](../tests/check_pit_layout.py) usó los dos FD RELEASE archivados, el mismo valor inicial `MSDC_CFG=02200199`, el modo HS y la capacidad observada. En la emulación se fijó `DEVICE_TYPE=57`. La foto de la marca 8 no revela ese byte. Hubo [368 arranques verificados](results/qemu-pit-layout.json) entre los dos perfiles, los dos árboles de dispositivo y EL1 y EL2. Las variantes ensayadas se eligieron para comprobar el diagnóstico. Sus frecuencias carecen de valor estadístico sobre el teléfono.
+
+| Caso simulado | Marca 8 | Marca 9 |
+| --- | --- | --- |
+| Cabecera de 92 bytes, 128 entradas de 128 bytes desde LBA 2 | Lee | Lee, V00 |
+| Primer LBA utilizable 8192, final acortado o arreglo compacto de 50 entradas, por separado | Lee | Lee, V00 |
+| Cabecera de 96 o 512 bytes con extensión nula | GPT LAYOUT | Lee, V01 |
+| 100 entradas desde LBA 3 | GPT LAYOUT | Lee, V02 |
+| 64 entradas de 256 bytes con extensión nula | GPT LAYOUT | Lee, V04 |
+| LBA alternativo igual a 61 000 000 o 61 000 032 | GPT LAYOUT | GPT HEADER F0010 |
+| La entrada 36 se cruza con el inicio de `boot` | Lee | GPT OVERLAP I36 |
+| CRC de la cabecera incorrecto con campos válidos | GPT CRC | GPT HEADER F0800 |
+
+Cada lectura completa tuvo 417 arranques DMA en la marca 8 y 1251 en la 9. En cada parada se verificaron el último acceso permitido, cero solicitudes a la ventana de datos, cero arranques DMA y restauración del controlador. La marca 9 completó 32 recorridos y se detuvo en los otros 152. El sector del teléfono sigue pendiente de diagnóstico.
+
+### Qué viene de la PIT
+
+El archivo de fábrica de `CSC_OWO_A055MOWOGDZB2` aporta el orden, los nombres y los inicios de las 50 entradas numeradas y las longitudes de las primeras 49. Son contiguas desde LBA 8192 hasta el inicio de `userdata` en 21 979 136. La PIT indica longitud cero para la entrada 50. El ensayo supone que termina en el último LBA utilizable simulado, 122 142 686, y prueba también un final 2048 sectores anterior. El encabezado, los identificadores, las extensiones, los CRC y la geometría LP se generan localmente.
+
+Las otras cinco entradas de la PIT quedan fuera del arreglo numerado. La coordenada de `sgpt`, 61 000 000 con longitud 33, cae dentro de la zona que el modelo asigna a `userdata`. Se probó como hipótesis incorrecta para la ubicación de la copia alternativa. **Ninguno de estos cálculos identifica espacio libre para una escritura.** El simulador solo acepta la PIT de fábrica con la huella fijada y mantiene la tabla sintética en un directorio temporal.
+
+Para repetir la comparación, compilar el [modelo MSDC0](emmc.md#repetir-en-la-pc) de esta revisión y usar los dos FD RELEASE, la PIT de fábrica sin modificar y el DTB con overlay 0. El informe distingue la coincidencia de las secciones ejecutables de la coincidencia de cada FD completo.
+
+```sh
+python3 tests/check_pit_layout.py --clock "$CLOCK_FD" --gpt "$GPT_FD" \
+  --pit "$CSC/A05M_EUR_OPEN.pit" --dtb "$STOCK/board.dtb" \
+  --a05-emulator "$EMU" > local/pit-comparison.json
+python3 -m unittest discover -s tests -p 'test_pit_layout.py'
+```
+
 ## Tres rondas a QD1
 
 Se compara una página leída por DMA con la de PIO antes de cada ronda. [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) repite tres veces la [carga corta de One UI](almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii). Cada ronda suma 400 solicitudes cronometradas y 33 MiB. Las de 1 MiB incluyen ambas mitades de 512 KiB en la misma llamada. Se reinicia la semilla en cada recorrido. Un solo error invalida el resultado completo.

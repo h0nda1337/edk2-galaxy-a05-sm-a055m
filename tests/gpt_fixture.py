@@ -95,9 +95,9 @@ def variant(table, case):
     return table
 
 
-def check_panel(case, table, lines, counters, clock):
+def check_panel(case, table, lines, counters, clock, observed=False):
     _, rev, size, _, _, my, alt, first, last, _, array, count, stride, _ = HEADER.unpack_from(table, 512)
-    expected = [f"STOP  {STOP[case]} F{FLAGS.get(case, 0):04X} I{INDEX.get(case, 0)} SET {int(case in GATED)} BACK 1",
+    expected = [f"STOP  {STOP[case]} F{FLAGS.get(case, 0):04X} I{INDEX.get(case, 0)} SET {int(observed or case in GATED)} BACK 1",
                 f"REV {rev:08X} SIZE {size:08X} MY {my:08X} ALT {alt:08X}",
                 f"U {first:08X} {last:08X} A {array & 0xffffffff:08X} N {count:08X} E {stride:08X}"]
     if lines[1:] != expected:

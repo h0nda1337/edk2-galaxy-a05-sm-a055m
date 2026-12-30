@@ -17,7 +17,7 @@ typedef struct {
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
-    bool clock_test, gated, gpt_test, verify_test, system_test;
+    bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
     uint32_t window, capacity;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
@@ -78,7 +78,7 @@ static uint32_t a05_card_word(A05Card *s)
         case 60:  result = a05_case(s, "4k") ? 0x100 : 0; break;
         case 176: result = a05_case(s, "boot-area") ? 0x49000000 : 0x48000000; break;
         case 184: result = a05_case(s, "hs200") ? 0x200 :
-                           g_str_has_prefix(s->fault, "observed") ? 0x100 : 0x300; break;
+                           (s->pit_test || g_str_has_prefix(s->fault, "observed")) ? 0x100 : 0x300; break;
         case 192: result = a05_case(s, "old") ? 4 : 8; break;
         case 196: result = 0x57; break;
         case 212: result = a05_case(s, "small") ? 4096 :
@@ -613,7 +613,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         /* Independent expected bounds. Never trust the fixture's header
          * to define the allowed command range. */
         uint32_t array = s->gpt_test && a05_case(s, "shifted") ? 3 : 2;
-        uint32_t span = s->gpt_test && a05_case(s, "compact") ? 13 :
+        uint32_t span = (s->gpt_test || s->pit_test) && a05_case(s, "compact") ? 13 :
                         s->gpt_test && a05_case(s, "shifted") ? 25 : 32;
         bool table = (s->reads == 0 && s->argument == 1 && s->count == 1) ||
                      (s->reads == 1 && s->argument == array && s->count == span);
@@ -691,6 +691,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     }
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
+    s->pit_test = getenv("A05_TEST_PIT_LAYOUT") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
     const char *delay = getenv("A05_TEST_PAIR_DELAY");
@@ -735,7 +736,8 @@ static void a05_msdc_init(MemoryRegion *mem)
         s->fault += strlen("gated-");
     }
     s->cfg = a05_case(s, "off") ? 0 : a05_case(s, "pio") ? 0x0030008b : 0x00300083;
-    if (s->gpt_test && g_str_has_prefix(s->fault, "observed")) {
+    if (s->pit_test || (s->gpt_test && g_str_has_prefix(s->fault, "observed"))) {
+        s->gated |= s->pit_test;
         s->cfg = 0x02200199;
     }
     if (s->gated) {

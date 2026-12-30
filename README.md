@@ -10,7 +10,7 @@ Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la
 
 **[EDK II ya leyó la eMMC física](docs/hardware-emmc.md#capacidad-y-primera-lectura).** El perfil `emmc-clock` obtuvo 122 142 720 sectores (58,24 GiB) por CMD8 y leyó el LBA 1 por PIO. `STOP  GPT LAYOUT` detuvo la prueba antes de DMA. Volvió a arrancar Android con el `boot` original. Los [1512 casos de QEMU](docs/results/qemu-storage-clock.json) validan la lógica. Faltan mediciones de rendimiento de EDK II en el teléfono. Las [referencias cortas de lectura y escritura](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) corresponden a One UI.
 
-El [perfil `emmc-gpt`](docs/gpt.md) agrega diagnósticos de cabecera, validación de solapamientos y tres rondas de lectura con mediana de caudal, p50 y p95. Pasó [1980 casos en QEMU](docs/results/qemu-storage-gpt.json).
+El [perfil `emmc-gpt`](docs/gpt.md) agrega diagnósticos de cabecera, validación de solapamientos y tres rondas de lectura con mediana de caudal, p50 y p95. Pasó [1980 casos en QEMU](docs/results/qemu-storage-gpt.json). En una [comparación con las 50 entradas numeradas de fábrica](docs/gpt.md#comparación-de-las-marcas-8-y-9-con-las-50-entradas), 31 escenarios reprodujeron el mismo mensaje de la foto en la versión anterior. Falta identificar el caso real.
 
 El perfil [`emmc-verify`](docs/verificacion-emmc.md) compara 33 MiB por DMA con una referencia PIO antes de cronometrar. Pasó [2136 pruebas en QEMU](docs/results/qemu-storage-verify.json). Las [reducciones en instrucciones invitadas](docs/results/qemu-dma-work.json) solo describen el trabajo de CPU en el emulador.
 

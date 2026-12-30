@@ -281,13 +281,14 @@ def decode(data):
     return lines
 
 
-def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=False, verify=False):
+def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=False, verify=False, pit_table=None):
     initial, writes, on, off, gates, samples = clock
     _, _, ext, reads, requests, words, config, blocks = counters
-    attempted = case in CLOCK_ATTEMPT or case in gpt.GATED
+    observed = pit_table is not None or case in gpt.GATED
+    attempted = case in CLOCK_ATTEMPT or observed
     if (on, off) != (int(attempted), int(attempted and case not in CLOCK_NO_UNDO)):
         raise ValueError(f"{case}: wrong CKPDN lifetime: {clock}")
-    if case in gpt.GATED and initial != 0x02200199:
+    if observed and initial != 0x02200199:
         raise ValueError("The observed MSDC0 configuration was not injected")
     if case in rejected:
         if any(clock[1:]):
@@ -302,9 +303,10 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
             raise ValueError(f"{case}: clock not restored: {clock} {counters}")
         return
     if gpt9 and case in gpt.PANEL:
-        gpt.check_panel(case, gpt.variant(make_table(case), case), lines, counters, clock)
+        table = pit_table if pit_table is not None else gpt.variant(make_table(case), case)
+        gpt.check_panel(case, table, lines, counters, clock, observed)
         report = decode_gpt(lines)
-        expected_mode = "HS" if case in gpt.GATED else "HS400"
+        expected_mode = "HS" if observed else "HS400"
         if (report["card"]["timing"] != expected_mode or report["card"]["device_type"] != "57"
                 or report["card"]["sectors"] != 122142720 or report["read_metrics"] is not None):
             raise ValueError(f"{case}: invalid card identity on GPT failure: {lines}")
@@ -344,7 +346,7 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
 def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False,
-               system=False, overlap=False):
+               system=False, overlap=False, pit_table=None):
     profile = ("qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
                "emmc-gpt" if gpt9 else
                "emmc-clock" if clock is not None else
@@ -355,7 +357,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
     if case not in (*passed, *stopped, *rejected):
         raise ValueError("Unexpected case for selected profile")
     if clock is not None:
-        check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9, verify)
+        check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9, verify, pit_table)
     base = case.removeprefix("gated-") if clock is not None else case
     signature, bad, ext, reads, requests, words, config, blocks = counters
     if signature != 0xa0550001 or bad:
@@ -446,7 +448,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             raise ValueError("Commands before validating the host")
     else:
         capacity = 244277248 if case == "large" else 122142720
-        mode = "HS200" if case == "hs200" else "HS400"
+        mode = "HS" if pit_table is not None else "HS200" if case == "hs200" else "HS400"
         method = "DMA" if dma is not None else "PIO"
         header = f"A05 EMMC {capacity} SECTORS {capacity / 2**21:.1f} GIB {mode} {method} QD1"
         if gpt9:
@@ -478,6 +480,10 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
                 raise ValueError(f"{case}: missing rounds in the panel")
             extra += 834
             expected_words += 2 * (4096 + 33 * 2**20) // 4
+        if pit_table is not None:
+            count, stride = gpt.HEADER.unpack_from(pit_table, 512)[-3:-1]
+            expected_words -= (32 - (count * stride + 511) // 512) * 128
+        elif gpt9:
             expected_words -= {"compact": 19, "shifted": 7}.get(case, 0) * 128
         if verify:
             # 384 PIO reference chunks, a 4 KiB DMA comparison and 416
@@ -530,13 +536,20 @@ def verify_clock_mappings(read_word, level, registers):
             raise ValueError(f"Overbroad clock or storage mapping at {va:#x}")
 
 
-def run(folder, args, machine, entry, case, level):
+def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     path_gpt = folder / "gpt.bin"
-    table = make_table(case)
-    if args.gpt9:
-        table = gpt.variant(table, case)
+    if pit_replay is None:
+        table = make_table(case)
+        if args.gpt9:
+            table = gpt.variant(table, case)
+        expected_case = case
+    else:
+        table, expected_case = pit_replay
     path_gpt.write_bytes(table)
     env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
+    env.pop("A05_TEST_PIT_LAYOUT", None)
+    if pit_replay is not None:
+        env["A05_TEST_PIT_LAYOUT"] = "1"
     env.pop("A05_TEST_CLOCK", None)
     if args.clock:
         env["A05_TEST_CLOCK"] = "1"
@@ -591,7 +604,8 @@ def run(folder, args, machine, entry, case, level):
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
-                check_case(case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system, args.overlap)
+                check_case(expected_case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system,
+                           args.overlap, table if pit_replay is not None else None)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
                     verify_clock_mappings(read_word, level, registers)
@@ -602,6 +616,8 @@ def run(folder, args, machine, entry, case, level):
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {}
+                if pit_replay is not None and outcome == "stop":
+                    work["panel"] = lines
                 if args.cache_plugin:
                     work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c), args.system,
                                                      args.overlap, bool(args.pair_delay))
