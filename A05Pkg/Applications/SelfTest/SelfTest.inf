@@ -15,10 +15,13 @@
 [LibraryClasses]
   A05DiagnosticLib
   BaseMemoryLib
+  HobLib
   UefiApplicationEntryPoint
 
 [Guids]
   gA05SelfTestFileGuid
+  gA05MemoryInventoryGuid
 
 [Protocols]
   gEfiLoadedImageProtocolGuid
+  gA05MemoryReportProtocolGuid

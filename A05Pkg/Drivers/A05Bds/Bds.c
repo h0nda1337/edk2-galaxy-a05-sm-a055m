@@ -1,12 +1,14 @@
 // Boot exactly one application from the in-memory firmware volume.
 // Never enumerate storage or external boot targets.
 #include <PiDxe.h>
+#include <A05MemoryReport.h>
 #include <Protocol/Bds.h>
 #include <Library/ArmLib.h>
 #include <Library/DxeServicesLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 
 STATIC EFI_HANDLE  mImageHandle;
+STATIC A05_MEMORY_REPORT  mReport;
 
 STATIC
 EFI_STATUS
@@ -96,8 +98,14 @@ A05Boot (
   (VOID)This;
   __asm__ __volatile__ ("movz xzr, #0xa055\n\tmovk xzr, #0xbd51, lsl #16" ::: "memory");
   Status = StartDiagnostic ();
-  if (Status == EFI_SUCCESS) {
-    __asm__ __volatile__ ("movz xzr, #0xa058\n\tmovk xzr, #0xbd54, lsl #16" ::: "memory");
+  if ((Status == EFI_SUCCESS) && (mReport.Signature == A05_REPORT_SIGNATURE)) {
+    ArmDisableInterrupts ();
+    // Keep the report address in a preserved register at the final park.
+    // A debugger can inspect it without any fixed physical mailbox.
+    __asm__ __volatile__ (
+      "mov x19, %0\n\t"
+      "movz xzr, #0xa058\n\tmovk xzr, #0xbd54, lsl #16\n\t"
+      "1: wfe\n\tb 1b" :: "r" (&mReport) : "x19", "memory");
   } else {
     __asm__ __volatile__ ("mov x9, %0\n\tmovz xzr, #0xa059\n\tmovk xzr, #0xbad0, lsl #16"
                           :: "r" (Status) : "x9", "memory");
@@ -116,11 +124,13 @@ A05InstallBds (
   )
 {
   STATIC EFI_BDS_ARCH_PROTOCOL  Protocol = { A05Boot };
-  EFI_HANDLE                    Handle;
 
   (VOID)SystemTable;
   mImageHandle = ImageHandle;
-  Handle = NULL;
-  return gBS->InstallProtocolInterface (&Handle, &gEfiBdsArchProtocolGuid,
-                                         EFI_NATIVE_INTERFACE, &Protocol);
+  return gBS->InstallMultipleProtocolInterfaces (
+                &ImageHandle,
+                &gA05MemoryReportProtocolGuid, &mReport,
+                &gEfiBdsArchProtocolGuid, &Protocol,
+                NULL
+                );
 }

@@ -19,6 +19,7 @@
   UefiDriverEntryPoint
 
 [Protocols]
+  gA05MemoryReportProtocolGuid
   gEfiSecurityArchProtocolGuid
   gEfiCpuArchProtocolGuid
   gEfiMetronomeArchProtocolGuid

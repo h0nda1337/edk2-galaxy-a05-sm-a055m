@@ -1,63 +1,130 @@
 // Exercises UEFI services in RAM. No storage protocols or persistent variables.
-#include <Uefi.h>
+#include <PiDxe.h>
+#include <A05MemoryReport.h>
+#include <Library/HobLib.h>
 #include <Protocol/LoadedImage.h>
 #include <Library/A05DiagnosticLib.h>
 #include <Library/BaseMemoryLib.h>
 
 STATIC
 EFI_STATUS
-CheckMemory (
-  IN EFI_BOOT_SERVICES  *Boot
+RecordMap (
+  IN     EFI_MEMORY_DESCRIPTOR  *Map,
+  IN     UINTN                  MapSize,
+  IN     UINTN                  Stride,
+  IN OUT A05_MEMORY_REPORT      *Report
   )
 {
-  EFI_PHYSICAL_ADDRESS  Address;
-  EFI_STATUS            Status;
-  EFI_MEMORY_DESCRIPTOR *Map;
-  EFI_MEMORY_DESCRIPTOR *Item;
-  UINTN                 MapSize;
-  UINTN                 Key;
-  UINTN                 Stride;
-  UINTN                 Offset;
-  UINT32                Version;
-  BOOLEAN               Found;
+  EFI_MEMORY_DESCRIPTOR  *Item;
+  A05_MEMORY_ITEM        *Record;
+  UINT64                 Pool;
+  UINT64                 End;
+  UINT64                 Limit;
+  UINT64                 Pages;
+  UINTN                  Offset;
+  BOOLEAN                Found;
 
+  Pool  = Report->Inventory.PoolBase;
+  Limit = Pool + Report->Inventory.PoolSize;
+  if ((Stride < sizeof (*Map)) || (MapSize % Stride != 0) ||
+      (MapSize / Stride > A05_MAP_LIMIT) || (Limit <= Pool)) {
+    return EFI_BAD_BUFFER_SIZE;
+  }
+
+  Pages = 0;
+  Found = FALSE;
+  for (Offset = 0; Offset < MapSize; Offset += Stride) {
+    Item = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
+    if ((Item->PhysicalStart < Pool) || (Item->PhysicalStart >= Limit) ||
+        ((Item->PhysicalStart & EFI_PAGE_MASK) != 0) || (Item->NumberOfPages == 0) ||
+        (Item->NumberOfPages > (Limit - Item->PhysicalStart) / EFI_PAGE_SIZE)) {
+      return EFI_COMPROMISED_DATA;
+    }
+
+    End = Item->PhysicalStart + EFI_PAGES_TO_SIZE (Item->NumberOfPages);
+    if ((Item->Type == EfiLoaderData) && (Item->PhysicalStart <= Report->TestPage) &&
+        (Report->TestPage < End)) {
+      Found = TRUE;
+    }
+
+    if (Item->Type == EfiConventionalMemory) {
+      Report->FreePages += Item->NumberOfPages;
+      Report->LargestFree = MAX (Report->LargestFree, Item->NumberOfPages);
+    }
+
+    Pages += Item->NumberOfPages;
+    Record = &Report->Map[Report->Count++];
+    Record->Start = Item->PhysicalStart;
+    Record->Pages = Item->NumberOfPages;
+    Record->Type  = Item->Type;
+  }
+
+  if (!Found || (Report->FreePages == 0) || (EFI_PAGES_TO_SIZE (Pages) != Report->Inventory.PoolSize)) {
+    return EFI_COMPROMISED_DATA;
+  }
+
+  Report->Signature = A05_REPORT_SIGNATURE;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+CheckMemory (
+  IN EFI_BOOT_SERVICES  *Boot,
+  IN EFI_HANDLE         Parent
+  )
+{
+  A05_MEMORY_REPORT      *Report;
+  VOID                   *Hob;
+  EFI_PHYSICAL_ADDRESS   Address;
+  EFI_STATUS             Status;
+  EFI_STATUS             Cleanup;
+  EFI_MEMORY_DESCRIPTOR  *Map;
+  UINTN                  MapSize;
+  UINTN                  Key;
+  UINTN                  Stride;
+  UINT32                 Version;
+
+  Hob = GetFirstGuidHob (&gA05MemoryInventoryGuid);
+  if ((Hob == NULL) || (GET_GUID_HOB_DATA_SIZE (Hob) != sizeof (A05_MEMORY_INVENTORY))) {
+    return EFI_NOT_FOUND;
+  }
+
+  Status = Boot->HandleProtocol (Parent, &gA05MemoryReportProtocolGuid, (VOID **)&Report);
+  if (EFI_ERROR (Status) || (Report == NULL)) {
+    return EFI_NOT_FOUND;
+  }
+
+  ZeroMem (Report, sizeof (*Report));
+  CopyMem (&Report->Inventory, GET_GUID_HOB_DATA (Hob), sizeof (Report->Inventory));
   Address = 0;
   Status = Boot->AllocatePages (AllocateAnyPages, EfiLoaderData, 1, &Address);
   if (EFI_ERROR (Status)) {
     return Status;
   }
 
+  Report->TestPage = Address;
   Map     = NULL;
   MapSize = 0;
-  Found   = FALSE;
-  Status = Boot->GetMemoryMap (&MapSize, NULL, &Key, &Stride, &Version);
+  Status  = Boot->GetMemoryMap (&MapSize, NULL, &Key, &Stride, &Version);
   if ((Status == EFI_BUFFER_TOO_SMALL) && (Stride >= sizeof (*Map)) &&
       (Stride < SIZE_4KB) && (MapSize < SIZE_1MB)) {
     MapSize += 4 * Stride;
     Status = Boot->AllocatePool (EfiLoaderData, MapSize, (VOID **)&Map);
     if (!EFI_ERROR (Status)) {
       Status = Boot->GetMemoryMap (&MapSize, Map, &Key, &Stride, &Version);
-      if (!EFI_ERROR (Status) && (Stride >= sizeof (*Map)) && ((MapSize % Stride) == 0)) {
-        for (Offset = 0; Offset < MapSize; Offset += Stride) {
-          Item = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
-          if ((Item->Type == EfiLoaderData) && (Item->PhysicalStart <= Address) &&
-              (EFI_SIZE_TO_PAGES (Address - Item->PhysicalStart) < Item->NumberOfPages)) {
-            Found = TRUE;
-            break;
-          }
-        }
+      if (!EFI_ERROR (Status)) {
+        Status = RecordMap (Map, MapSize, Stride, Report);
       }
 
       Boot->FreePool (Map);
     }
+  } else if (!EFI_ERROR (Status)) {
+    Status = EFI_COMPROMISED_DATA;
   }
 
-  Status = Boot->FreePages (Address, 1);
-  if (!Found || (Address < 0x4E000000ULL) || (Address >= 0x6E000000ULL)) {
-    return EFI_COMPROMISED_DATA;
-  }
-
-  return Status;
+  Cleanup = Boot->FreePages (Address, 1);
+  return EFI_ERROR (Status) ? Status : Cleanup;
 }
 
 STATIC
@@ -143,7 +210,7 @@ UefiMain (
     return EFI_LOAD_ERROR;
   }
 
-  Status = CheckMemory (Boot);
+  Status = CheckMemory (Boot, Loaded->ParentHandle);
   if (EFI_ERROR (Status)) {
     return Status;
   }

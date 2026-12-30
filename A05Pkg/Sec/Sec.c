@@ -1,6 +1,7 @@
 // SM-A055M single-core SEC. The DTB supplied by LK is read only and is
 // consumed before the new translation tables take effect.
 #include <PiPei.h>
+#include <A05MemoryReport.h>
 #include <Pi/PiBootMode.h>
 #include <AArch64/AArch64.h>
 #include <Library/ArmLib.h>
@@ -33,7 +34,12 @@ VOID EFIAPI ProcessLibraryConstructorList (VOID);
 
 STATIC_ASSERT (FD_SIZE - FV_SIZE == SIZE_512KB, "Inconsistent Linux Image entry");
 STATIC_ASSERT (STACK_SIZE < POOL_SIZE, "SEC stack does not fit the pool");
-STATIC_ASSERT (sizeof (A05_MEMORY_RANGE) == 16, "Entry.S reserves one display range");
+typedef struct {
+  A05_MEMORY_RANGE      Display;
+  A05_MEMORY_INVENTORY  Inventory;
+} A05_HANDOFF;
+
+STATIC_ASSERT (sizeof (A05_HANDOFF) == 48, "Entry.S reserves one handoff");
 STATIC_ASSERT (LOW_END <= A05_LK_FB_BASE, "Pool and display windows overlap");
 
 RETURN_STATUS
@@ -86,7 +92,7 @@ EFIAPI
 A05SelectPool (
   IN CONST VOID         *Fdt,
   IN UINT64             Fd,
-  OUT A05_MEMORY_RANGE  *Display
+  OUT A05_HANDOFF       *Handoff
   )
 {
   CONST A05_MEMORY_RANGE  Image = { Fd, FD_SIZE };
@@ -140,6 +146,8 @@ A05SelectPool (
   // Check every range before clipping. An overlapping pair must not be
   // hidden by the reduced memory map exposed to the diagnostic.
   Count = 0;
+  ZeroMem (Handoff, sizeof (*Handoff));
+  Handoff->Inventory.Banks = Layout.BankCount;
   for (Index = 0; Index < Layout.BankCount; Index++) {
     Low = Layout.Banks[Index].Base;
     if ((Low > MAX_UINT64 - Layout.Banks[Index].Size) ||
@@ -147,6 +155,11 @@ A05SelectPool (
       return 0;
     }
 
+    if (Handoff->Inventory.DeclaredBytes > MAX_UINT64 - Layout.Banks[Index].Size) {
+      return 0;
+    }
+
+    Handoff->Inventory.DeclaredBytes += Layout.Banks[Index].Size;
     High = Low + Layout.Banks[Index].Size;
     for (Other = Index + 1; Other < Layout.BankCount; Other++) {
       if ((Layout.Banks[Other].Base < High) &&
@@ -169,9 +182,10 @@ A05SelectPool (
     return 0;
   }
 
-  ZeroMem (Display, sizeof (*Display));
-  if (A05ReadFramebuffer (Fdt, &Layout, Display)) {
-    A05PaintStage (Display, A05StageSec);
+  Handoff->Inventory.PoolBase = Pool.Base;
+  Handoff->Inventory.PoolSize = Pool.Size;
+  if (A05ReadFramebuffer (Fdt, &Layout, &Handoff->Display)) {
+    A05PaintStage (&Handoff->Display, A05StageSec);
   }
 
   __asm__ __volatile__ ("movz xzr, #0xa053\n\tmovk xzr, #0x5ec1, lsl #16" ::: "memory");
@@ -184,7 +198,7 @@ A05SecMain (
   IN CONST VOID              *Fdt,
   IN UINT64                  Fd,
   IN UINT64                  Pool,
-  IN CONST A05_MEMORY_RANGE  *Display
+  IN A05_HANDOFF             *Handoff
   )
 {
   CONST UINT64                Volume = Fd + FD_SIZE - FV_SIZE;
@@ -207,6 +221,11 @@ A05SecMain (
 
   PrePeiSetHobList (Hobs);
   ProcessLibraryConstructorList ();
+  if (FeaturePcdGet (PcdA05BootServices) &&
+      (BuildGuidDataHob (&gA05MemoryInventoryGuid, &Handoff->Inventory, sizeof (Handoff->Inventory)) == NULL)) {
+    return;
+  }
+
   // DXE receives exclusively the pool proven free by A05SelectPool.
   BuildResourceDescriptorHob (
     EFI_RESOURCE_SYSTEM_MEMORY,
@@ -215,7 +234,7 @@ A05SecMain (
     Pool, POOL_SIZE
     );
   Status = A05ConfigureMmu (Fdt, Fd, FD_SIZE, Volume, FV_SIZE, FALSE,
-                            FeaturePcdGet (PcdA05UartEnabled), Display);
+                            FeaturePcdGet (PcdA05UartEnabled), &Handoff->Display);
   if (EFI_ERROR (Status)) {
     return;
   }

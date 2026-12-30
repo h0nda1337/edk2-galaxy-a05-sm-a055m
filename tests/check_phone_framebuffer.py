@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 
+from memory_report import verify_memory
 from qemu_signals import (DIAGNOSTIC, MMU_WORDS, REJECT, SEC_WORDS, SERVICES,
                           verify_trace, wait_for_marker)
 
@@ -30,7 +31,8 @@ TAG_CASES = ("bad-tag", "short-tag", "oversize-tag", "wrong-endian",
              "bad-base", "high-base", "panel-absent", "bad-size")
 REJECT_CASES = ("wrong-board", "no-low-bank", "reserved-pool", "bad-magic", "oversize-dtb",
                 "gic-in-pool", "overlap-banks", "wrapping-bank", "unaligned-bank")
-PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu")
+PAINT_CASES = ("native", "split", "padded-dtb", "relocate-pool", "hold-sec", "hold-mmu",
+               "trim-high-bank", "omit-high-bank")
 
 
 def hold_location(firmware, case):
@@ -149,6 +151,8 @@ def check_pixels(qemu, endpoint, level, trace, case, fixture, services, reject):
             command("stop")
             pool_end = 0x6d000000 if case == "relocate-pool" else 0x6e000000
             verify_trace(trace, expected, pool_end)
+            if expected == SERVICES:
+                verify_memory(command, endpoint, fixture, pool_end)
             observed = read_word(TEST_ENTRY_ADDRESS + 0x80)
             if observed != level << 2:
                 raise RuntimeError(f"Expected EL{level}, got CurrentEL={observed:#x}")
@@ -228,6 +232,15 @@ def configure_case(path, case):
         put(node, "reg", "0", f"{start:x}", "0", f"{size:x}")
     elif case == "no-low-bank":
         put("/memory", "reg", "0", "40000000", "0", "bc80000", "1", "0", "0", "3ffff000")
+    elif case in ("trim-high-bank", "omit-high-bank"):
+        cells = subprocess.check_output(["fdtget", "-t", "x", path, "/memory", "reg"], text=True).split()
+        if cells[-4:] != ["0", "ffc00000", "0", "403ff000"]:
+            raise ValueError("Unexpected high bank in the A05 test handoff")
+        if case == "trim-high-bank":
+            cells[-1] = "203ff000"
+        else:
+            del cells[-4:]
+        put("/memory", "reg", *cells)
     elif case == "gic-in-pool":
         put("/interrupt-controller", "reg", "0", "6a000000", "0", "40000",
             "0", "c040000", "0", "200000")

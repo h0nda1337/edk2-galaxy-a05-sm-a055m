@@ -39,4 +39,4 @@ for nivel in 1 2; do
 done
 ```
 
-Para probar con el DTB de fábrica, añadir `local/board.dtb` como último argumento del comprobador. Para repetir con optimizaciones de publicación, compilar con `--release` y sustituir `DEBUG_GCC` por `RELEASE_GCC`. En cada configuración se verifican ambos árboles. El perfil de la placa cubre 40 casos. Cada perfil virtual cubre 36 casos, de los que 14 llegan a ejecutar la aplicación. El resto comprueba paradas controladas o rechazos explícitos.
+Para probar con el DTB de fábrica, añadir `local/board.dtb` como último argumento del comprobador. Para repetir con optimizaciones de publicación, compilar con `--release` y sustituir `DEBUG_GCC` por `RELEASE_GCC`. En cada configuración se verifican ambos árboles. Con QEMU estándar el perfil de la placa cubre 40 casos. Cada perfil virtual cubre 40 casos, de los que 18 llegan a ejecutar la aplicación. El resto comprueba paradas controladas o rechazos explícitos. Ver también la [medición de RAM desde la aplicación](emulacion.md#cuánta-ram-ve-el-firmware).

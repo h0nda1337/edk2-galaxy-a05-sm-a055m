@@ -82,8 +82,8 @@ ASM_FUNC(_ModuleEntryPoint)
   adr   x1, PeCoffLoaderImageReadFromMemory
   bl    ASM_PFX(A05RelocateSec)
   cbnz  x0, .Lreject
-  // Preserve the checked display range on the old stack, inside the FD.
-  sub   sp, sp, #16
+  // Preserve the display range and inventory on the old stack inside the FD.
+  sub   sp, sp, #48
   mov   x22, sp
   mov   x0, x19
   mov   x1, x20

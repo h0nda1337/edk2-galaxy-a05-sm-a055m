@@ -77,7 +77,8 @@ def exercise(directory, firmware, board, mode, board_model=None):
         valid = ["hold-sec", "hold-mmu"]
         if mode != "board" or board_model:
             valid.extend(["native", "split", "bad-tag", "no-reservation",
-                          "other-owner", "relocate-pool", "padded-dtb"])
+                          "other-owner", "relocate-pool", "padded-dtb",
+                          "trim-high-bank", "omit-high-bank"])
         rejected = ["wrong-map", "wrong-conduit", "multiple-conduits", "bad-timer",
                     "missing-timer", "disabled-psci", "wrong-gic-cells", "partial-gic"]
         if mode != "board":

@@ -22,7 +22,7 @@ Si el enlazador ELF de Windows falla, se puede usar `--wsl-elf-linker Debian` co
 - Código propio del proyecto en `A05Pkg`, `tools` y `tests`. El proyecto se desarrolla sin BootShim. La procedencia de los drivers se documentará al incorporarlos.
 - [Samsung Open Source Release Center](https://opensource.samsung.com/), fuente prevista para contrastar la descripción de la placa con el firmware de fábrica.
 
-El código de la placa ya llega a DXE en QEMU. El siguiente hito es verificar en el teléfono el contrato de entrada del cargador de Samsung y observar una marca de diagnóstico.
+En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos de RAM que suman 3,546 GiB. DXE recibe 64 MiB y la aplicación encuentra unos 55 MiB libres. El siguiente hito es verificar en el teléfono la entrada del cargador de Samsung y observar una marca de diagnóstico.
 
 ## Validación
 

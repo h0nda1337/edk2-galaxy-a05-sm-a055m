@@ -41,6 +41,19 @@ El [cargador genérico](https://www.qemu.org/docs/master/system/generic-loader.h
 
 ## Evidencia y límites
 
-Por cada árbol y compilación se verifican 34 casos. En 14 la aplicación devuelve éxito, en 4 el arnés simula una detención temprana y en 16 SEC rechaza una entrada inválida. Con ambos árboles en DEBUG y RELEASE se verificaron 136 casos, incluidas 56 ejecuciones satisfactorias. Entre las marcas de la aplicación debe aparecer una IRQ. También se comprueban el orden de las 12 marcas, la ubicación de DXE, BDS y la aplicación en RAM, la integridad del DTB y los bytes de la superficie con sus guardas.
+Por cada árbol y compilación se verifican 38 casos. En 18 la aplicación devuelve éxito, en 4 el arnés simula una detención temprana y en 16 SEC rechaza una entrada inválida. Con ambos árboles en DEBUG y RELEASE se verificaron 152 casos, incluidas 72 ejecuciones satisfactorias. Entre las marcas de la aplicación debe aparecer una IRQ. También se comprueban el orden de las 12 marcas, la ubicación de DXE, BDS y la aplicación en RAM, la integridad del DTB y los bytes de la superficie con sus guardas.
+
+## Cuánta RAM ve el firmware
+
+| Medición del caso `native` | Resultado |
+| --- | --- |
+| RAM configurada en QEMU | 4 GiB |
+| Suma de los 20 rangos no vacíos leídos por SEC | 3 807 629 312 bytes, unos 3,546 GiB |
+| Región entregada a DXE | 64 MiB desde `0x6a000000`, 16 384 páginas de 4 KiB |
+| Páginas libres de tipo `EfiConventionalMemory` durante la prueba | Alrededor de 55 MiB |
+
+La suma del DTB describe los rangos antes de excluir asignaciones como el initrd. SEC solo publica la región de trabajo elegida como RAM de sistema. La aplicación recoge [`GetMemoryMap`](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) mientras conserva una página de prueba y el propio búfer del mapa. Puede cambiar el número de páginas libres al cambiar la compilación.
+
+Al terminar, BDS conserva en `x19` la dirección del [informe en RAM](../A05Pkg/Include/A05MemoryReport.h). El [comprobador](../tests/memory_report.py) coteja los totales de SEC con el árbol entregado, reordena los descriptores, exige que cubran la región completa sin huecos ni solapamientos y vuelve a contar las páginas libres. También verifica el tamaño del mayor bloque libre y la página asignada. Las pruebas recortan o eliminan el último banco para demostrar que el inventario sigue al árbol. Una reserva adicional desplaza la región UEFI a `0x69000000`.
 
 El resultado demuestra la ejecución en una CPU Cortex-A55 emulada. Aún hacen falta pruebas en el SM-A055M para confirmar la entrada del cargador, el estado del GIC real y la salida de pantalla.
