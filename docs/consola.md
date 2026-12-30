@@ -62,7 +62,7 @@ El [verificador](../tests/exit_report.py) lee en `x19` la dirección del informe
 
 Esta prueba finaliza en la aplicación de laboratorio. El [ensayo con Linux](linux.md) comprueba por separado el traspaso a un sistema operativo en QEMU.
 
-El formato y el paso de fila se proporcionan expresamente para QEMU. Queda pendiente medirlos en el traspaso real de LK. La captura procede de la memoria de la máquina virtual. El panel del SM-A055M, el controlador de pantalla MediaTek y la entrada física todavía necesitan pruebas. El [empaquetador](paquetes.md) rechaza este perfil.
+El formato y el paso de fila se proporcionan expresamente para QEMU. Queda pendiente medirlos en el traspaso real de LK. La captura procede de la memoria de la máquina virtual. En el teléfono ya se observaron las [marcas del perfil mínimo](hardware.md) sobre el panel que inicializó LK. Quedan por probar GOP y la entrada física. El [empaquetador](paquetes.md) rechaza este perfil.
 
 ## Probar cada palabra libre
 

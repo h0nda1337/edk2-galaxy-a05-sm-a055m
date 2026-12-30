@@ -1,6 +1,6 @@
 # De EDK II al primer proceso de Linux en QEMU
 
-**Solo para la PC.** Los perfiles `qemu-linux` y `qemu-ramboot` entregan el control al [stub EFI de Linux](https://docs.kernel.org/admin-guide/efi-stub.html) desde BDS. Se usa el GICv3 del [modelo adaptado](emulacion.md), una CPU Cortex-A55 y 4096 MiB de RAM virtual. El arranque físico de EDK II sigue pendiente. El modelo carece de la eMMC y de gran parte de los periféricos MediaTek.
+**Solo para la PC.** Los perfiles `qemu-linux` y `qemu-ramboot` entregan el control al [stub EFI de Linux](https://docs.kernel.org/admin-guide/efi-stub.html) desde BDS. Se usa el GICv3 del [modelo adaptado](emulacion.md), una CPU Cortex-A55 y 4096 MiB de RAM virtual. El [ensayo físico](hardware.md) llegó hasta DXE en el perfil mínimo. El arranque de Linux por UEFI en el A05 sigue pendiente. El modelo carece de la eMMC y de gran parte de los periféricos MediaTek.
 
 | Prueba | Resultado observado |
 | --- | --- |

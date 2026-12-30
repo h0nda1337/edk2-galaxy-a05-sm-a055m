@@ -1,6 +1,12 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), sin BootShim. **El arranque de EDK II en el teléfono sigue sin confirmarse.** En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), sin BootShim.
+
+**EDK II llegó a DXE en un SM-A055M real.** En el [ensayo físico del 30 de diciembre de 2026](docs/hardware.md) el panel mostró una franja de SEC, dos tras activar la MMU y cuatro del controlador `A05Dxe`. Se restauró el `boot` original y ADB confirmó el regreso a Android. El diagnóstico físico usa 64 MiB para DXE y se detiene ahí. [Mediciones de las franjas](docs/results/a05-dxe-bands.json) · [Identidad del código probado](docs/results/a05-dxe-code.json)
+
+### Resultados en el emulador
+
+En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
 
 - Los [4 GiB del A05](docs/emulacion.md#cuánta-ram-tiene-el-a05) se verificaron en Android mediante ADB. El [perfil de servicios de la placa](docs/servicios.md) llega a BDS y ejecuta una aplicación EFI en una ventana de 64 MiB.
 - El perfil [qemu-shell](docs/consola.md) abre la UEFI Shell 2.2. [`memmap`](docs/assets/qemu-shell-ranks.png) muestra 3605,87 MiB tras descontar reservas y 3591,79 MiB disponibles en DEBUG. El [cargador de prueba](docs/consola.md#probar-la-entrega-de-memoria-a-un-cargador) completa `ExitBootServices`. Una [prueba de escritura y lectura](docs/consola.md#probar-cada-palabra-libre) verifica los 3591,57 MiB libres del mapa final en QEMU.
@@ -26,13 +32,13 @@ Si el enlazador ELF de Windows falla, se puede usar `--wsl-elf-linker Debian` co
 - Código propio del proyecto en `A05Pkg`, `tools` y `tests`. El proyecto se desarrolla sin BootShim. La procedencia de los drivers se documentará al incorporarlos.
 - [Samsung Open Source Release Center](https://opensource.samsung.com/), fuente prevista para contrastar la descripción de la placa con el firmware de fábrica.
 
-En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos que suman 3,546 GiB. El perfil de placa limita DXE a 64 MiB. El [ensayo de RAM ampliada](docs/emulacion.md#ram-ampliada-en-el-emulador) permite a la aplicación EFI usar unos 3 597 MiB en la máquina virtual. Con la Shell abierta se midieron [unos 3 592 MiB libres](docs/consola.md#cómo-interpretar-la-ram). El siguiente hito físico es verificar la entrada del cargador de Samsung y observar una marca de diagnóstico.
+En la [prueba con 4 GiB en QEMU](docs/emulacion.md#cuánta-ram-ve-el-firmware), SEC reconoce 20 rangos que suman 3,546 GiB. El perfil de placa limita DXE a 64 MiB. El [ensayo de RAM ampliada](docs/emulacion.md#ram-ampliada-en-el-emulador) permite a la aplicación EFI usar unos 3 597 MiB en la máquina virtual. Con la Shell abierta se midieron [unos 3 592 MiB libres](docs/consola.md#cómo-interpretar-la-ram). El siguiente hito físico es llegar a BDS y verificar la ejecución de una aplicación EFI.
 
 ## Validación
 
 - Las cuatro sondas pasaron en QEMU virt. AAVMF cargó `A05Bringup.efi` como `EFI/BOOT/BOOTAA64.EFI` en QEMU AARCH64 e imprimió `A05 UEFI bring-up: application entry reached.`
 - `python tools/inventory_adb.py` reproduce el inventario de solo lectura en `config/SM-A055M-adb.json`. Android reportó `mt6768`, SoC `MT6769V/CZ` y estado `unlocked`. Los nombres de nodos orientan la investigación de GIC, temporizador, PSCI, UART, eMMC y framebuffer. Sus propiedades de hardware siguen pendientes porque Android denegó la lectura del DTB y de los nodos consultados.
-- El [cotejo por ADB](docs/emulacion.md#comparar-el-arranque-de-android-con-el-ensayo-de-qemu) confirmó que el overlay de QEMU reproduce los 20 bancos de RAM no vacíos y las 24 reservas registradas por LK durante un arranque de Android. Quedan por confirmar el mapa recibido por el firmware propio, el estado de CPU al entrar y un canal de diagnóstico físico. La prueba AAVMF usa el firmware de QEMU.
+- El [cotejo por ADB](docs/emulacion.md#comparar-el-arranque-de-android-con-el-ensayo-de-qemu) confirmó que el overlay de QEMU reproduce los 20 bancos de RAM no vacíos y las 24 reservas registradas por LK durante un arranque de Android. El diagnóstico visual funciona. Quedan por confirmar el mapa completo recibido por el firmware y el nivel de excepción de entrada. La prueba AAVMF usa el firmware de QEMU.
 
 Para examinar un DTB local con device-tree-compiler instalado, ejecutar `python3 tools/inspect_dtb.py archivo.dtb`. El inspector informa regiones de memoria, reservas del encabezado FDT, nodos de memoria reservada y propiedades de GIC, PSCI, UART y MMC. Las reservas dinámicas aparecen con dirección pendiente. El mapa UEFI debe usar el DTB que entrega el cargador, con sus ajustes y overlays aplicados.
 
@@ -86,7 +92,7 @@ El árbol reconstruido tiene SHA-256 `1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8
 
 En un arranque de fábrica de `A055MUBUGDZB2`, el registro `SYSTEM_LAST_KMSG` de Android conservó la dirección de salto a Linux AARCH64 (`0x40080000`) y una reserva de framebuffer de `0xfb0000` bytes en `0x75e50000`. Se puede localizar el registro con `adb shell dumpsys dropbox` y consultarlo con `adb shell dumpsys dropbox --print NOMBRE_DEL_REGISTRO`. El árbol visible con ADB también contiene `/reserved-memory/mblock-16-framebuffer/reg` y un nodo `zone-movable-cma-memory` que solo expone su nombre. SEC omite ese nodo cuando carece de propiedades de reserva. La prueba en QEMU reproduce esa forma del árbol. Estas direcciones provienen de un arranque de Android y el diagnóstico sigue leyendo el DTB que recibe en cada arranque.
 
-`tools/package_boot_v4.py` genera un contenedor de laboratorio v4 sin firmar. Conserva los metadatos del encabezado de fábrica y coloca el firmware comprimido con gzip en la sección del kernel. AOSP desempaquetó la prueba inicial con un FD de ArmVirt y se recuperó el FD byte por byte. En la prueba física posterior de `c390bee`, la herramienta notificó que transfirió la imagen. Se desconoce si el cargador ejecutó el código. [Formato de arranque de AOSP](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)
+`tools/package_boot_v4.py` genera un contenedor de laboratorio v4 sin firmar. Conserva los metadatos del encabezado de fábrica y coloca el firmware comprimido con gzip en la sección del kernel. AOSP desempaquetó la prueba inicial con un FD de ArmVirt y se recuperó el FD byte por byte. En la prueba física posterior de `c390bee`, la herramienta notificó que transfirió la imagen. En ese intento faltó una señal de ejecución. La [prueba posterior del perfil mínimo](docs/hardware.md) sí mostró la firma de DXE. [Formato de arranque de AOSP](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)
 
 ## Compilación de diagnóstico para la placa
 
@@ -103,7 +109,7 @@ Con `--release` el resultado queda en `RELEASE_GCC`. El puerto serie está desac
 
 El diagnóstico limita las asignaciones de DXE a 64 MiB dentro del intervalo `[0x4e000000, 0x6e000000)` que LK describió como RAM en un arranque de Android. El DTB de entrada debe ofrecer espacio suficiente tras excluir reservas, imagen, DTB e initrd. El caso nominal selecciona `[0x6a000000, 0x6e000000)`. Reservar los 16 MiB superiores en la prueba desplaza ese intervalo a `[0x69000000, 0x6d000000)`. El resto de la RAM del teléfono permanece fuera del asignador.
 
-Para verificar el traspaso con el DTB de fábrica reconstruido, ejecutar `python3 tests/check_phone_dxe_trace.py RUTA_AL_FD local/board.dtb`. La prueba busca en la traza de QEMU la firma de instrucciones del controlador despachado por DXE Core. Queda pendiente observar el diagnóstico en el teléfono.
+Para verificar el traspaso con el DTB de fábrica reconstruido, ejecutar `python3 tests/check_phone_dxe_trace.py RUTA_AL_FD local/board.dtb`. La prueba busca en la traza de QEMU la firma de instrucciones del controlador despachado por DXE Core. La [prueba en el teléfono](docs/hardware.md) usa la firma visual de ese mismo controlador.
 
 SEC y DXE escriben grupos de una, dos y cuatro franjas blancas en el primer MiB del framebuffer heredado si el [diagnóstico de pantalla](docs/pantalla.md) verifica la descripción del panel, una reserva exclusiva `no-map` y la ausencia de conflictos con RAM o MMIO. La reserva puede estar fuera de la RAM utilizable. La prueba toma del registro de LK los 20 rangos de RAM no vacíos, la dirección de entrada del firmware (`0x40080000`), la del DTB (`0x4bc80000`) y el rango del initrd. QEMU pasa el DTB en `x0` y prueba la entrada desde EL1 y EL2. [Protocolo de arranque AARCH64](https://docs.kernel.org/arch/arm64/booting.html)
 
@@ -133,4 +139,4 @@ La [prueba de entrada directa](docs/emulacion.md#entrada-directa-del-diagnóstic
 
 Cada TAR generado por el proyecto contiene solo `boot.img`. El AP completo de fábrica de TCE `A055MUBUGDZB2` también contiene `userdata.img.lz4`. El SHA-256 del `boot.img` original es `40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4`.
 
-La herramienta de flasheo comunicó éxito en ambas operaciones. No se hizo una lectura posterior de la partición. Hay que distinguir el resultado del transporte, el arranque de Android (`sys.boot_completed=1`), la conservación de los datos y una señal propia de EDK II. Ninguno de estos resultados demuestra los demás.
+En el [ensayo del perfil mínimo](docs/hardware.md), la herramienta de flasheo comunicó éxito en ambas operaciones. No se hizo una lectura posterior de la partición. Hay que distinguir el resultado del transporte, el arranque de Android (`sys.boot_completed=1`), la conservación de los datos y una señal propia de EDK II. Ninguno de estos resultados demuestra los demás.

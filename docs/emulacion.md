@@ -63,7 +63,7 @@ El último argumento es opcional. Sin él se utiliza el árbol sintético. El [c
 
 El [protocolo de Linux arm64](https://docs.kernel.org/arch/arm64/booting.html) permite ambas situaciones de caché de instrucciones y requiere que la MMU esté apagada. El requisito adicional de caché de datos apagada corresponde al [diagnóstico del proyecto](../A05Pkg/Sec/AArch64/Entry.S). Para ensayar el rechazo con MMU activa, el código de prueba instala un bloque con identidad que abarca al llamador, la imagen y el árbol. Los casos rechazados también exigen que se conserve cada byte del FD cargado.
 
-DEBUG y RELEASE pasaron 128 casos combinando ambos árboles y EL1 y EL2. De ellos, 48 llegaron al patrón de DXE y 80 terminaron en el rechazo previsto. La copia del diagnóstico mínimo guardada para pruebas también pasó por separado los 64 casos, tanto desde su FD como desde el TAR. Falta observar qué estado entrega LK en el SM-A055M físico.
+DEBUG y RELEASE pasaron 128 casos combinando ambos árboles y EL1 y EL2. De ellos, 48 llegaron al patrón de DXE y 80 terminaron en el rechazo previsto. La copia del diagnóstico mínimo guardada para pruebas también pasó por separado los 64 casos, tanto desde su FD como desde el TAR. El [ensayo físico](hardware.md) confirma una entrada aceptada por SEC. Las franjas no distinguen entre EL1 y EL2.
 
 ## Comparar el arranque de Android con el ensayo de QEMU
 
@@ -153,4 +153,4 @@ done
 
 Las variantes `ranks` y `contiguous` se ensayaron con ambos árboles en DEBUG y RELEASE. Se completaron 512 casos del diagnóstico mínimo, 432 de RAM ampliada, 272 de Shell y 32 arranques de Linux. El kernel de Samsung llegó a la primera etapa de Android y reprodujo el fallo posterior descrito en la [prueba del kernel](linux.md).
 
-El perfil físico de diagnóstico conserva su límite de 64 MiB para DXE en todas las variantes. Ninguna de estas mediciones confirma la ejecución de EDK II en el teléfono.
+El perfil físico de diagnóstico conserva su límite de 64 MiB para DXE en todas las variantes. La [evidencia física hasta DXE](hardware.md) se obtuvo por separado.

@@ -1,6 +1,6 @@
 # BDS y prueba de los servicios UEFI
 
-El perfil mínimo se detiene en DXE. Los perfiles de servicios dejan que DXE Core continúe hasta BDS, la fase de selección de arranque. El controlador [A05Bds](../A05Pkg/Drivers/A05Bds/Bds.c) carga la aplicación de diagnóstico desde su ruta completa en el volumen de firmware de la placa. El perfil de consola inicia también la Shell de TianoCore desde el mismo volumen. La separación de etapas se inspira en la [experiencia del CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/NATIVE_FIRMWARE.md).
+El [perfil mínimo probado en el teléfono](hardware.md) se detiene en DXE. Los resultados de esta página se obtuvieron en QEMU. Los perfiles de servicios dejan que DXE Core continúe hasta BDS, la fase de selección de arranque. El controlador [A05Bds](../A05Pkg/Drivers/A05Bds/Bds.c) carga la aplicación de diagnóstico desde su ruta completa en el volumen de firmware de la placa. El perfil de consola inicia también la Shell de TianoCore desde el mismo volumen. La separación de etapas se inspira en la [experiencia del CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/NATIVE_FIRMWARE.md).
 
 ## Qué ejecuta la prueba
 

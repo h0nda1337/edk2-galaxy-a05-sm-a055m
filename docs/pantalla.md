@@ -1,5 +1,7 @@
 # Pantalla heredada de LK en el SM-A055M
 
+En el [SM-A055M físico](hardware.md) se observaron los tres grupos de franjas del perfil mínimo sobre el logotipo de Samsung. La superficie heredada de LK permite mostrar el diagnóstico sin inicializar de nuevo el panel.
+
 ## El problema que reproduce la prueba
 
 En el [CPH2205](https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi/blob/f45d24d96c667ca384abc54dc34cda3de6b1b47f/docs/RECOVERY_DIAGNOSTICS.md#L70-L85) se observó que la propiedad nativa `/chosen/atag,videolfb` coincidía con el framebuffer activo y las propiedades separadas señalaban otra zona. Esto dio una hipótesis comprobable para el Galaxy A05.
@@ -27,7 +29,7 @@ aarch64-linux-gnu-objdump -d --disassemble=mtk_crtc_fill_fb_para "$DRM"
 
 En esta versión el símbolo `default_mode` está en `.rodata+0x5a0`. Los primeros campos de [drm_display_mode](https://github.com/torvalds/linux/blob/v6.6/include/drm/drm_modes.h) son el reloj y las temporizaciones horizontales y verticales en little endian. En el módulo de pantalla, `mtk_crtc_fill_fb_para` lee la etiqueta de LK y redondea cada dimensión a múltiplos de 32. Con cuatro bytes por píxel, 736 píxeles por fila dan 2944 bytes. La cuenta de tres superficies de 1600 filas da 14 131 200 bytes y cabe en la reserva de 16 449 536.
 
-Esto justifica probar en [QEMU](consola.md) tanto 2880 como 2944 bytes por fila. Aún queda por medir qué superficie se presenta en pantalla al entrar desde LK y en qué orden se almacenan los canales de color. El diagnóstico mínimo sigue usando solo el primer MiB.
+Esto justifica probar en [QEMU](consola.md) tanto 2880 como 2944 bytes por fila. Los tres grupos visibles corresponden a los primeros 768 KiB de la reserva de LK. La señal en blanco y negro deja por confirmar el paso exacto de fila y el orden de los canales de color.
 
 ## Qué permite una escritura
 
@@ -55,4 +57,4 @@ Los casos `hold-sec` y `hold-mmu` simulan una parada en cada punto inicial. Solo
 
 El [overlay de prueba](../tests/fixtures/a05m-lk.dtso) reconstruye la propiedad nativa y conserva los campos separados de fábrica. Con esta combinación el lector anterior omitía el patrón. El lector nuevo lo dibuja en QEMU. También se prueba el caso inverso con una propiedad nativa incorrecta y campos separados válidos. DXE debe alcanzar la firma posterior al diagnóstico y dejar la superficie intacta.
 
-La prueba mide escrituras en RAM emulada. En el A05 aún falta saber si el cargador llega a ejecutar el firmware y si el controlador de pantalla presenta esa superficie. Una pantalla sin franjas por sí sola no permite distinguir esos dos casos.
+Estas pruebas de QEMU miden escrituras en RAM emulada. La [medición independiente de la foto](results/a05-dxe-bands.json) permite contrastar las marcas visibles en el teléfono. Una pantalla sin franjas, por sí sola, sería inconcluyente.
