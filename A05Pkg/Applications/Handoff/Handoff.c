@@ -9,6 +9,7 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/ShellParameters.h>
 #include "RamTest.h"
+#include "RamWrite.h"
 
 #define MAP_CAPACITY  SIZE_64KB
 #define BLOCK_PAGES   (1 + EFI_SIZE_TO_PAGES (MAP_CAPACITY))
@@ -172,6 +173,10 @@ UefiMain (
       Retry = TRUE;
     } else if (StrCmp (Args->Argv[1], L"-ramtest") == 0) {
       TestRam = TRUE;
+    } else if (StrCmp (Args->Argv[1], L"-qd1ram") == 0) {
+      return A05CheckRamWrites (SystemTable, FALSE);
+    } else if (StrCmp (Args->Argv[1], L"-qd1fault") == 0) {
+      return A05CheckRamWrites (SystemTable, TRUE);
     } else if (StrCmp (Args->Argv[1], L"-shutdown") == 0) {
       ResetType = EfiResetShutdown;
     } else if (StrCmp (Args->Argv[1], L"-cold") == 0) {

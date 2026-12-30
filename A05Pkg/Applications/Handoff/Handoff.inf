@@ -9,6 +9,8 @@
   Handoff.c
   RamTest.c
   RamTest.h
+  RamWrite.c
+  RamWrite.h
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -17,6 +19,7 @@
 [LibraryClasses]
   BaseLib
   BaseMemoryLib
+  PrintLib
   PcdLib
   UefiApplicationEntryPoint
 

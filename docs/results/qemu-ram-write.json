@@ -1,0 +1,85 @@
+{
+  "profile": "qemu-shell",
+  "hardware_test": false,
+  "test": "QEMU 10.0.13, Cortex-A55, A05Handoff.efi, anonymous RAM only. No eMMC timing or disk image.",
+  "firmware_sha256": {
+    "RELEASE": "071d6d2b4cb41bfe3fab00f2f98aac096acb91e512caeb0288604590c57cf7a8",
+    "DEBUG": "040ed05895585b2a660ca054a66c5cfb116345c34fd7b8c722011c9573fbf20b"
+  },
+  "trees": [
+    "tests/fixtures/a05m-base.dts",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "levels": [
+    1,
+    2
+  ],
+  "ram_shapes": {
+    "mblocks": {
+      "RELEASE": [
+        3766153216,
+        3766153216,
+        3766153216
+      ],
+      "DEBUG": [
+        3766071296,
+        3766071296,
+        3766071296
+      ]
+    },
+    "ranks": {
+      "RELEASE": [
+        3766161408,
+        3766161408,
+        3766161408
+      ],
+      "DEBUG": [
+        3766075392,
+        3766075392,
+        3766071296
+      ]
+    },
+    "contiguous": {
+      "RELEASE": [
+        3766161408,
+        3766161408,
+        3766161408
+      ],
+      "DEBUG": [
+        3766075392,
+        3766075392,
+        3766071296
+      ]
+    }
+  },
+  "runs": 24,
+  "rows": [
+    "A05 RAM ROW 1 1048576 16 8C9481CA E3584992",
+    "A05 RAM ROW 1 131072 128 DE607A66 E3090161",
+    "A05 RAM ROW 1 4096 256 0E1FD085 28B623D8",
+    "A05 RAM ROW 2 1048576 16 8C9481CA 450E257E",
+    "A05 RAM ROW 2 131072 128 DE607A66 455F6D8D",
+    "A05 RAM ROW 2 4096 256 0E1FD085 5EB52B1A",
+    "A05 RAM ROW 3 1048576 16 8C9481CA E8D037DF",
+    "A05 RAM ROW 3 131072 128 DE607A66 E8817F2C",
+    "A05 RAM ROW 3 4096 256 0E1FD085 9EA0EDE6"
+  ],
+  "window_crc32": "7DC8F87F",
+  "control_boots": 24,
+  "available_bytes_order": [
+    "before",
+    "after successful verification",
+    "after rejection"
+  ],
+  "maps_equal_to_control": true,
+  "disks": 0,
+  "requests_per_test": 1200,
+  "verified_bytes_per_success": 103809024,
+  "flushes_per_success": 9,
+  "fault": {
+    "request": 1200,
+    "byte_in_request": 2048,
+    "error": "EFI_CRC_ERROR",
+    "success_marker": false
+  }
+}

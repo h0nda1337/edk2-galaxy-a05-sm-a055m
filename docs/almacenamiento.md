@@ -46,7 +46,7 @@ La última columna incluye el coste de sincronizar cada fila. Los percentiles re
 
 En una consulta independiente, `dumpsys diskstats` indicó **13 ms** para la operación de 512 bytes y **14 434 kB/s** de velocidad reciente de escritura. [Android distingue la apertura, escritura y cierre del archivo del indicador de velocidad reciente](https://android.googlesource.com/platform/frameworks/proto_logging/+/4bda532bf15d1d2ac32dddd6becc438823a12e81/stats/atoms.proto). No se usa ninguno de esos dos campos para comparar las 400 solicitudes.
 
-Los ensayos físicos de EDK II mantienen la tarjeta en solo lectura. Medir escritura allí requiere reservar y comprobar primero un destino temporal aislado y contar con autorización explícita. La prueba de One UI opera sobre un archivo propio a través del sistema de archivos.
+Los ensayos físicos de EDK II mantienen la tarjeta en solo lectura. Medir escritura allí requiere reservar y comprobar primero un destino temporal aislado y contar con autorización explícita. La prueba de One UI opera sobre un archivo propio a través del sistema de archivos. La [prueba de escritura en RAM](consola.md#verificar-las-escrituras-cortas-en-ram) comprueba las nueve filas desde la Shell de EDK II en QEMU.
 
 ## Presupuesto de tiempo por fila
 

@@ -64,6 +64,33 @@ Esta prueba finaliza en la aplicación de laboratorio. El [ensayo con Linux](lin
 
 El formato y el paso de fila se proporcionan expresamente para QEMU. En el arranque real, los [bordes de las franjas](pantalla.md#paso-de-fila-observado) respaldan el paso de 2944 bytes. El orden de canales sigue abierto. La captura procede de la memoria de la máquina virtual. En el teléfono ya se observaron las [marcas del perfil mínimo](hardware.md) sobre el panel que inicializó LK. Quedan por probar GOP y la entrada física. El [empaquetador](paquetes.md) rechaza este perfil.
 
+## Verificar las escrituras cortas en RAM
+
+La [carga de escritura de One UI](almacenamiento.md#escritura-corta-desde-one-ui) se puede ensayar en el perfil `qemu-shell`. [RamWrite.c](../A05Pkg/Applications/Handoff/RamWrite.c) usa una instancia privada de `EFI_BLOCK_IO_PROTOCOL`. Sus funciones solo copian memoria de una asignación de la aplicación. La instancia no se publica, no busca otros dispositivos y no acepta destinos por parámetro. El empaquetador de Android rechaza este perfil. Los perfiles de eMMC del teléfono mantienen la escritura bloqueada.
+
+```text
+map -r
+fs0:\A05Handoff.efi -qd1ram
+fs0:\A05Handoff.efi -qd1fault
+```
+
+La primera variante ejecuta tres rondas. Cada ronda contiene 16 peticiones de 1 MiB, 128 de 128 KiB y 256 de 4 KiB. Los datos, la semilla de cada fila y las posiciones relativas siguen el [ensayo de Android](../tools/a05_read_bench.c). La ventana de 256 MiB comienza llena de `0xCC` para detectar cambios fuera de los destinos. La aplicación prepara los datos, solicita una escritura síncrona por vez y conserva una copia temporal de cada fila. `FlushBlocks` transfiere la fila completa a la ventana de RAM. Después lee todos los bloques y compara cada byte. Esta copia no representa persistencia ni predice el tiempo de sincronización de la tarjeta.
+
+La prueba rechaza llamadas con un identificador de medio incorrecto, un LBA fuera de rango, una solicitud desordenada, una longitud nula o un búfer ajeno a la fila. También prueba la lectura prematura y las llamadas a `FlushBlocks` fuera de secuencia. Cinco páginas con patrón de control separan las áreas. La aplicación limpia y libera 289 MiB más esas cinco páginas al terminar.
+
+* `-qd1ram` debe finalizar con `A05 RAM VERIFIED 103809024 BYTES 7DC8F87F`. El CRC32 corresponde a **toda la ventana**, incluidos los huecos. Cada línea `ROW` indica la ronda, los bytes por operación, el número de solicitudes, el CRC32 de los desplazamientos y el de los datos de la fila.
+* `-qd1fault` cambia un bit del byte 2048 de la última página después de copiar la última fila. Debe aparecer `A05 RAM MISMATCH 3 4096 256` y la Shell debe recibir `EFI_CRC_ERROR`. No se emite la línea de éxito.
+
+Para repetirlo en la PC, usar los FD de la primera sección y el [arnés](../tests/check_ram_write.py). El [cálculo independiente de la PC](../tests/ram_write_plan.py) reconstruye las nueve filas y la ventana final.
+
+```sh
+for forma in mblocks ranks contiguous; do
+  python3 tests/check_ram_write.py "$FD" --a05-emulator "$EMU" --ram-shape "$forma"
+done
+```
+
+Los [resultados de QEMU](results/qemu-ram-write.json) cubren DEBUG y RELEASE, el árbol sintético y el de fábrica, las tres descripciones de RAM y la entrada en EL1 y EL2. En cada combinación se inició una segunda máquina con los mismos comandos y argumentos adicionales que causan el retorno antes de reservar memoria. Los mapas de ambas máquinas coincidieron antes y después de cada prueba. En DEBUG con `ranks` o `contiguous` los dos arranques añadieron la misma página de 4 KiB a `BS_Data` de la Shell. El monitor verificó que las máquinas carecían de discos. No se calcularon tiempos de eMMC.
+
 ## Probar cada palabra libre
 
 En [este arranque DEBUG con dos rangos de 2 GiB](results/qemu-ram-ranks.json), el cargador comprobó **3 766 034 432 bytes** libres después de salir de los servicios de arranque. Son 919 442 páginas de 4096 bytes en 26 regiones. En EL1 y EL2 se verificaron por separado las 470 754 304 palabras de 64 bits. El resultado corresponde a la máquina virtual. El A05 físico sigue pendiente de prueba.
