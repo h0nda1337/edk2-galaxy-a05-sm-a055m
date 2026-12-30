@@ -358,6 +358,11 @@ Finish:
   if (Row < 4) {
     AsciiSPrint (Text, sizeof (Text), "STOP  %a", Card.Failure == NULL ? "READ FAILED" : Card.Failure);
     A05Show (Row, Text);
+#ifdef A05_MSDC_CLOCK
+    if ((Row == 1) && Card.Sampled) {
+      A05ReportHost (&Card);
+    }
+#endif
   }
 #ifdef A05_MSDC_DMA
   if (Card.Quarantine) {

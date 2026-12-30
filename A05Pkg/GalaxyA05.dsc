@@ -14,7 +14,10 @@
   DEFINE A05_LAB_RAMBOOT  = FALSE
   DEFINE A05_EMMC_READ    = FALSE
   DEFINE A05_EMMC_DMA     = FALSE
-!if $(A05_EMMC_DMA) == TRUE
+  DEFINE A05_EMMC_CLOCK   = FALSE
+!if $(A05_EMMC_CLOCK) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcClock
+!elseif $(A05_EMMC_DMA) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcDma
 !elseif $(A05_EMMC_READ) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-Emmc
@@ -116,6 +119,7 @@
   gA05TokenSpaceGuid.PcdA05LabRamBoot|$(A05_LAB_RAMBOOT)
   gA05TokenSpaceGuid.PcdA05EmmcRead|$(A05_EMMC_READ)
   gA05TokenSpaceGuid.PcdA05EmmcDma|$(A05_EMMC_DMA)
+  gA05TokenSpaceGuid.PcdA05EmmcClock|$(A05_EMMC_CLOCK)
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|$(A05_VIRTUAL_EL)
@@ -129,7 +133,14 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdCpuStackGuard|TRUE
 
 [Components]
+!if $(A05_EMMC_CLOCK) == TRUE
+  A05Pkg/Sec/A05Sec.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -DA05_CLOCK_STATUS
+  }
+!else
   A05Pkg/Sec/A05Sec.inf
+!endif
   MdeModulePkg/Core/Dxe/DxeMain.inf
   MdeModulePkg/Universal/PCD/Dxe/Pcd.inf {
     <LibraryClasses>
@@ -141,7 +152,9 @@
   }
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_DMA) == TRUE
+!if $(A05_EMMC_CLOCK) == TRUE
+  A05Pkg/Drivers/A05Dxe/A05EmmcClockDxe.inf
+!elseif $(A05_EMMC_DMA) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcDmaDxe.inf
 !elseif $(A05_EMMC_READ) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcDxe.inf

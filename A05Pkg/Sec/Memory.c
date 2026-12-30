@@ -1,4 +1,8 @@
 #include "Memory.h"
+#ifdef A05_CLOCK_STATUS
+#include <Uefi.h>
+#include <Library/PcdLib.h>
+#endif
 #include <A05RamBoot.h>
 #include <A05Storage.h>
 #include <Library/BaseLib.h>
@@ -68,9 +72,12 @@ A05ConfigureMmu (
   }
 
   // Reuse the system RAM HOBs so firmware reservations stay out of the map.
-  // Image, FV, display, up to three virtual MMIO ranges, optional MSDC page,
+  // Image, FV, display, up to three virtual MMIO ranges, optional MSDC and clock pages,
   // optional pair of read-only guest sources and the terminating zero descriptor.
   Map = AllocateZeroPool ((Count + 7 + ((Devices & A05_MSDC0_PAGE) ? 1 : 0) + ((Devices & A05_QEMU_RAM_BOOT) ? 2 : 0) +
+#ifdef A05_CLOCK_STATUS
+                           (FeaturePcdGet (PcdA05EmmcClock) ? 1 : 0) +
+#endif
                            Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
   if (Map == NULL) {
     return EFI_OUT_OF_RESOURCES;
@@ -109,6 +116,16 @@ A05ConfigureMmu (
       A05_MSDC0_BASE, A05_MSDC0_BASE, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
   }
+#ifdef A05_CLOCK_STATUS
+  if (FeaturePcdGet (PcdA05EmmcClock)) {
+    if ((Devices != A05_MSDC0_PAGE) || UseQemuMmio || UsePhoneUart) {
+      return EFI_UNSUPPORTED;
+    }
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      A05_TOPCKGEN, A05_TOPCKGEN, A05_CLOCK_PAGES, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
+    };
+  }
+#endif
   for (Device = 0; Device < Mmio.GicCount; Device++) {
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
       Mmio.Gic[Device].Base, Mmio.Gic[Device].Base, Mmio.Gic[Device].Size,
@@ -174,5 +191,15 @@ A05ConfigureMmu (
     BuildGuidDataHob (&gA05DiagnosticFramebufferGuid, &Framebuffer, sizeof (Framebuffer));
   }
 
+#ifdef A05_CLOCK_STATUS
+  Status = ArmConfigureMmu (Map, NULL, NULL);
+  if (!EFI_ERROR (Status) && FeaturePcdGet (PcdA05EmmcClock)) {
+    // Preserve the device memory type. No stores to shared clock controls.
+    Status = ArmSetMemoryAttributes (A05_TOPCKGEN, A05_CLOCK_PAGES, EFI_MEMORY_RO | EFI_MEMORY_XP,
+                                     EFI_MEMORY_RO | EFI_MEMORY_XP);
+  }
+  return Status;
+#else
   return ArmConfigureMmu (Map, NULL, NULL);
+#endif
 }

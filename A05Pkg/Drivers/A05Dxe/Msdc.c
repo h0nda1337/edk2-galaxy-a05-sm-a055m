@@ -78,6 +78,13 @@ Fetch (
     return Stop (Card, "HOST BUSY");
   }
 
+#ifdef A05_MSDC_CLOCK
+  Card->LastConfig = MmioRead32 (CFG);
+  if (Card->LastConfig != ((ACTIVE_CONFIG (Card) & ~PIO) | (Fast ? 0U : PIO))) {
+    return Stop (Card, "HOST CONFIG CHANGED");
+  }
+#endif
+
   // No caller-supplied command and no write bit. AutoCMD23 gives CMD18
   // a finite block count and requires a separate successful response.
   Raw = (SECTOR_BYTES << 16) | BIT7;
@@ -111,6 +118,10 @@ Fetch (
 #endif
   Begin     = GetPerformanceCounter ();
   Limit     = Card->Frequency / (Count > 1 ? 2 : 10);
+#ifdef A05_MSDC_CLOCK
+  Card->LastCommand  = Raw & 63;
+  Card->LastResponse = 0;
+#endif
   MmioWrite32 (BLOCKS, Count);
   MmioWrite32 (ARGUMENT, Start);
   MmioWrite32 (COMMAND, Raw);
@@ -119,13 +130,22 @@ Fetch (
   // of the counter, so a stopped counter cannot spin forever.
   for (Polls = 0; Polls < 4000000; Polls++) {
     Event = MmioRead32 (EVENTS);
+#ifdef A05_MSDC_CLOCK
+    Card->LastEvents = Event;
+#endif
     if ((Event & (CRC_ERRORS | TIMEOUTS | HOST_ERRORS)) != 0) {
       return Stop (Card, (Event & TIMEOUTS) ? "TIMEOUT" : "CRC OR HOST");
     }
 
     Event &= TRANSFER;
     if ((Event & CMD_OK) && !(Seen & CMD_OK)) {
-      if (!TransferResponse (MmioRead32 (RESP0))) {
+      UINT32  Response;
+
+      Response = MmioRead32 (RESP0);
+#ifdef A05_MSDC_CLOCK
+      Card->LastResponse = Response;
+#endif
+      if (!TransferResponse (Response)) {
         return Stop (Card, "CARD R1");
       }
     }
@@ -204,9 +224,15 @@ A05CardOpen (
   }
 
   Config = MmioRead32 (CFG);
+#ifdef A05_MSDC_CLOCK
+  if (!A05InspectClock (Card, &Config)) {
+    return FALSE;
+  }
+#else
   if (((Config & (BIT0 | BIT2 | BIT7)) != (BIT0 | BIT7)) || ((Config & BIT1) == 0)) {
     return Stop (Card, "HOST CLOCK OR MODE");
   }
+#endif
   if ((MmioRead32 (EVENT_ENABLE) & BIT28) != 0) {
     return Stop (Card, "HOST QUEUE");
   }
@@ -225,6 +251,13 @@ A05CardOpen (
 
   Card->OriginalConfig = Config;
   Card->OriginalBlocks = MmioRead32 (BLOCKS);
+#ifdef A05_MSDC_CLOCK
+  // All host width, queue, engine, DAT0 and FIFO tests must pass first.
+  if (!A05EnableClock (Card)) {
+    return FALSE;
+  }
+  Config = ACTIVE_CONFIG (Card);
+#endif
   if ((Config & PIO) == 0) {
     MmioWrite32 (CFG, Config | PIO);
   }
@@ -306,12 +339,20 @@ A05CardClose (
     }
   }
 #endif
+#ifdef A05_MSDC_CLOCK
+  if ((Card->Open || Card->ClockTouched) && Idle ()) {
+    A05RestoreHost (Card);
+  } else if (Card->Open && (Card->Failure == NULL)) {
+    Card->Failure = "HOST CLOSE BUSY";
+  }
+#else
   if (Card->Open && Idle ()) {
     MmioWrite32 (BLOCKS, Card->OriginalBlocks);
     if (MmioRead32 (CFG) != Card->OriginalConfig) {
       MmioWrite32 (CFG, Card->OriginalConfig);
     }
   }
+#endif
 
   Card->Open = FALSE;
 }

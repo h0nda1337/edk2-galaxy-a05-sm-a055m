@@ -22,11 +22,28 @@ typedef struct {
   BOOLEAN      Open;
   BOOLEAN      GptVerified;
   BOOLEAN      Verified;
+#ifdef A05_MSDC_CLOCK
+  UINT32       FirstConfig;
+  UINT32       LastConfig;
+  UINT32       LastCommand;
+  UINT32       LastEvents;
+  UINT32       LastResponse;
+  BOOLEAN      Sampled;
+  BOOLEAN      ClockTouched;
+  BOOLEAN      Restored;
+#endif
 #ifdef A05_MSDC_DMA
   BOOLEAN      Fast;
   BOOLEAN      Quarantine;
 #endif
 } A05_CARD;
+
+#ifdef A05_MSDC_CLOCK
+VOID
+A05ReportHost (
+  IN CONST A05_CARD  *Card
+  );
+#endif
 
 #ifdef A05_MSDC_DMA
 // Descriptor page, leading guard, payload, trailing guard, PIO reference.

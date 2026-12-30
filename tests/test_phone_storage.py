@@ -9,14 +9,17 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_phone_storage import DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table
-from inspect_fd import EMMC_DMA, EMMC_READ
+from check_phone_storage import (DMA_DT_ERRORS, DMA_STOP, DT_ERRORS, PASS, STOP, check_case, make_table,
+                                 matrix, verify_clock_mappings)
+from inspect_fd import EMMC_CLOCK, EMMC_DMA, EMMC_READ
 
 
 class Storage(unittest.TestCase):
     def test_published_results_match_distinct_profiles(self):
         folder = Path(__file__).resolve().parents[1] / "docs/results"
-        for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA)):
+        for profile, suffix, modules in (("emmc-read", "", EMMC_READ), ("emmc-dma", "-dma", EMMC_DMA),
+                                         ("emmc-clock", "-clock", EMMC_CLOCK)):
+            passed, stopped, rejected = matrix(profile)
             report = json.loads((folder / f"qemu-storage{suffix}.json").read_text(encoding="utf-8"))
             code = json.loads((folder / f"{profile}-code.json").read_text(encoding="utf-8"))
             self.assertIs(report["hardware_test"], False)
@@ -24,16 +27,71 @@ class Storage(unittest.TestCase):
             self.assertEqual(code["profile"], profile)
             self.assertEqual(list(code["text_sections"]), ["A05Sec", *modules])
             self.assertEqual(report["firmware_sha256"]["RELEASE"], code["fd_sha256"])
-            self.assertEqual(report["completed"], list(PASS))
-            self.assertEqual(report["stop_messages"], (STOP | DMA_STOP) if suffix else STOP)
-            self.assertEqual(report["rejected_before_mmio"], list(DT_ERRORS + (DMA_DT_ERRORS if suffix else ())))
-            expected = {"read": len(PASS), "stop": len(report["stop_messages"]),
+            self.assertEqual(report["completed"], list(passed))
+            self.assertEqual(report["stop_messages"], stopped)
+            self.assertEqual(report["rejected_before_mmio"], list(rejected))
+            names = (*passed, *stopped, *rejected)
+            self.assertEqual(len(names), len(set(names)))
+            expected = {"read": len(passed), "stop": len(report["stop_messages"]),
                         "reject": len(report["rejected_before_mmio"])}
             self.assertEqual(report["outcomes"], {key: value * 12 for key, value in expected.items()})
             self.assertEqual(report["runs_verified"], sum(expected.values()) * 12)
             self.assertEqual(report["nominal_per_run"]["window_requests"], 418 if suffix else 401)
             self.assertEqual(report["nominal_per_run"]["dma_starts"], 417 if suffix else 0)
             self.assertEqual(report["nominal_per_run"]["dma_stops"], 417 if suffix else 0)
+
+    def test_shared_clocks_are_read_only(self):
+        # Synthetic TTBR0, 39-bit VA, 4 KiB pages. Entries stay in the SEC pool.
+        root = 0x6a000000
+        entries = {root: (root + 4096) | 3}
+        for va, table in ((0x10000000, root + 8192), (0x10001000, root + 8192), (0x11230000, root + 12288)):
+            entries[root + 4096 + (va >> 21) * 8] = table | 3
+            index = table + ((va >> 12) & 511) * 8
+            entries[index] = va | (3 << 53) | 0x403 | (128 if va < 0x11230000 else 0)
+
+        def read(addr):
+            return (entries.get(addr & ~7, 0) >> (32 if addr & 4 else 0)) & 0xffffffff
+
+        regs = [1, 1, 25, root, 0, 0, 0]
+        verify_clock_mappings(read, 1, regs)
+        for bad in ([2, *regs[1:]], [1, 0, *regs[2:]], [1, 1, 25, 0, 0, 0, 0], [*regs[:5], 255, 0]):
+            with self.assertRaises(ValueError):
+                verify_clock_mappings(read, 1, bad)
+        for offset, mask in ((8192, 128), (8200, 128), (8200, 1 << 53), (8200, 4096), (8208, 3),
+                             (12288 + 0x30 * 8, 128)):
+            entries[root + offset] = entries.get(root + offset, 0) ^ mask
+            with self.assertRaises(ValueError):
+                verify_clock_mappings(read, 1, regs)
+            entries[root + offset] ^= mask
+
+    def test_clock_output_requires_stable_and_idle_host(self):
+        counters = [0xa0550001, 0, 0, 0, 0, 0, 0x300081, 7]
+        engine = [0, 0, 0x3400, 0x2000, 0x51234560, 0]
+        clock = [0x300081, 0, 0, 0, 7, 2]
+        lines = ["A05 EMMC  READ ONLY  CHECKING HOST", "STOP  HOST BUSY",
+                 "CFG 00300081  MODE 1 CKPDN 0 RST 0 CKSTB 1", "LAST 00300081 TOP 0602 GATES 01 SET 0 BACK 0"]
+        check_case("gated-busy", lines, counters, engine, clock)
+        for index in range(1, 5):
+            wrong = clock.copy()
+            wrong[index] ^= 1
+            with self.assertRaises(ValueError):
+                check_case("gated-busy", lines, counters, engine, wrong)
+        with self.assertRaises(ValueError):
+            check_case("gated-busy", lines[:2] + ["", ""], counters, engine, clock)
+
+    def test_clock_restore_quarantine_and_deadlines(self):
+        report = json.loads((Path(__file__).resolve().parents[1] / "docs/results/qemu-storage-clock.json")
+                            .read_text(encoding="utf-8"))
+        cases = report["clock_examples"]
+        for name in ("off", "gated-busy", "gated-no-lock", "gated-lost"):
+            self.assertEqual(cases[name]["ext_csd"], 0)
+        for name in ("gated", "gated-relock", "gated-cmd-timeout"):
+            case = cases[name]
+            self.assertEqual((case["ckpdn_set"], case["ckpdn_clear"]), (1, 1))
+            self.assertEqual(case["cfg_before"], case["config_after"])
+        self.assertEqual(cases["gated-dma-no-stop"]["ckpdn_clear"], 0)
+        self.assertEqual(cases["gated-undo"]["result"], "stop")
+        self.assertNotEqual(cases["gated-undo"]["cfg_before"], cases["gated-undo"]["config_after"])
 
     def test_gpt_and_public_lp_geometry(self):
         table = make_table("ok")

@@ -134,13 +134,15 @@ def main():
     storage = parser.add_mutually_exclusive_group()
     storage.add_argument("--emmc-read", action="store_true", help="MSDC0 read-only PIO diagnostic")
     storage.add_argument("--emmc-dma", action="store_true", help="Separate experimental MSDC0 DMA read test")
+    storage.add_argument("--emmc-clock", action="store_true", help="DMA diagnostic with guarded MSDC0 clock output")
     parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
                                                "qemu-shell", "qemu-linux", "qemu-ramboot"),
                         help="Include BDS and the EFI self-test with the selected interrupt map.")
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
-    profile = "emmc-dma" if args.emmc_dma else "emmc-read" if args.emmc_read else None
+    profile = ("emmc-clock" if args.emmc_clock else "emmc-dma" if args.emmc_dma
+               else "emmc-read" if args.emmc_read else None)
     if profile and (not args.phone or args.services or args.phone_uart):
         parser.error("MSDC diagnostics require --phone without --services or --phone-uart.")
     if args.phone_uart and not args.phone:
@@ -164,7 +166,7 @@ def main():
 
     variant = "sec-phone-uart" if args.phone_uart else "sec-phone" if args.phone else "sec-qemu"
     if profile:
-        variant += "-emmc-dma" if args.emmc_dma else "-emmc"
+        variant += "-emmc" if args.emmc_read else "-" + profile
     if args.services:
         variant += "-services-" + args.services
     workspace = (args.workspace or ROOT / "build" / variant).resolve()
@@ -179,10 +181,13 @@ def main():
             options = ["-D", "A05_EMMC_READ=TRUE"]
             output = "GalaxyA05-Emmc"
             image = "GALAXY_A05_EMMC.fd"
-            if args.emmc_dma:
+            if args.emmc_dma or args.emmc_clock:
                 options += ["-D", "A05_EMMC_DMA=TRUE"]
-                output += "Dma"
-                image = "GALAXY_A05_EMMC_DMA.fd"
+                suffix = "Clock" if args.emmc_clock else "Dma"
+                output += suffix
+                image = f"GALAXY_A05_EMMC_{suffix.upper()}.fd"
+                if args.emmc_clock:
+                    options += ["-D", "A05_EMMC_CLOCK=TRUE"]
         if args.phone_uart:
             options = ["-D", "A05_UART=TRUE"]
         if args.services:

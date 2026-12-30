@@ -172,6 +172,14 @@ A05SelectPool (
     return 0;
   }
 
+#ifdef A05_CLOCK_STATUS
+  if (!FeaturePcdGet (PcdA05EmmcClock) || !FeaturePcdGet (PcdA05EmmcDma)) {
+    return 0;
+  }
+#else
+  STATIC_ASSERT (!FixedPcdGetBool (PcdA05EmmcClock), "Missing clock mapping support");
+#endif
+
   if (FeaturePcdGet (PcdA05EmmcDma) && !FeaturePcdGet (PcdA05EmmcRead)) {
     return 0;
   }

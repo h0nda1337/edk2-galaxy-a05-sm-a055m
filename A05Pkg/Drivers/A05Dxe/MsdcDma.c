@@ -115,7 +115,7 @@ A05DmaOpen (
   SavedControl = MmioRead32 (DMA_CONTROL);
   SavedStatus  = MmioRead32 (DMA_STATUS);
   SavedAddress = MmioRead32 (DMA_ADDRESS);
-  if ((Config != (Card->OriginalConfig | PIO)) || ((SavedControl & 7) != 0) ||
+  if ((Config != (ACTIVE_CONFIG (Card) | PIO)) || ((SavedControl & 7) != 0) ||
       ((SavedStatus & ENGINE_ACTIVE) != 0) || ((MmioRead32 (DMA_HIGH) & 15) != 0) ||
       ((MmioRead32 (BUSY) & 3) != 0) || ((MmioRead32 (FIFOCS) & 0x80FF00FFU) != 0) ||
       ((MmioRead32 (EVENTS) & (TRANSFER | DMA_FAILURE)) != 0)) {
@@ -260,6 +260,9 @@ A05DmaPull (
   MmioWrite32 (DMA_CONTROL, DESC_CONTROL | DMA_START);
   for (Polls = 0; Polls < 4000000; Polls++) {
     Event = MmioRead32 (EVENTS);
+#ifdef A05_MSDC_CLOCK
+    Card->LastEvents = Event;
+#endif
     if ((Event & DMA_FAILURE) != 0) {
       Card->Failure = (Event & TIMEOUTS) ? "DMA TIMEOUT" : "DMA ERROR";
       break;

@@ -6,4 +6,9 @@
 #define A05_MSDC0_SIZE    0x10000U
 #define A05_MSDC0_TOP     0x11CD0000U
 
+// Only the clock profile uses these two adjacent, read-only status pages.
+#define A05_TOPCKGEN      0x10000000U
+#define A05_INFRACFG_AO   0x10001000U
+#define A05_CLOCK_PAGES   (2 * SIZE_4KB)
+
 #endif

@@ -7,11 +7,17 @@
 
 typedef struct {
     MemoryRegion io;
+    MemoryRegion clock_io;
     const char *fault;
     uint8_t *gpt;
     uint32_t cfg, irq, argument, count, response;
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
+    bool clock_test, gated;
+    uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
+    uint32_t host_writes, observed_gates, after_enable;
+    uint64_t table, mair;
+    uint32_t tcr, sctlr, el;
     uint32_t dma_cfg, dma_ctrl, dma_addr, arena, starts, stops;
 } A05Card;
 
@@ -275,11 +281,65 @@ static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
     }
 }
 
+static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
+{
+    A05Card *s = opaque;
+    uint32_t flag, raw;
+    switch (off) {
+    case 0x70: flag = 1; raw = 0xfedc7e72; break;
+    case 0x1094: flag = 2; raw = 0xfefefefb; break;
+    case 0x10c8: flag = 4; raw = 0x76543210; break;
+    default: a05_bad(s, off, 0); return 0;
+    }
+    if (!s->clock_test || s->ext || s->reads || (s->observed_gates & flag)) {
+        a05_bad(s, off, 0);
+    }
+    s->observed_gates |= flag;
+    return raw;
+}
+
+static void a05_clock_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
+{
+    a05_bad(opaque, off, val);
+}
+
+static const MemoryRegionOps a05_clock_ops = {
+    .read = a05_clock_read,
+    .write = a05_clock_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 4, .max_access_size = 4, .unaligned = false },
+};
+
 static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
 {
     A05Card *s = opaque;
     switch (off) {
-    case 0x00: return s->cfg;
+    case 0x00:
+        if (s->clock_test && !s->cfg_reads) {
+            CPUARMState *env = &ARM_CPU(qemu_get_cpu(0))->env;
+            s->el = (env->pstate >> 2) & 3;
+            s->table = env->cp15.ttbr0_el[s->el];
+            s->mair = env->cp15.mair_el[s->el];
+            s->tcr = env->cp15.tcr_el[s->el];
+            s->sctlr = env->cp15.sctlr_el[s->el];
+        }
+        s->cfg_reads++;
+        if (a05_case(s, "settle") && s->cfg_reads == 5) {
+            s->cfg |= 0x80;
+        }
+        if (a05_case(s, "changing") && s->cfg_reads == 2) {
+            s->cfg ^= 0x100;
+        }
+        if (s->clock_on && !s->clock_off) {
+            s->after_enable++;
+            if (a05_case(s, "bounce") && s->after_enable == 2) {
+                s->cfg &= ~2U;
+            }
+            if (a05_case(s, "relock") && s->after_enable == 5) {
+                s->cfg |= 0x80;
+            }
+        }
+        return s->cfg;
     case 0x08: return a05_case(s, "dat0-low") ? 0x01fe0000 : 0x01ff0000;
     case 0x0c: return s->irq;
     case 0x10: return a05_case(s, "queue-on") ? 1 << 28 : 0;
@@ -321,6 +381,19 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf2c: return s->dma_cfg;
     case 0xf30: return s->dma_addr;
     case 0xf34: return s->dma_running;
+    case 0xf38: return s->initial_cfg;
+    case 0xf3c: return s->host_writes;
+    case 0xf40: return s->clock_on;
+    case 0xf44: return s->clock_off;
+    case 0xf48: return s->observed_gates;
+    case 0xf4c: return s->cfg_reads;
+    case 0xf50: return s->el;
+    case 0xf54: return s->sctlr;
+    case 0xf58: return s->tcr;
+    case 0xf5c: return (uint32_t)s->table;
+    case 0xf60: return s->table >> 32;
+    case 0xf64: return (uint32_t)s->mair;
+    case 0xf68: return s->mair >> 32;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -329,13 +402,38 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
 {
     A05Card *s = opaque;
     uint32_t v = val, cmd, raw;
+    s->host_writes++;
     switch (off) {
     case 0x90: case 0x98: case 0x9c:
         a05_dma_write(s, off, v);
         return;
     case 0x00:
-        if (((v ^ s->cfg) & ~8U) || s->active) {
+        if (s->active || s->dma_running || ((v ^ s->cfg) & ~10U)) {
             a05_bad(s, off, v);
+        } else if ((v ^ s->cfg) & 2) {
+            if (!s->clock_test || !s->gated) {
+                a05_bad(s, off, v);
+            } else if (v & 2) {
+                if (s->clock_on++ || s->cfg != s->initial_cfg ||
+                    (s->cfg & 0xa7) != 0x81 || v != (s->cfg | 2) ||
+                    s->irq || s->host_writes != 1) {
+                    a05_bad(s, off, v);
+                }
+                if (!a05_case(s, "ignored")) {
+                    s->cfg = v;
+                }
+                if (a05_case(s, "relock") || a05_case(s, "lost")) {
+                    s->cfg &= ~0x80U;
+                }
+            } else {
+                if (s->clock_on != 1 || s->clock_off++ ||
+                    (v & ~0x80U) != (s->initial_cfg & ~0x80U)) {
+                    a05_bad(s, off, v);
+                }
+                if (!a05_case(s, "undo")) {
+                    s->cfg = v;
+                }
+            }
         } else {
             s->cfg = v;
         }
@@ -355,7 +453,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     }
     cmd = v & 63;
     raw = cmd | 0x02000080U | (cmd == 18 ? 0x20001000U : 0x800U);
-    if (v != raw || s->active || s->dma_running ||
+    if (v != raw || s->active || s->dma_running || (s->cfg & 0xa7) != 0x83 ||
         ((!(s->cfg & 8)) != (s->dma_test && s->requests >= 1)) || s->irq ||
         (cmd != 8 && cmd != 17 && cmd != 18) || s->count < 1 ||
         s->count > 2048 || ((s->count > 1) != (cmd == 18))) {
@@ -443,9 +541,30 @@ static void a05_msdc_init(MemoryRegion *mem)
         error_report("A05: expected a test case and a synthetic GPT with LP geometry");
         exit(1);
     }
+    s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
+    s->gated = a05_case(s, "gated") || (s->clock_test && g_str_has_prefix(s->fault, "gated-"));
+    if (s->gated && !a05_case(s, "gated")) {
+        s->fault += strlen("gated-");
+    }
     s->cfg = a05_case(s, "off") ? 0 : a05_case(s, "pio") ? 0x0030008b : 0x00300083;
-    if (a05_case(s, "gated")) {
+    if (s->gated) {
         s->cfg &= ~2U;
+    }
+    if (a05_case(s, "floating")) {
+        s->cfg = UINT32_MAX;
+    } else if (a05_case(s, "mode")) {
+        s->cfg &= ~1U;
+    } else if (a05_case(s, "reset")) {
+        s->cfg |= 4;
+    } else if (a05_case(s, "voltage")) {
+        s->cfg |= 32;
+    } else if (a05_case(s, "no-lock") || a05_case(s, "settle")) {
+        s->cfg &= ~0x80U;
+    }
+    s->initial_cfg = s->cfg;
+    if (s->clock_test) {
+        memory_region_init_io(&s->clock_io, NULL, &a05_clock_ops, s, "a05-test-clocks", 0x2000);
+        memory_region_add_subregion_overlap(mem, 0x10000000, &s->clock_io, 10);
     }
     s->irq = a05_case(s, "prior-error") ? 1 << 17 : a05_case(s, "stale") ? 1 << 12 : 0;
     s->count = 7;

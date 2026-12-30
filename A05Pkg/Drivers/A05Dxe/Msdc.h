@@ -28,6 +28,28 @@
 #define HOST_ERRORS  (BIT28 | BIT19 | BIT18 | BIT17)
 #define R1_ERRORS    0xFFFFA080U
 
+#ifdef A05_MSDC_CLOCK
+#define CLOCK_OUTPUT   BIT1
+#define ACTIVE_CONFIG(Card) ((Card)->OriginalConfig | CLOCK_OUTPUT)
+BOOLEAN
+A05InspectClock (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT32    *Config
+  );
+
+BOOLEAN
+A05EnableClock (
+  IN OUT A05_CARD  *Card
+  );
+
+VOID
+A05RestoreHost (
+  IN OUT A05_CARD  *Card
+  );
+#else
+#define ACTIVE_CONFIG(Card) ((Card)->OriginalConfig)
+#endif
+
 #ifdef A05_MSDC_DMA
 #define DMA_HIGH     (A05_MSDC0_BASE + 0x8C)
 #define DMA_ADDRESS  (A05_MSDC0_BASE + 0x90)

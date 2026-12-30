@@ -42,6 +42,18 @@
         reg = <0 0x11003000 0 0x1000>;
     };
 
+    topckgen: topckgen@10000000 {
+        compatible = "mediatek,topckgen", "syscon";
+        reg = <0 0x10000000 0 0x1000>;
+        #clock-cells = <1>;
+    };
+
+    infracfg: infracfg_ao@10001000 {
+        compatible = "mediatek,infracfg_ao", "syscon";
+        reg = <0 0x10001000 0 0x1000>;
+        #clock-cells = <1>;
+    };
+
     mmc@11230000 {
         compatible = "mediatek,mt6768-mmc";
         reg = <0 0x11230000 0 0x10000>, <0 0x11cd0000 0 0x1000>;
@@ -49,6 +61,8 @@
         host-index = <0>;
         bus-width = <8>;
         max-frequency = <200000000>;
+        clocks = <&topckgen 60>, <&infracfg 28>, <&infracfg 76>, <&infracfg 68>;
+        clock-names = "source", "hclk", "source_cg", "crypto_clk";
         non-removable;
         no-sd;
         no-sdio;

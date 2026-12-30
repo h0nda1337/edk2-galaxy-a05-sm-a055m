@@ -27,6 +27,16 @@
       "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/mtk-mmc-mod.ko",
       "sha256": "6044c26752708898f2455f3306681cfebafbca7a9543bc94f34851fcee4764a9",
       "use": "Local identification of board compatibility. No vendor module bundled."
+    },
+    {
+      "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/clk-mt6768.ko",
+      "sha256": "4cd2ec2c6d599133203c2a7ab6585da01cc8d6dfff05282c97d5c7af1041275f",
+      "use": "MSDC0 clock IDs, gates and clock selector fields. Read-only reference, no vendor code included."
+    },
+    {
+      "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/clkchk-mt6768.ko",
+      "sha256": "373baf200ebf400a278b446851b30197dd025a30eb87fca29984998c0b7bbec1",
+      "use": "Board clock status register names, bases and offsets. Reference only."
     }
   ],
   "debian_control": {

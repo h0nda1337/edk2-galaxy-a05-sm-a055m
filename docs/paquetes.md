@@ -22,6 +22,7 @@ Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--p
 | --- | ---: | --- | --- |
 | `--profile emmc-read` | 6 | `A05EmmcDxe` | Lecturas por CPU |
 | `--profile emmc-dma` | 7 | `A05EmmcDmaDxe` | Comparación entre CPU y DMA |
+| `--profile emmc-clock` | 8 | `A05EmmcClockDxe` | Reloj local de MSDC0, PIO y DMA |
 
 Si se suministra un PIT para estos perfiles, el comprobador exige las entradas de `super` y `userdata`. Si se usa `--serial`, también exige que Android identifique `11230000.mmc` y que ambos enlaces apunten a los números 44 y 50. Esas verificaciones no leen sectores del teléfono.
 

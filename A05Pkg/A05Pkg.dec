@@ -31,6 +31,7 @@
   gA05TokenSpaceGuid.PcdA05LabRamBoot|FALSE|BOOLEAN|0x00000007
   gA05TokenSpaceGuid.PcdA05EmmcRead|FALSE|BOOLEAN|0x00000008
   gA05TokenSpaceGuid.PcdA05EmmcDma|FALSE|BOOLEAN|0x00000009
+  gA05TokenSpaceGuid.PcdA05EmmcClock|FALSE|BOOLEAN|0x0000000A
 
 [PcdsFixedAtBuild]
   gA05TokenSpaceGuid.PcdA05VirtualEl|0|UINT8|0x00000003

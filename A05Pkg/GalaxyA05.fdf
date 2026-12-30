@@ -2,7 +2,9 @@
 # SM-A055M Linux arm64 Image. The first two instructions locate this FD
 # and enter its PI firmware volume directly. No intermediate executable.
 ##
-!if $(A05_EMMC_DMA) == TRUE
+!if $(A05_EMMC_CLOCK) == TRUE
+[FD.GALAXY_A05_EMMC_CLOCK]
+!elseif $(A05_EMMC_DMA) == TRUE
 [FD.GALAXY_A05_EMMC_DMA]
 !elseif $(A05_EMMC_READ) == TRUE
 [FD.GALAXY_A05_EMMC]
@@ -41,7 +43,9 @@ DATA = {
   0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00,
   # A05P v1 after the 64-byte Image header. Host-side profile checks only.
   0x41, 0x30, 0x35, 0x50, 0x01,
-!if $(A05_EMMC_DMA) == TRUE
+!if $(A05_EMMC_CLOCK) == TRUE
+  0x08,
+!elseif $(A05_EMMC_DMA) == TRUE
   0x07,
 !elseif $(A05_EMMC_READ) == TRUE
   0x06,
@@ -109,7 +113,9 @@ LOCK_STATUS = TRUE
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_DMA) == TRUE
+!if $(A05_EMMC_CLOCK) == TRUE
+  INF A05Pkg/Drivers/A05Dxe/A05EmmcClockDxe.inf
+!elseif $(A05_EMMC_DMA) == TRUE
   INF A05Pkg/Drivers/A05Dxe/A05EmmcDmaDxe.inf
 !elseif $(A05_EMMC_READ) == TRUE
   INF A05Pkg/Drivers/A05Dxe/A05EmmcDxe.inf

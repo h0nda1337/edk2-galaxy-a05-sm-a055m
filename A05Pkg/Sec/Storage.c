@@ -1,5 +1,6 @@
 // Verify MSDC0 against the A05 board description before granting one MMIO
-// page to the separate eMMC diagnostic. Never walk through to the SD host.
+// host page to the eMMC diagnostic. An additional profile also validates
+// two read-only clock status pages. Never walk through to the SD host.
 #include <PiPei.h>
 #include <A05Storage.h>
 #include <Library/BaseMemoryLib.h>
@@ -68,6 +69,61 @@ DirectBus (
   return TRUE;
 }
 
+#ifdef A05_CLOCK_STATUS
+STATIC
+BOOLEAN
+ClockNode (
+  IN CONST VOID   *Fdt,
+  IN CONST CHAR8  *Path,
+  IN CONST CHAR8  *Compatible,
+  IN UINTN        Bytes,
+  IN UINT32       Base,
+  IN UINT32       Handle
+  )
+{
+  CONST UINT32  *Reg;
+  INT32         Length;
+  INT32         Node;
+
+  Node = FdtPathOffset (Fdt, Path);
+  if ((Node < 0) || (Handle == 0) || (Handle == MAX_UINT32) ||
+      (FdtNodeOffsetByPhandle (Fdt, Handle) != Node) || (FdtParentOffset (Fdt, Node) != 0) ||
+      !Exact (Fdt, Node, "compatible", Compatible, Bytes) || !Cell (Fdt, Node, "#clock-cells", 1)) {
+    return FALSE;
+  }
+  if (((FdtGetProp (Fdt, Node, "status", &Length) != NULL) || (Length != -FDT_ERR_NOTFOUND)) &&
+      !Exact (Fdt, Node, "status", "okay", sizeof ("okay"))) {
+    return FALSE;
+  }
+  Reg = FdtGetProp (Fdt, Node, "reg", &Length);
+  return (Reg != NULL) && (Length == 4 * sizeof (UINT32)) && ((Reg[0] | Reg[2]) == 0) &&
+         (Fdt32ToCpu (Reg[1]) == Base) && (Fdt32ToCpu (Reg[3]) == SIZE_4KB);
+}
+
+STATIC
+BOOLEAN
+ClockTree (
+  IN CONST VOID  *Fdt,
+  IN INT32       Node
+  )
+{
+  STATIC CONST CHAR8  Top[]   = "mediatek,topckgen\0syscon";
+  STATIC CONST CHAR8  Infra[] = "mediatek,infracfg_ao\0syscon";
+  STATIC CONST CHAR8  Names[] = "source\0hclk\0source_cg\0crypto_clk";
+  CONST UINT32        *Clocks;
+  INT32               Length;
+
+  Clocks = FdtGetProp (Fdt, Node, "clocks", &Length);
+  return (Clocks != NULL) && (Length == 8 * sizeof (UINT32)) &&
+         Exact (Fdt, Node, "clock-names", Names, sizeof (Names)) &&
+         (Clocks[2] == Clocks[4]) && (Clocks[2] == Clocks[6]) &&
+         (Fdt32ToCpu (Clocks[1]) == 60) && (Fdt32ToCpu (Clocks[3]) == 28) &&
+         (Fdt32ToCpu (Clocks[5]) == 76) && (Fdt32ToCpu (Clocks[7]) == 68) &&
+         ClockNode (Fdt, "/topckgen@10000000", Top, sizeof (Top), A05_TOPCKGEN, Fdt32ToCpu (Clocks[0])) &&
+         ClockNode (Fdt, "/infracfg_ao@10001000", Infra, sizeof (Infra), A05_INFRACFG_AO, Fdt32ToCpu (Clocks[2]));
+}
+#endif
+
 STATIC
 BOOLEAN
 Clashes (
@@ -80,6 +136,13 @@ Clashes (
 
   for (Index = 0; Index < Count; Index++) {
     Start = Ranges[Index].Base;
+#ifdef A05_CLOCK_STATUS
+    if (FeaturePcdGet (PcdA05EmmcClock) && (Ranges[Index].Size != 0) &&
+        (Start < A05_TOPCKGEN + A05_CLOCK_PAGES) &&
+        ((Start >= A05_TOPCKGEN) || (Ranges[Index].Size > A05_TOPCKGEN - Start))) {
+      return TRUE;
+    }
+#endif
     if ((Ranges[Index].Size != 0) && (Start < A05_MSDC0_BASE + A05_MSDC0_SIZE) &&
         ((Start >= A05_MSDC0_BASE) || (Ranges[Index].Size > A05_MSDC0_BASE - Start))) {
       return TRUE;
@@ -105,6 +168,9 @@ A05CheckStorage (
   Node = FdtPathOffset (Fdt, "/mmc@11230000");
   if ((Node < 0) || (FdtAddressCells (Fdt, 0) != 2) || (FdtSizeCells (Fdt, 0) != 2) ||
       (FeaturePcdGet (PcdA05EmmcDma) && !DirectBus (Fdt, Node)) ||
+#ifdef A05_CLOCK_STATUS
+      (FeaturePcdGet (PcdA05EmmcClock) && !ClockTree (Fdt, Node)) ||
+#endif
       !Exact (Fdt, Node, "compatible", "mediatek,mt6768-mmc", sizeof ("mediatek,mt6768-mmc")) ||
       !Exact (Fdt, Node, "status", "okay", sizeof ("okay")) ||
       !Exact (Fdt, Node, "non-removable", NULL, 0) ||

@@ -59,6 +59,39 @@ DMA_STOP = {
 }
 
 
+CLOCK_PASS = ("gated", "gated-pio", "settle", "gated-relock")
+CLOCK_DT_ERRORS = ("top-base", "infra-size", "infra-name", "top-disabled", "clk-parent", "clk-names",
+                   "clk-cells", "clk-ids", "clk-uart", "clk-reserved", "clk-short")
+CLOCK_STOP = {
+    "off": "HOST CFG INVALID", "floating": "HOST CFG INVALID", "mode": "HOST MODE",
+    "reset": "HOST RESET", "voltage": "HOST VOLTAGE SWITCH", "no-lock": "HOST CKSTB LOW",
+    "changing": "HOST CONFIG CHANGED", "gated-no-lock": "HOST CKSTB LOW",
+    "gated-dma-ctrl": "HOST CLOCK BUSY", "gated-stale": "HOST CLOCK BUSY",
+    "gated-ignored": "HOST CKPDN LOW", "gated-bounce": "HOST CLOCK READBACK",
+    "gated-lost": "HOST CKSTB LOW", "gated-undo": "HOST RESTORE",
+    **{"gated-" + k: STOP[k] for k in ("busy", "dma", "dat0-low", "queue-on", "narrow", "dirty",
+                                       "prior-error", "cmd-timeout", "cmd-crc")},
+    **{"gated-" + k: DMA_STOP[k] for k in ("dma-crc", "dma-no-stop", "dma-left")},
+}
+CLOCK_BLOCK = ("gated-ignored", "gated-bounce", "gated-lost")
+CLOCK_ATTEMPT = ("gated", "gated-pio", "gated-relock", "gated-undo", "gated-cmd-timeout",
+                 "gated-cmd-crc", "gated-dma-crc", "gated-dma-no-stop", "gated-dma-left") + CLOCK_BLOCK
+CLOCK_NO_UNDO = ("gated-ignored", "gated-bounce", "gated-dma-no-stop", "gated-dma-left")
+
+
+def matrix(profile):
+    passed, stopped, rejected = PASS, STOP.copy(), DT_ERRORS
+    if profile in ("emmc-dma", "emmc-clock"):
+        rejected += DMA_DT_ERRORS
+        stopped.update(DMA_STOP)
+    if profile == "emmc-clock":
+        passed += CLOCK_PASS
+        rejected += CLOCK_DT_ERRORS
+        del stopped["gated"]
+        stopped.update(CLOCK_STOP)
+    return passed, stopped, rejected
+
+
 def make_table(case):
     """Synthetic GPT only. Never read a host disk or a saved user partition."""
     sectors = 244277248 if case == "large" else 122142720
@@ -128,6 +161,33 @@ def fixture_errors(path, case):
         prop = "memory-region" if case == "reserved-pool" else case
         put("-t", "x", "/" if case in ("iommu-map", "dma-ranges") else host, prop, "1")
 
+    elif case in CLOCK_DT_ERRORS:
+        top, infra = "/topckgen@10000000", "/infracfg_ao@10001000"
+        if case == "top-base":
+            put("-t", "x", top, "reg", "0", "11230000", "0", "1000")
+        elif case == "infra-size":
+            put("-t", "x", infra, "reg", "0", "10001000", "0", "2000")
+        elif case == "infra-name":
+            put("-t", "s", infra, "compatible", "mediatek,infracfg_ao")
+        elif case == "top-disabled":
+            put("-t", "s", top, "status", "disabled")
+        elif case == "clk-names":
+            put("-t", "s", host, "clock-names", "source", "hclk", "source_cg", "other")
+        elif case == "clk-cells":
+            put("-t", "x", infra, "#clock-cells", "2")
+        elif case in ("clk-uart", "clk-reserved"):
+            target = "/serial@11002000" if case == "clk-uart" else "/reserved-memory/secdbg-kernel-log"
+            put("-t", "x", target, "reg", "0", "10001000", "0", "1000")
+        else:
+            words = subprocess.check_output(["fdtget", "-tx", path, host, "clocks"], text=True).split()
+            if case == "clk-parent":
+                words[0] = words[2]
+            elif case == "clk-ids":
+                words[5] = "4d"
+            else:
+                words.pop()
+            put("-t", "x", host, "clocks", *words)
+
 
 def decode(data):
     """Decode actual guest pixels and check every guard and unpainted byte."""
@@ -160,40 +220,97 @@ def decode(data):
     return lines
 
 
-def check_case(case, lines, counters, dma=None):
+def check_clock(case, lines, counters, clock, passed, stopped, rejected):
+    initial, writes, on, off, gates, samples = clock
+    _, _, ext, reads, requests, words, config, blocks = counters
+    if (on, off) != (int(case in CLOCK_ATTEMPT), int(case in CLOCK_ATTEMPT and case not in CLOCK_NO_UNDO)):
+        raise ValueError(f"{case}: wrong CKPDN lifetime: {clock}")
+    if case in rejected:
+        if any(clock[1:]):
+            raise ValueError("MMIO with invalid clock tree")
+        return
+    if not samples:
+        raise ValueError("No CFG sample")
+    if case in ("no-lock", "gated-no-lock", "gated-lost", "settle", "gated-relock") and samples < 5:
+        raise ValueError("Clock did not get a chance to stabilize")
+    if case in passed:
+        if gates or not writes or config != (initial | 0x80) or blocks != 7:
+            raise ValueError(f"{case}: clock not restored: {clock} {counters}")
+        return
+    if case == "gated-undo":
+        if lines[3] != "STOP  HOST RESTORE" or (ext, reads, requests, blocks) != (1, 422, 418, 7):
+            raise ValueError(f"Unreported failed restore: {lines} {counters}")
+        if gates or config != initial | 2:
+            raise ValueError(f"Expected a stuck output: {clock}")
+        return
+    if lines[1] != "STOP  " + stopped[case]:
+        raise ValueError(f"{case}: wrong stop reason: {lines}")
+    bits = [(initial >> b) & 1 for b in (0, 1, 2, 7)]
+    if lines[2] != f"CFG {initial:08X}  MODE {bits[0]} CKPDN {bits[1]} RST {bits[2]} CKSTB {bits[3]}":
+        raise ValueError(f"{case}: bad initial CFG row: {lines}")
+    if not ext:
+        if (gates, reads, requests, words, blocks) != (7, 0, 0, 0, 7):
+            raise ValueError(f"{case}: gate snapshot or pre-command stop failed: {clock} {counters}")
+        if case != "stale" and writes != on + off:
+            raise ValueError(f"{case}: unexpected host writes before CMD8: {clock}")
+        last = {"changing": initial ^ 0x100, "gated-lost": (initial | 2) & ~0x80,
+                "stale": initial | 8}.get(case, initial)
+        back = int(case in ("gated-bounce", "gated-ignored", "stale"))
+        if lines[3] != f"LAST {last:08X} TOP 0602 GATES 01 SET {on} BACK {back}":
+            raise ValueError(f"{case}: wrong clock telemetry: {lines} {clock}")
+    else:
+        status = re.fullmatch(r"CMD(8|17|18) EVT ([0-9A-F]{8}) R1 ([0-9A-F]{8}) SET ([01]) BACK ([01])", lines[3])
+        if gates or not status or int(status[4]) != on:
+            raise ValueError(f"{case}: wrong command telemetry: {lines}")
+        if case in ("gated-cmd-timeout", "gated-cmd-crc", "gated-dma-crc"):
+            if int(status[5]) != 1 or config != initial or blocks != 7:
+                raise ValueError(f"{case}: wrong state on idle failure: {clock} {counters}")
+        if case in ("gated-dma-no-stop", "gated-dma-left") and (status[5] != "0" or config != initial | 2):
+            raise ValueError("Configuration write in DMA quarantine")
+    if case in CLOCK_BLOCK and config != (initial & ~0x80 if case == "gated-lost" else initial):
+        raise ValueError(f"{case}: output not restored: {clock} {counters}")
+
+def check_case(case, lines, counters, dma=None, clock=None):
+    profile = "emmc-clock" if clock is not None else "emmc-dma" if dma is not None else "emmc-read"
+    passed, stopped, rejected = matrix(profile)
+    if case not in (*passed, *stopped, *rejected):
+        raise ValueError("Unexpected case for selected profile")
+    if clock is not None:
+        check_clock(case, lines, counters, clock, passed, stopped, rejected)
+    base = case.removeprefix("gated-") if clock is not None else case
     signature, bad, ext, reads, requests, words, config, blocks = counters
     if signature != 0xa0550001 or bad:
         raise ValueError(f"Wrong emulator or unexpected register access: {counters}")
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
-        if case in PASS:
+        if case in passed or case == "gated-undo":
             expected_starts = 417
         elif case in ("dma-second", "unstable", "dma-missing-half"):
             # Reference and both halves of the first logical 1 MiB read.
             expected_starts = 3
         elif case in ("dma-first", "dma-tail"):
             expected_starts = 2
-        elif case in DMA_STOP and case not in ("dma-high", "dma-ctrl", "dma-setup", "dma-address", "dma-early"):
+        elif base in DMA_STOP and base not in ("dma-high", "dma-ctrl", "dma-setup", "dma-address", "dma-early"):
             expected_starts = 1
         else:
             expected_starts = 0
-        if (starts, stops, active) != (expected_starts, expected_starts, int(case == "dma-no-stop")):
+        if (starts, stops, active) != (expected_starts, expected_starts, int(base == "dma-no-stop")):
             raise ValueError(f"{case}: wrong DMA lifetime: {dma} {counters} {lines}")
-        if case not in ("dma-early", "dma-no-stop", "dma-left", "dma-right"):
+        if base not in ("dma-early", "dma-no-stop", "dma-left", "dma-right"):
             if (ctrl, cfg, addr) != (0x3400, 0x2000, 0x51234560):
                 raise ValueError(f"{case}: DMA settings not restored: {dma} {lines}")
-    if case in DT_ERRORS + DMA_DT_ERRORS:
+    if case in rejected:
         if (ext, reads, requests, words, config, blocks) != (0, 0, 0, 0, 0x300083, 7):
             raise ValueError("MSDC used with invalid DT")
-    elif case in DMA_STOP:
-        if not dma or lines[1:] != ["STOP  " + DMA_STOP[case], "", ""]:
+    elif base in DMA_STOP and case != "gated-dma-ctrl":
+        if not dma or (clock is None and lines[1:] != ["STOP  " + DMA_STOP[base], "", ""]):
             raise ValueError(f"{case}: unexpected DMA result: {lines}")
         if ext != 1 or requests != 1 + starts + int(case == "dma-early") or reads != 4 + requests:
             raise ValueError(f"{case}: unexpected read after DMA failure: {counters}")
-    elif case in STOP:
-        if lines[1:] != ["STOP  " + STOP[case], "", ""]:
+    elif case in stopped and case != "gated-undo":
+        if clock is None and lines[1:] != ["STOP  " + stopped[case], "", ""]:
             raise ValueError(f"{case}: unexpected panel stop: {lines}")
-        before_cmd = STOP[case].startswith("HOST ") or STOP[case] in ("PRIOR ERROR", "STALE EVENT")
+        before_cmd = stopped[case].startswith("HOST ") or stopped[case] in ("PRIOR ERROR", "STALE EVENT")
         expected_requests = (4 if dma is not None else 2) if case == "unstable" else 0
         if ext != int(not before_cmd) or requests != expected_requests:
             raise ValueError(f"{case}: unexpected card access: {counters}")
@@ -206,6 +323,8 @@ def check_case(case, lines, counters, dma=None):
         if lines[0] != f"A05 EMMC {capacity} SECTORS {capacity / 2**21:.1f} GIB {mode} {method} QD1":
             raise ValueError(f"Missing EXT_CSD result: {lines}")
         for text, label in zip(lines[1:], ("SEQ 1M", "SEQ 128K", "RND 4K"), strict=True):
+            if case == "gated-undo" and label == "RND 4K":
+                continue
             result = re.fullmatch(label + r" (\d+\.\d) MB/S  P50 (\d+) US  P95 (\d+) US", text)
             if not result or float(result[1]) <= 0 or not 0 < int(result[2]) <= int(result[3]):
                 raise ValueError(f"Invalid read metrics: {lines}")
@@ -215,14 +334,57 @@ def check_case(case, lines, counters, dma=None):
             expected_words += 4096 // 4
         if (ext, reads, requests, words) != (1, 405 + extra, 401 + extra, expected_words):
             raise ValueError(f"Incomplete read plan: {counters}")
-        if (config, blocks) != (0x30008b if case == "pio" else 0x300083, 7):
+        if clock is None and (config, blocks) != (0x30008b if case == "pio" else 0x300083, 7):
             raise ValueError("Host state not restored")
+
+
+def verify_clock_mappings(read_word, level, registers):
+    """Walk the guest's 4 KiB AArch64 stage-1 tables from its first CFG read."""
+    el, sctlr, tcr, ttbr_lo, ttbr_hi, mair_lo, mair_hi = registers
+    bits = 64 - (tcr & 63)
+    if el != level or not sctlr & 1 or tcr & 0xc000 or not 32 <= bits <= 48:
+        raise ValueError(f"Unexpected translation regime: {registers}")
+    depth = (bits - 12 + 8) // 9
+    address_mask = 0x0000fffffffff000
+    root = (ttbr_lo | (ttbr_hi << 32)) & address_mask
+    mair = mair_lo | (mair_hi << 32)
+    entries = {}
+
+    def page(va):
+        table = root
+        for step in range(depth - 1, -1, -1):
+            if not 0x6a000000 <= table < 0x6e000000:
+                raise ValueError(f"Table outside SEC pool: {table:#x}")
+            address = table + ((va >> (12 + 9 * step)) & 511) * 8
+            if address not in entries:
+                entries[address] = read_word(address) | read_word(address + 4) << 32
+            desc = entries[address]
+            if not desc & 1:
+                return 0
+            if desc & 3 != 3:
+                raise ValueError("Expected a page, got a block mapping")
+            table = desc & address_mask
+        return desc
+
+    for va in (0x10000000, 0x10001000, DEVICE):
+        desc = page(va)
+        attr = (mair >> (8 * ((desc >> 2) & 7))) & 255
+        xn = (1 << 54) | ((1 << 53) if el == 1 else 0)
+        if (desc & address_mask != va or (desc & xn) != xn or attr not in (0, 4, 8, 12) or
+                not desc & (1 << 10) or (desc >> 6) & 3 != (0 if va == DEVICE else 2)):
+            raise ValueError(f"Wrong MMIO mapping for {va:#x}: {desc:#x} attr {attr:#x}")
+    for va in (0x0ffff000, 0x10002000, DEVICE - 4096, DEVICE + 4096, 0x11240000, 0x11cd0000):
+        if page(va):
+            raise ValueError(f"Overbroad clock or storage mapping at {va:#x}")
 
 
 def run(folder, args, machine, entry, case, level):
     gpt = folder / "gpt.bin"
     gpt.write_bytes(make_table(case))
     env = dict(os.environ, A05_TEST_GPT=str(gpt), A05_TEST_CARD=case)
+    env.pop("A05_TEST_CLOCK", None)
+    if args.clock:
+        env["A05_TEST_CLOCK"] = "1"
     env.pop("A05_TEST_DMA", None)
     if args.dma:
         env["A05_TEST_DMA"] = "1"
@@ -237,7 +399,7 @@ def run(folder, args, machine, entry, case, level):
         try:
             deadline = time.monotonic() + 30
             with monitor(proc, endpoint, deadline) as (qmp, read_word):
-                expected = (REJECT,) if case in DT_ERRORS + DMA_DT_ERRORS else EMMC
+                expected = (REJECT,) if case in args.rejected else EMMC
                 wait_for_marker(proc, trace, expected, deadline)
                 qmp("stop")
                 verify_trace(trace, expected, 0x6e000000)
@@ -246,22 +408,27 @@ def run(folder, args, machine, entry, case, level):
                 path = folder / "display.bin"
                 qmp("pmemsave", {"val": BASE - 4, "size": END + 8, "filename": str(path)})
                 picture = path.read_bytes()
-                if case in DT_ERRORS + DMA_DT_ERRORS:
+                if case in args.rejected:
                     if picture != expected_pixels("rejected"):
                         raise ValueError("Early rejection changed the framebuffer")
                     lines = []
                 else:
                     lines = decode(picture)
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
-                check_case(case, lines, counters, dma)
+                clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
+                check_case(case, lines, counters, dma, clock)
+                if args.clock and case not in args.rejected:
+                    registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
+                    verify_clock_mappings(read_word, level, registers)
                 if args.capture and case == "ok" and level == 1:
                     qmp("pmemsave", {"val": BASE, "size": 1600 * STRIDE, "filename": str(path)})
                     frame = path.read_bytes()
                     save_png(args.capture, [frame[y:y + 720 * 4] for y in range(0, len(frame), STRIDE)])
-                outcome = "read" if case in PASS else ("reject" if case in DT_ERRORS + DMA_DT_ERRORS else "stop")
+                outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 return {"level": level, "case": case, "result": outcome, "ext_csd": counters[2],
                         "reads": counters[3], "window_requests": counters[4], "bytes": counters[5] * 4,
+                        **({"clock": clock, "config_after": counters[6], "blocks_after": counters[7]} if clock else {}),
                         "dma_starts": dma[0] if dma else 0, "dma_stops": dma[1] if dma else 0}
         finally:
             proc.terminate()
@@ -273,13 +440,13 @@ def main():
     parser.add_argument("firmware", type=Path)
     parser.add_argument("dtb", type=Path, nargs="?")
     parser.add_argument("--a05-emulator", required=True, type=Path)
-    normal = PASS + tuple(STOP) + DT_ERRORS
-    all_cases = normal + DMA_DT_ERRORS + tuple(DMA_STOP)
+    all_cases = tuple(dict.fromkeys(PASS + tuple(STOP) + DT_ERRORS + DMA_DT_ERRORS + tuple(DMA_STOP) +
+                                    CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
-    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma"),
+    parser.add_argument("--profile", choices=("emmc-read", "emmc-dma", "emmc-clock"),
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
     binary = args.firmware.read_bytes()
@@ -288,11 +455,14 @@ def main():
     info = inspect_fd(binary)
     if args.profile and info.profile != args.profile:
         parser.error("The firmware does not match --profile")
-    if info.profile not in ("emmc-read", "emmc-dma"):
+    if info.profile not in ("emmc-read", "emmc-dma", "emmc-clock"):
         parser.error("Expected an eMMC diagnostic")
-    args.dma = info.profile == "emmc-dma"
-    if args.case and not args.dma and args.case not in normal:
-        parser.error("DMA fault injection requires the DMA diagnostic")
+    args.clock = info.profile == "emmc-clock"
+    args.dma = info.profile != "emmc-read"
+    args.passed, args.stopped, args.rejected = matrix(info.profile)
+    supported = args.passed + tuple(args.stopped) + args.rejected
+    if args.case and args.case not in supported:
+        parser.error("Fault injection not supported by this image")
     if any(p and p.exists() for p in (args.capture, args.report)):
         parser.error("Use a new report or screenshot path")
     if args.capture and (args.case not in (None, "ok") or args.capture.suffix != ".png"):
@@ -306,7 +476,7 @@ def main():
         subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                         FIXTURES / "a05m-base.dts"], check=True)
         write_entry(entry)
-        cases = (args.case,) if args.case else (all_cases if args.dma else normal)
+        cases = (args.case,) if args.case else supported
         rows = [run(folder, args, machine, entry, case, level) for case in cases for level in (1, 2)]
     if args.report:
         with args.report.open("x", encoding="utf-8") as f:
