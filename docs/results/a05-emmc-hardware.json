@@ -1,0 +1,46 @@
+{
+  "date_utc": "2026-12-30",
+  "model": "SM-A055M",
+  "sales_code": "TCE",
+  "build": "A055MUBUGDZB2",
+  "profile": "emmc-dma",
+  "source_commit": "af809bf38c849029afedd90247a711c16e2fc14f",
+  "release_fd_sha256": "552589819845a98161e7c29e28ebd044810f569289939a85273fe53f5177d6f2",
+  "boot_sha256": "8e00ac89511886b3c9ade716b51bddfdfa81b086cf96c1191cb9fdf44d6c419f",
+  "diagnostic_tar_sha256": "cb2c9d0fcc0de61adaf7a0ca67e622593b4cfe040b904e0fe8897d7e3c1bbec9",
+  "transport": "Samloader 2.2.0 VCOM, boot.img only",
+  "diagnostic": {
+    "utc": "07:57:00",
+    "bytes": 106496,
+    "exit_code": 0
+  },
+  "panel_observation": "a05-emmc-panel.json",
+  "derived_from_control_flow": {
+    "stage": "A05CardOpen",
+    "msdc_cfg_condition": "(value & 0x87) != 0x83",
+    "msdc_cfg_value": null,
+    "msdc_writes": 0,
+    "card_commands": 0,
+    "sectors_read": 0,
+    "dma_started": false
+  },
+  "measured_capacity_bytes": null,
+  "measured_read_metrics": null,
+  "rollback": {
+    "utc": "07:59:45",
+    "bytes": 33554432,
+    "exit_code": 0,
+    "boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+    "tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f"
+  },
+  "adb_after_rollback": {
+    "utc": "08:01:06",
+    "sys.boot_completed": "1",
+    "ro.build.PDA": "A055MUBUGDZB2",
+    "ro.bootimage.build.version.incremental": "A055MUBUGDZB2",
+    "ro.boot.bootreason": "reboot,download",
+    "device_provisioned": "1",
+    "user_setup_complete": "1"
+  },
+  "installed_partition_read_back": false
+}

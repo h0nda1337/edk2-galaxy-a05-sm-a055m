@@ -22,6 +22,7 @@ from shell_output import save_png
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from inspect_fd import inspect_fd
+from read_emmc_photo import panel_font
 from package_boot_tar import read_boot_only
 from package_boot_v4 import unpack_candidate
 
@@ -130,10 +131,7 @@ def fixture_errors(path, case):
 
 def decode(data):
     """Decode actual guest pixels and check every guard and unpainted byte."""
-    text = (ROOT / "A05Pkg/Drivers/A05Dxe/Screen.c").read_text(encoding="utf-8")
-    letters = re.search(r'Letters\[\] = "([^"]+)"', text)[1]
-    glyphs = [tuple(map(int, row.split(","))) for row in re.findall(r"\{(\d+(?:,\d+){6})\}", text)]
-    font = dict(zip(glyphs, letters, strict=True))
+    font = panel_font()
     reference = bytearray(expected_pixels("native"))
     lines = []
     for i in range(4):

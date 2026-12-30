@@ -1,6 +1,6 @@
 # Lectura de la eMMC en el Galaxy A05
 
-**Los perfiles experimentales `emmc-read` y `emmc-dma` se han probado en QEMU. Falta el ensayo físico.** El diagnóstico que [ya llegó a DXE en el teléfono](hardware.md) se detiene antes de acceder al almacenamiento. La [medición de One UI](almacenamiento.md) se hizo por ADB con Android arrancado.
+**El [primer ensayo físico de `emmc-dma`](hardware-emmc.md) llegó a DXE y mostró `STOP  HOST CLOCK OR MODE`.** La comprobación de MSDC0 detuvo el programa antes de enviar CMD8. La capacidad y el rendimiento físico en EDK II siguen pendientes. El perfil `emmc-read` solo se ha ejecutado en el emulador.
 
 ## Qué mostraría el teléfono
 
@@ -15,6 +15,10 @@ Las tres filas siguientes muestran MB/s decimales, mediana y p95 en microsegundo
 | `RND 4K` | 256 | 21,344 | 175 | 232 |
 
 Una fila `STOP` identifica el punto donde se paró la prueba. El firmware conserva los resultados anteriores. Si el controlador no responde al acceso MMIO en el SoC, la CPU podría quedar detenida antes de poder mostrar un código. El ensayo no instala un disco, monta volúmenes ni arranca Android.
+
+### Comparar con One UI
+
+Cuando se disponga de un resultado completo del teléfono, transcribir la cabecera y las tres filas a un archivo de texto y ejecutar `python3 tools/compare_emmc_read.py local/pantalla.txt`. El [comparador](../tools/compare_emmc_read.py) comprueba la coherencia de capacidad, formato y percentiles, vuelve a calcular la referencia corta y muestra el porcentaje de caudal y las diferencias de latencia en µs. Una diferencia positiva significa mayor espera en EDK II. Rechaza una parada, filas incompletas o valores imposibles. El texto por sí solo no demuestra de dónde proceden las cifras. Las muestras de QEMU no son mediciones de la tarjeta.
 
 ## Límites de acceso
 

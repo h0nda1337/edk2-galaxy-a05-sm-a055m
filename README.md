@@ -6,7 +6,7 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 La [referencia de One UI](docs/almacenamiento.md) midió 285,53 MB/s en lecturas secuenciales de 1 MiB y 0,167 ms de latencia mediana en lecturas aleatorias de 4 KiB. Esas mediciones corresponden a Android en el mismo dispositivo.
 
-Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la tabla de particiones y miden lecturas de bloques en una zona limitada de `super`. En QEMU, `emmc-read` pasó [720 ensayos por PIO](docs/results/qemu-storage.json) y `emmc-dma` pasó [1044 ensayos por DMA](docs/results/qemu-storage-dma.json). Falta medirlos en el teléfono. La [referencia corta de One UI](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) permite comparar las mismas 400 solicitudes por ronda.
+Los [candidatos de lectura de eMMC](docs/emmc.md) cuentan sectores, verifican la tabla de particiones y miden lecturas de bloques en una zona limitada de `super`. En QEMU, `emmc-read` pasó [720 ensayos por PIO](docs/results/qemu-storage.json) y `emmc-dma` pasó [1044 ensayos por DMA](docs/results/qemu-storage-dma.json). En la [primera prueba física de `emmc-dma`](docs/hardware-emmc.md), DXE dibujó texto y se detuvo al comprobar el modo y el reloj de MSDC0, antes de leer sectores. Se restauró `boot` y volvió a arrancar Android. La [referencia corta de One UI](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) permite comparar las mismas 400 solicitudes por ronda.
 
 ## Resultados en el emulador
 
