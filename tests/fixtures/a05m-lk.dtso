@@ -1,0 +1,78 @@
+// A055MUBUGDZB2 handoff reconstructed from LK messages, not a live DTB.
+// Preserve LK's zero-sized bank and its one-based DT node numbers.
+/dts-v1/;
+/plugin/;
+
+&{/} {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    chosen {
+        linux,initrd-start = <0x47c80000>;
+        linux,initrd-end = <0x4885c515>;
+        atag,videolfb-fb_base_h = <0>;
+        atag,videolfb-fb_base_l = <0x75e50000>;
+        atag,videolfb-vramSize = <0xfb0000>;
+        atag,videolfb-islcmfound = <1>;
+        atag,videolfb-lcmname = "n28_ft8057s_dsi_vdo_hdp_dsbj_mantix";
+        atag,videolfb-fps = <6015>;
+        // Synthetic positive case. The kernel blocks reads of this value.
+        atag,videolfb-islcm_inited = <1>;
+    };
+
+    memory {
+        device_type = "memory";
+        reg = <0 0x40000000 0 0x0bc80000>,
+              <0 0x4bc80000 0 0x00000000>,
+              <0 0x4bd00000 0 0x00380000>,
+              <0 0x4c280000 0 0x00180000>,
+              <0 0x4ca00000 0 0x00400000>,
+              <0 0x4ce60000 0 0x001a0000>,
+              <0 0x4d100000 0 0x00f00000>,
+              <0 0x4e000000 0 0x20000000>,
+              <0 0x6f600000 0 0x00a00000>,
+              <0 0x70910000 0 0x04530000>,
+              <0 0x74e50000 0 0x01000000>,
+              <0 0x7ea41000 0 0x000bf000>,
+              <0 0x80000000 0 0x1f900000>,
+              <0 0x9ff00000 0 0x000f0000>,
+              <0 0xa0000000 0 0x02000000>,
+              <0 0xb2000000 0 0x04b00000>,
+              <0 0xb6b00000 0 0x09400000>,
+              <0 0xbff40000 0 0x00030000>,
+              <0 0xbfff0000 0 0x0000f000>,
+              <0 0xc0000000 0 0x3fc00000>,
+              <0 0xffc00000 0 0x403ff000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        zone-movable-cma-memory {};
+        mblock-1-dramc-rk0 { reg = <0 0xbffff000 0 0x00001000>; no-map; };
+        mblock-2-dramc-rk1 { reg = <1 0x3ffff000 0 0x00001000>; no-map; };
+        mblock-3-gz { reg = <0 0x7ec00000 0 0x01400000>; no-map; };
+        mblock-4-gz-log { reg = <0 0x7ea00000 0 0x00041000>; };
+        mblock-5-log_store { reg = <0 0x7ebc0000 0 0x00040000>; };
+        mblock-6-atf-reserved { reg = <0 0x4ce00000 0 0x00060000>; no-map; };
+        mblock-7-atf-ramdump-reserved { reg = <0 0xbff70000 0 0x00080000>; no-map; };
+        mblock-8-atf-log-reserved { reg = <0 0xbff00000 0 0x00040000>; no-map; };
+        mblock-9-tee-secmem { reg = <0 0x7e600000 0 0x00400000>; no-map; };
+        mblock-10-SSPM-reserved { reg = <0 0x7eb00000 0 0x000c0000>; no-map; };
+        mblock-11-tee-reserved { reg = <0 0x76e00000 0 0x07800000>; no-map; };
+        mblock-12-pl-bootarg { reg = <0 0x4c080000 0 0x00200000>; };
+        mblock-13-aee_debug_kinfo { reg = <0 0x4d000000 0 0x00010000>; no-map; };
+        mblock-14-pstore { reg = <0 0x4d010000 0 0x000e0000>; no-map; };
+        mblock-15-minirdump { reg = <0 0x4d0f0000 0 0x00010000>; no-map; };
+        mblock-16-framebuffer { reg = <0 0x75e50000 0 0x00fb0000>; no-map; };
+        mblock-17-SPM-reserved { reg = <0 0x74e40000 0 0x00010000>; no-map; };
+        mblock-18-SCP-reserved { reg = <0 0x9f900000 0 0x00600000>; no-map; };
+        mblock-19-ccci_tag_mem { reg = <0 0x9fff0000 0 0x00010000>; no-map; };
+        mblock-20-md_mem_usage { reg = <0 0xa2000000 0 0x10000000>; };
+        mblock-21-ap_md_nc_smem { reg = <0 0x70000000 0 0x00910000>; };
+        mblock-22-ap_md_c_smem { reg = <0 0x6e000000 0 0x01600000>; };
+        mblock-23-lk_addr_mrdump { reg = <0 0x4c400000 0 0x00600000>; no-map; };
+        mblock-24-dtb_addr_mrdump { reg = <0 0x4bc80000 0 0x00080000>; };
+    };
+};

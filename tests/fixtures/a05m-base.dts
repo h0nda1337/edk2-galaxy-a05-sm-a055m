@@ -1,0 +1,43 @@
+// Minimal test input for A05 SEC. These properties reflect the unmodified
+// A055MUBUGDZB2 base tree after overlay 0, before loader fixups.
+/dts-v1/;
+
+/ {
+    compatible = "mediatek,MT6768";
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    interrupt-controller {
+        compatible = "arm,gic-v3";
+        reg = <0 0x0c000000 0 0x40000>, <0 0x0c040000 0 0x200000>,
+              <0 0x0c53a650 0 0x50>;
+    };
+
+    serial@11002000 {
+        compatible = "mediatek,mt6577-uart";
+        reg = <0 0x11002000 0 0x1000>;
+    };
+
+    serial@11003000 {
+        compatible = "mediatek,mt6577-uart";
+        reg = <0 0x11003000 0 0x1000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        ssmr-reserved-cma_memory { reusable; size = <0 0x10000000>; };
+        reserve-memory-sspm_share { no-map; status = "okay"; size = <0 0x510000>; };
+        reserve-memory-scp_share { no-map; size = <0 0xd00000>; };
+        ion-carveout-heap { no-map; size = <0 0x9000>; };
+        consys-reserve-memory { no-map; size = <0 0x400000>; };
+        wifi-reserve-memory { no-map; size = <0 0x410000>; };
+        secdbg-kernel-log { reg = <0 0x46c00000 0 0x200000>; };
+        secdbg-last-klog { reg = <0 0x46e00000 0 0x200000>; };
+        secdbg-pmsg-log { reg = <0 0x47000000 0 0x400000>; };
+        secdbg-auto-comment { reg = <0 0x47500000 0 0x10000>; };
+        secdbg-extra-info { reg = <0 0x47610000 0 0x1e0000>; };
+        secdbg-pcpureg { reg = <0 0x477f0000 0 0x10000>; };
+    };
+};

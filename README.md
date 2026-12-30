@@ -2,7 +2,7 @@
 
 Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El controlador de diagnóstico llega a DXE en QEMU. El arranque de EDK II en el teléfono sigue sin confirmarse.
 
-> **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Se reportó una posible pérdida de datos al volver a iniciar Android. Restaurar solo `boot` no garantiza conservar los datos. Las pruebas siguientes se ejecutan en la PC.
+> **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Los registros muestran después un borrado completo desde el menú de Recovery y, en otra sesión, un reinicio normal. ADB confirmó que Android volvió a arrancar. Restaurar solo `boot` no garantiza conservar los datos.
 
 ## Compilar y probar el código de diagnóstico
 
@@ -91,7 +91,9 @@ Para verificar el traspaso con el DTB de fábrica reconstruido, ejecutar `python
 
 DXE también escribe franjas blancas y negras en el primer MiB del framebuffer heredado si el cargador declara el panel inicializado y la dirección y el tamaño concuerdan con su reserva `no-map` del DTB. La reserva puede estar fuera de los rangos de RAM utilizable. Para comprobar las escrituras con un framebuffer sintético, ejecutar en Linux `python3 tests/check_phone_framebuffer.py RUTA_AL_FD local/board.dtb` con QEMU y `fdtput`. La prueba toma del registro de LK los 20 rangos de RAM no vacíos, la dirección de entrada del firmware (`0x40080000`), la del DTB (`0x4bc80000`) y el rango del initrd. QEMU pasa el DTB en `x0` y prueba la entrada desde EL1 y EL2. El monitor de QEMU comprueba el patrón en RAM. La visibilidad en el teléfono depende del estado del panel durante el arranque. [Protocolo de arranque AARCH64](https://docs.kernel.org/arch/arm64/booting.html)
 
-Agregar `--disable-uart` a la prueba comprueba que la compilación de pantalla llega a DXE incluso si el DTB declara UART0 deshabilitado.
+La prueba también se puede ejecutar sin firmware de fábrica con `python3 tests/check_phone_framebuffer.py RUTA_AL_FD --disable-uart`. Requiere `dtc`, `fdtoverlay`, `fdtput` y QEMU con Cortex-A55. El arnés de prueba mide `CurrentEL` antes de entrar en la imagen, comprueba el MiB completo y verifica una palabra de guarda a cada lado. El arnés nunca se incluye en el FD.
+
+El overlay de prueba `tests/fixtures/a05m-lk.dtso` reproduce las 21 entradas de RAM de LK, incluida la de tamaño cero, y sus 24 reservas. Los nombres y los 17 atributos `no-map` de esas reservas se cotejaron con los nodos de Android. Los campos de pantalla son una reconstrucción de laboratorio. El tamaño de pantalla de Android fue 720 × 1600 y LK identificó el panel `n28_ft8057s_dsi_vdo_hdp_dsbj_mantix`. QEMU no emula el panel ni la composición de MediaTek.
 
 ## Verificar paquetes en la PC
 
