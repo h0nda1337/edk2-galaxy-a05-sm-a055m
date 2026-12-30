@@ -1,0 +1,51 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05Sec
+  FILE_GUID = AB7E6932-3B55-40F2-BEAA-6D38CDC84B74
+  MODULE_TYPE = SEC
+  VERSION_STRING = 0.1
+
+[Sources]
+  AArch64/Entry.S
+  Sec.c
+  Memory.c
+  Memory.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  ArmPkg/ArmPkg.dec
+  ArmPlatformPkg/ArmPlatformPkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  A05EarlyMemoryLib
+  A05PlatformMmioLib
+  ArmLib
+  ArmMmuLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  FdtLib
+  HobLib
+  MemoryAllocationLib
+  PeCoffLib
+  PrePiHobListPointerLib
+  PrePiLib
+  SerialPortLib
+  StackCheckLib
+
+[FixedPcd]
+  gArmTokenSpaceGuid.PcdFdSize
+  gArmTokenSpaceGuid.PcdFvSize
+  gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize
+  gArmPlatformTokenSpaceGuid.PcdSystemMemoryUefiRegionSize
+  gEmbeddedTokenSpaceGuid.PcdPrePiCpuIoSize
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05UartEnabled
+
+[Guids]
+  gA05DiagnosticFramebufferGuid

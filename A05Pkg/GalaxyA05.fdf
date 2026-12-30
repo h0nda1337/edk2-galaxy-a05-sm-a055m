@@ -1,0 +1,64 @@
+## @file
+# SM-A055M Linux arm64 Image. The first two instructions locate this FD
+# and enter its PI firmware volume directly. No intermediate executable.
+##
+[FD.GALAXY_A05]
+BaseAddress   = 0x00000000|gArmTokenSpaceGuid.PcdFdBaseAddress
+Size          = 0x00300000|gArmTokenSpaceGuid.PcdFdSize
+ErasePolarity = 1
+BlockSize     = 0x1000
+NumBlocks     = 0x300
+
+0x00000000|0x00080000
+DATA = {
+  0x01, 0x00, 0x00, 0x10, 0xff, 0xff, 0x01, 0x14, # adr x1, . ; b FD+0x80000
+  0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, # text_offset
+  0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x41, 0x52, 0x4d, 0x64, 0x00, 0x00, 0x00, 0x00
+}
+
+0x00080000|0x00280000
+gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
+FV = A05SEC
+
+[FV.A05SEC]
+FvAlignment = 16
+ERASE_POLARITY = 1
+MEMORY_MAPPED = TRUE
+READ_ENABLED_CAP = TRUE
+READ_STATUS = TRUE
+WRITE_DISABLED_CAP = TRUE
+LOCK_CAP = TRUE
+LOCK_STATUS = TRUE
+  INF RuleOverride = SELF_RELOC A05Pkg/Sec/A05Sec.inf
+  FILE FV_IMAGE = 5A45E59A-5863-493D-8CFD-BB44469306FC {
+    SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {
+      SECTION FV_IMAGE = A05DXE
+    }
+  }
+
+[FV.A05DXE]
+FvNameGuid = A9C4BEEF-8670-4B9D-99C9-E0FCA5D26909
+BlockSize = 0x40
+NumBlocks = 0
+FvAlignment = 16
+ERASE_POLARITY = 1
+MEMORY_MAPPED = TRUE
+READ_ENABLED_CAP = TRUE
+READ_STATUS = TRUE
+WRITE_DISABLED_CAP = TRUE
+LOCK_CAP = TRUE
+LOCK_STATUS = TRUE
+  INF MdeModulePkg/Core/Dxe/DxeMain.inf
+  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
+  INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
+  INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
+  INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
+  INF A05Pkg/Drivers/A05Dxe/A05Dxe.inf
+
+# Reuse only the official file-format rules, with no virtual board drivers.
+!include ArmVirtPkg/ArmVirtRules.fdf.inc

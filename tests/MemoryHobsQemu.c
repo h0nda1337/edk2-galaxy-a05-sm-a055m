@@ -1,17 +1,10 @@
 #include <PiPei.h>
-#include <Library/BaseLib.h>
 #include <Library/A05EarlyMemoryLib.h>
-#include <Library/A05PlatformMmioLib.h>
-#include <Library/FdtLib.h>
-#include <Library/ArmMmuLib.h>
 #include <Library/DebugLib.h>
 #include <Library/HobLib.h>
-#include <Library/MemoryAllocationLib.h>
 
 #define RAM_ATTRIBUTES  (EFI_RESOURCE_ATTRIBUTE_PRESENT | EFI_RESOURCE_ATTRIBUTE_INITIALIZED | \
                          EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | EFI_RESOURCE_ATTRIBUTE_TESTED)
-
-extern EFI_GUID gA05DiagnosticFramebufferGuid;
 
 EFI_STATUS
 EFIAPI
@@ -110,139 +103,4 @@ A05BuildMemoryHobs (
   }
 
   return EFI_SUCCESS;
-}
-
-EFI_STATUS
-EFIAPI
-A05ConfigureQemuMmu (
-  IN CONST VOID  *Fdt,
-  IN UINT64  ImageBase,
-  IN UINT32  ImageSize,
-  IN UINT64  FvBase,
-  IN UINT32  FvSize,
-  IN BOOLEAN UseQemuMmio,
-  IN BOOLEAN UsePhoneUart,
-  IN CONST A05_MEMORY_RANGE *Display
-  )
-{
-  EFI_PEI_HOB_POINTERS          Hob;
-  ARM_MEMORY_REGION_DESCRIPTOR  *Map;
-  UINTN                         Count;
-  UINTN                         Index;
-  UINTN                         Device;
-  A05_PLATFORM_MMIO             Mmio;
-  EFI_STATUS                    Status;
-  A05_MEMORY_RANGE              Framebuffer;
-  BOOLEAN                       HasFramebuffer;
-
-  Status = A05ReadPlatformMmio (Fdt, &Mmio);
-  if ((Status == EFI_NOT_FOUND) && UseQemuMmio) {
-    Mmio.GicCount = 0;
-    Mmio.UartPresent[0] = FALSE;
-    Mmio.UartPresent[1] = FALSE;
-  } else if (EFI_ERROR (Status)) {
-    return Status;
-  }
-
-  if (UsePhoneUart && (!Mmio.UartPresent[0] || (Mmio.Uart[0].Base != 0x11002000))) {
-    return EFI_UNSUPPORTED;
-  }
-
-  // LK can omit the framebuffer from /memory. Its explicit no-map node
-  // still describes the allocation even when no RAM HOB covers the range.
-  Framebuffer = *Display;
-  HasFramebuffer = !UseQemuMmio && (Framebuffer.Size != 0) &&
-                   ((Framebuffer.Base >= ImageBase + ImageSize) ||
-                    (Framebuffer.Base + Framebuffer.Size <= ImageBase));
-  Count = 0;
-  for (Hob.Raw = GetHobList (); !END_OF_HOB_LIST (Hob); Hob.Raw = GET_NEXT_HOB (Hob)) {
-    if ((GET_HOB_TYPE (Hob) == EFI_HOB_TYPE_RESOURCE_DESCRIPTOR) &&
-        (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY)) {
-      Count++;
-      if (HasFramebuffer &&
-          (Framebuffer.Base < Hob.ResourceDescriptor->PhysicalStart + Hob.ResourceDescriptor->ResourceLength) &&
-          (Hob.ResourceDescriptor->PhysicalStart < Framebuffer.Base + Framebuffer.Size)) {
-        HasFramebuffer = FALSE;
-      }
-    }
-  }
-
-  // Reuse the system RAM HOBs so firmware reservations stay out of the map.
-  // Three additional entries cover the image, its read-only FV and QEMU MMIO.
-  Map = AllocateZeroPool ((Count + 5 + Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
-  if (Map == NULL) {
-    return EFI_OUT_OF_RESOURCES;
-  }
-
-  Index = 0;
-  for (Hob.Raw = GetHobList (); !END_OF_HOB_LIST (Hob); Hob.Raw = GET_NEXT_HOB (Hob)) {
-    if ((GET_HOB_TYPE (Hob) == EFI_HOB_TYPE_RESOURCE_DESCRIPTOR) &&
-        (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY)) {
-      Map[Index].PhysicalBase = Hob.ResourceDescriptor->PhysicalStart;
-      Map[Index].VirtualBase  = Map[Index].PhysicalBase;
-      Map[Index].Length       = Hob.ResourceDescriptor->ResourceLength;
-      Map[Index].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK;
-      Index++;
-    }
-  }
-
-  if (UseQemuMmio) {
-    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-      0x08000000, 0x08000000, 0x08000000, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
-    };
-  }
-  for (Device = 0; Device < Mmio.GicCount; Device++) {
-    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-      Mmio.Gic[Device].Base, Mmio.Gic[Device].Base, Mmio.Gic[Device].Size,
-      ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
-    };
-  }
-
-  for (Device = 0; Device < ARRAY_SIZE (Mmio.Uart); Device++) {
-    if ((UseQemuMmio || UsePhoneUart) && Mmio.UartPresent[Device]) {
-      Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-        Mmio.Uart[Device].Base, Mmio.Uart[Device].Base, Mmio.Uart[Device].Size,
-        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
-      };
-    }
-  }
-
-  // Reject DT apertures that would change the attributes of actual DRAM.
-  for (Device = Count + (UseQemuMmio ? 1 : 0); Device < Index; Device++) {
-    UINT64 Base = Map[Device].PhysicalBase;
-    UINT64 End  = Base + Map[Device].Length;
-    if (End > ImageBase && Base < ImageBase + ImageSize) {
-      return EFI_COMPROMISED_DATA;
-    }
-    if (HasFramebuffer && (Base < Framebuffer.Base + Framebuffer.Size) && (End > Framebuffer.Base)) {
-      HasFramebuffer = FALSE;
-    }
-
-    for (Hob.Raw = GetHobList (); !END_OF_HOB_LIST (Hob); Hob.Raw = GET_NEXT_HOB (Hob)) {
-      if ((GET_HOB_TYPE (Hob) == EFI_HOB_TYPE_RESOURCE_DESCRIPTOR) &&
-          (Base < Hob.ResourceDescriptor->PhysicalStart + Hob.ResourceDescriptor->ResourceLength) &&
-          (Hob.ResourceDescriptor->PhysicalStart < End) &&
-          ((Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY) ||
-           (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_MEMORY_RESERVED))) {
-        return EFI_COMPROMISED_DATA;
-      }
-    }
-
-    DEBUG ((DEBUG_INFO, "A05 SEC device mapping: 0x%Lx size 0x%Lx\n", Base, Map[Device].Length));
-  }
-  Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-    ImageBase, ImageBase, ImageSize, ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK
-  };
-  Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-    FvBase, FvBase, FvSize, ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK_RO
-  };
-  if (HasFramebuffer) {
-    Map[Index] = (ARM_MEMORY_REGION_DESCRIPTOR) {
-      Framebuffer.Base, Framebuffer.Base, Framebuffer.Size,
-      ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED
-    };
-    BuildGuidDataHob (&gA05DiagnosticFramebufferGuid, &Framebuffer, sizeof (Framebuffer));
-  }
-
-  return ArmConfigureMmu (Map, NULL, NULL);
 }

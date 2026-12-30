@@ -18,7 +18,7 @@
     {
       "url": "https://github.com/h0nda1337/oppo-reno5-lite-cph2205-edk2-uefi",
       "commit": "f45d24d96c667ca384abc54dc34cda3de6b1b47f",
-      "use": "Reference for the native MediaTek videolfb tag and display diagnostics. No OPPO binaries, addresses or drivers imported."
+      "use": "Reference for the native videolfb tag, entry-state checks and staged diagnostics. The A05 has its own SEC and memory selection. No OPPO binaries, addresses or drivers imported."
     }
   ],
   "external_uefi_ports": [],

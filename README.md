@@ -1,6 +1,6 @@
 # Galaxy A05 SM-A055M EDK II UEFI
 
-Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). El controlador de diagnóstico llega a DXE en QEMU. El arranque de EDK II en el teléfono sigue sin confirmarse.
+Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m). La [plataforma propia](A05Pkg/GalaxyA05.dsc) arranca desde la entrada ARM64 hasta el controlador DXE en QEMU. El arranque de EDK II en el teléfono sigue sin confirmarse.
 
 > **Riesgo de pérdida de datos. No instalar las imágenes de laboratorio.** En la prueba física de `c390bee` no se observaron las franjas. El equipo se reinició en bucle y, tras volver a escribir el `boot.img` de fábrica, Android entró en Recovery con `fs_mgr_mount_all:M02R`. Los registros muestran después un borrado completo desde el menú de Recovery y, en otra sesión, un reinicio normal. ADB confirmó que Android volvió a arrancar. Restaurar solo `boot` no garantiza conservar los datos.
 
@@ -28,7 +28,7 @@ El código de la placa ya llega a DXE en QEMU. El siguiente hito es verificar en
 
 - Las cuatro sondas pasaron en QEMU virt. AAVMF cargó `A05Bringup.efi` como `EFI/BOOT/BOOTAA64.EFI` en QEMU AARCH64 e imprimió `A05 UEFI bring-up: application entry reached.`
 - `python tools/inventory_adb.py` reproduce el inventario de solo lectura en `config/SM-A055M-adb.json`. Android reportó `mt6768`, SoC `MT6769V/CZ` y estado `unlocked`. Los nombres de nodos orientan la investigación de GIC, temporizador, PSCI, UART, eMMC y framebuffer. Sus propiedades de hardware siguen pendientes porque Android denegó la lectura del DTB y de los nodos consultados.
-- Quedan por confirmar el mapa de RAM y sus reservas, el estado de CPU al entrar y un canal de diagnóstico físico. La prueba AAVMF usa el firmware de QEMU.
+- Se reconstruyeron los bancos y las reservas de un arranque de Android. Quedan por confirmar el mapa recibido por el firmware propio, el estado de CPU al entrar y un canal de diagnóstico físico. La prueba AAVMF usa el firmware de QEMU.
 
 Para examinar un DTB local con device-tree-compiler instalado, ejecutar `python3 tools/inspect_dtb.py archivo.dtb`. El inspector informa regiones de memoria, reservas del encabezado FDT, nodos de memoria reservada y propiedades de GIC, PSCI, UART y MMC. Las reservas dinámicas aparecen con dirección pendiente. El mapa UEFI debe usar el DTB que entrega el cargador, con sus ajustes y overlays aplicados.
 
@@ -50,7 +50,7 @@ qemu-system-aarch64 -machine virt,virtualization=on -cpu cortex-a53 -m 1024 \
 
 `A05EarlyMemoryLib` selecciona una región alineada dentro de un banco de RAM. Lee los bancos, las reservas del encabezado y los nodos `reserved-memory` del DTB que recibe del cargador. También excluye la imagen cargada, el DTB y el initrd. La prueba de host cubre reservas solapadas, direcciones por encima de 4 GiB, rangos desbordados y falta de espacio. La lectura del DTB se verificó con un árbol sintético que contiene dos bancos, reservas y un initrd.
 
-Para compilar la integración de SEC en Linux con la misma revisión de EDK II y BaseTools ya compilado:
+La prueba de integración con la plataforma virtual usa la misma revisión de EDK II y BaseTools ya compilado.
 
 ```sh
 python3 tools/build_sec_qemu.py --edk2 /ruta/al/checkout/edk2
@@ -82,17 +82,27 @@ El árbol reconstruido tiene SHA-256 `1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8
 
 En un arranque de fábrica de `A055MUBUGDZB2`, el registro `SYSTEM_LAST_KMSG` de Android conservó la dirección de salto a Linux AARCH64 (`0x40080000`) y una reserva de framebuffer de `0xfb0000` bytes en `0x75e50000`. Se puede localizar el registro con `adb shell dumpsys dropbox` y consultarlo con `adb shell dumpsys dropbox --print NOMBRE_DEL_REGISTRO`. El árbol visible con ADB también contiene `/reserved-memory/mblock-16-framebuffer/reg` y un nodo `zone-movable-cma-memory` que solo expone su nombre. SEC omite ese nodo cuando carece de propiedades de reserva. La prueba en QEMU reproduce esa forma del árbol. Estas direcciones provienen de un arranque de Android y el diagnóstico sigue leyendo el DTB que recibe en cada arranque.
 
-`tools/package_boot_v4.py --stock-boot local/stock/boot.img --firmware RUTA_AL_FD --output local/boot-lab.img` genera un contenedor de laboratorio v4 sin firmar. Conserva los metadatos del encabezado de fábrica y coloca el firmware comprimido con gzip en la sección del kernel. La prueba usó el `boot.img` original de TCE y un FD de ArmVirt. AOSP desempaquetó el resultado y el FD se recuperó byte por byte. La aceptación del contenedor por el cargador de Samsung y el arranque físico siguen pendientes. [Formato de arranque de AOSP](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)
+`tools/package_boot_v4.py` genera un contenedor de laboratorio v4 sin firmar. Conserva los metadatos del encabezado de fábrica y coloca el firmware comprimido con gzip en la sección del kernel. AOSP desempaquetó la prueba inicial con un FD de ArmVirt y se recuperó el FD byte por byte. En la prueba física posterior de `c390bee`, la herramienta notificó que transfirió la imagen. Se desconoce si el cargador ejecutó el código. [Formato de arranque de AOSP](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)
 
 ## Compilación de diagnóstico para la placa
 
-`python3 tools/build_sec_qemu.py --phone --edk2 /ruta/al/checkout/edk2` genera `GALAXY_A05.fd` con SEC, DXE Core y un controlador de diagnóstico. SEC construye el mapa MMIO a partir del DTB del cargador. DXE Core ejecuta el controlador después de que los módulos de TianoCore publiquen los protocolos CPU Architecture y PCD. Si UART0 tiene reloj y pines configurados, agregar `--phone-uart` para emitir marcas por puerto serie en SEC y DXE. BDS requiere más controladores y protocolos.
+La definición `A05Pkg/GalaxyA05.dsc`, el volumen `A05Pkg/GalaxyA05.fdf` y la [entrada SEC](A05Pkg/Sec/AArch64/Entry.S) pertenecen a la placa. La cabecera ARM64 salta al volumen del propio firmware. El código de entrada admite EL1 o EL2 con la MMU y la caché de datos apagadas. SEC lee el DTB en su dirección original, elige memoria, habilita la MMU, descomprime el volumen DXE y carga DXE Core. Los módulos de TianoCore publican los protocolos de arquitectura de CPU y PCD antes del diagnóstico. Este perfil termina en DXE.
+
+```sh
+python3 tools/build_sec_qemu.py --phone --edk2 /ruta/al/checkout/edk2
+FD=build/sec-phone/Build/GalaxyA05/DEBUG_GCC/FV/GALAXY_A05.fd
+python3 tests/check_phone_framebuffer.py "$FD" --disable-uart --matrix
+```
+
+Con `--release` el resultado queda en `RELEASE_GCC`. El puerto serie está desactivado por defecto. La opción de laboratorio `--phone-uart` requiere reloj y pines de UART0 ya configurados. La compilación nativa usa archivos de TianoCore y del proyecto directamente. El generador de la plataforma ArmVirt de comparación se usa al omitir `--phone`.
+
+El diagnóstico limita las asignaciones de DXE a 64 MiB dentro del intervalo `[0x4e000000, 0x6e000000)` que LK describió como RAM en un arranque de Android. El DTB de entrada debe ofrecer espacio suficiente tras excluir reservas, imagen, DTB e initrd. El caso nominal selecciona `[0x6a000000, 0x6e000000)`. Reservar los 16 MiB superiores en la prueba desplaza ese intervalo a `[0x69000000, 0x6d000000)`. El resto de la RAM del teléfono permanece fuera del asignador.
 
 Para verificar el traspaso con el DTB de fábrica reconstruido, ejecutar `python3 tests/check_phone_dxe_trace.py RUTA_AL_FD local/board.dtb`. La prueba busca en la traza de QEMU la firma de instrucciones del controlador despachado por DXE Core. Queda pendiente observar el diagnóstico en el teléfono.
 
 DXE escribe franjas blancas y negras en el primer MiB del framebuffer heredado si el [diagnóstico de pantalla](docs/pantalla.md) verifica la descripción del panel, una reserva exclusiva `no-map` y la ausencia de conflictos con RAM o MMIO. La reserva puede estar fuera de la RAM utilizable. La prueba toma del registro de LK los 20 rangos de RAM no vacíos, la dirección de entrada del firmware (`0x40080000`), la del DTB (`0x4bc80000`) y el rango del initrd. QEMU pasa el DTB en `x0` y prueba la entrada desde EL1 y EL2. [Protocolo de arranque AARCH64](https://docs.kernel.org/arch/arm64/booting.html)
 
-La prueba requiere `dtc`, `fdtoverlay`, `fdtput` y QEMU con Cortex-A55. El primer comando usa un árbol sintético. El segundo usa el árbol de fábrica reconstruido localmente. El arnés de prueba mide `CurrentEL` antes de entrar en la imagen, comprueba el MiB completo y verifica una palabra de guarda a cada lado. También exige que DXE termine el diagnóstico en los casos que deben dejar la pantalla intacta. El arnés nunca se incluye en el FD.
+La prueba requiere `dtc`, `fdtoverlay`, `fdtput` y QEMU con Cortex-A55. El primer comando usa un árbol sintético. El segundo usa el árbol de fábrica reconstruido localmente. El arnés mide `CurrentEL`, verifica la ubicación del controlador DXE, compara el árbol recibido byte por byte y comprueba el MiB completo con una palabra de guarda a cada lado. Distingue un rechazo explícito de SEC de un fallo de CPU y de un DXE que omite el dibujo por seguridad. El arnés nunca se incluye en el FD.
 
 ```sh
 python3 tests/check_phone_framebuffer.py RUTA_AL_FD --disable-uart --matrix
