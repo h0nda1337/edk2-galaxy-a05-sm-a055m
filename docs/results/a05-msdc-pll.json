@@ -52,6 +52,57 @@
       },
       "measured_hz": null
     },
+    "conditional_pcw": {
+      "vco_descriptor_hz": [
+        1500000000,
+        3800000000
+      ],
+      "inclusive_windows": [
+        {
+          "post_code": 2,
+          "ddr_divisor": 8,
+          "pcw": [
+            945231,
+            1048576
+          ],
+          "hs400_ideal_pcw": {
+            "2": [
+              945231,
+              1008246
+            ]
+          }
+        },
+        {
+          "post_code": 2,
+          "ddr_divisor": 12,
+          "pcw": [
+            1275654,
+            1572864
+          ],
+          "hs400_ideal_pcw": {
+            "4": [
+              1470094,
+              1572864
+            ]
+          }
+        },
+        {
+          "post_code": 3,
+          "ddr_divisor": 8,
+          "pcw": [
+            1700872,
+            2097152
+          ],
+          "hs400_ideal_pcw": {
+            "2": [
+              1700872,
+              2016492
+            ]
+          }
+        }
+      ],
+      "distinct_post_codes_can_both_fit": false
+    },
     "pll": null,
     "selected_hz": null
   }

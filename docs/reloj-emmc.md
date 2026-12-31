@@ -40,6 +40,20 @@ El [cálculo de Linux](https://github.com/torvalds/linux/blob/v6.6/drivers/clk/m
 
 Los valores de [HS400](enlace-emmc.md#qué-aporta-el-controlador-de-samsung-para-hs400) se comparan únicamente con el mínimo ideal de 145,807 MHz y el máximo de 200 MHz de la placa. Aún hacen falta el voltaje real de señal, el estado de alimentación y la calibración. Una coincidencia aritmética no autoriza un cambio de modo.
 
+## Cómo contrastar los dos divisores con una foto
+
+La siguiente tabla expresa las condiciones de P14 en los 22 bits inferiores de `K`, en hexadecimal. Se exige que el oscilador interno esté dentro de los límites de la tabla del fabricante, de 1500 a 3800 MHz, y se toman extremos inclusivos. La última columna añade el intervalo ideal de HS400 si se conserva la misma fuente. No presupone que ese modo funcione.
+
+| Código de divisor | Cociente DDR supuesto | PCW compatible con P14 | PCW que además cubre HS400 ideal |
+| --- | --- | --- | --- |
+| 2 | /8 | `0E6C4F–100000` | `0E6C4F–0F6276` con /2 |
+| 2 | /12 | `137706–180000` | `166E8E–180000` con /4 |
+| 3 | /8 | `19F408–200000` | `19F408–1EC4EC` con /2 |
+
+Para la misma PCW, dos códigos distintos producen frecuencias nominales separadas por un factor de al menos dos. En P14, 624 MHz es menos del doble de la frecuencia mínima de fuente compatible. Por tanto, **si los códigos difieren, como máximo uno encaja** con esos tiempos bajo las hipótesis indicadas. Se verificaron los 1 449 354 valores de PCW dentro del intervalo del oscilador. Los [ensayos de borde](../tests/test_emmc_pll.py) comprueban cada extremo y sus vecinos a un paso de PCW.
+
+El programa vuelve a calcular los intervalos con los tiempos de cada foto de P15. En `conditional_pcw.compatible_fields` enumera los campos compatibles con el rango del oscilador y la transferencia DDR. Si aparecen los dos con el mismo código, esa muestra no distingue los registros. Si no aparece ninguno, hay que revisar los supuestos de reloj. Una captura más lenta también podría dejar dos códigos distintos en juego. El análisis no elige una frecuencia ni cambia el teléfono.
+
 ## Qué hace el firmware
 
 1. [SEC](../A05Pkg/Sec/Storage.c) valida el nodo APMIXED y el reloj de referencia en el árbol de dispositivo. [La MMU](../A05Pkg/Sec/Memory.c) añade una página de dispositivo de 4 KiB de solo lectura y sin ejecución. El perfil de P14 deja esta página sin mapear.

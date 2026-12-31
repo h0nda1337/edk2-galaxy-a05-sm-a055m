@@ -12,7 +12,7 @@ import check_pit_layout as pit
 import observe_fixture as obs
 from a05_gpt_report import decode
 from audit_emmc_read import audit
-from check_msdc_pll import ddr_bounds, interpret, settings
+from check_msdc_pll import ddr_bounds, interpret, settings, source_windows
 from compare_emmc_read import compare
 from inspect_fd import EMMC_OBSERVE, EMMC_PLL
 from package_boot_v4 import NATIVE_PROFILES
@@ -68,6 +68,53 @@ class Pll(unittest.TestCase):
         invalid["link"]["ckdiv"] = 0
         with self.assertRaises(ValueError):
             ddr_bounds(invalid)
+
+    def test_pcw_windows(self):
+        data = interpret(audit(load("a05-observe-panel")["lines"]))
+        windows = data["conditional_pcw"]
+        self.assertFalse(windows["distinct_post_codes_can_both_fit"])
+        self.assertNotIn("compatible_fields", windows)
+        expected = [(2, 8, 0x0e6c4f, 0x100000, 2, 0x0e6c4f, 0x0f6276),
+                    (2, 12, 0x137706, 0x180000, 4, 0x166e8e, 0x180000),
+                    (3, 8, 0x19f408, 0x200000, 2, 0x19f408, 0x1ec4ec)]
+        self.assertEqual(windows["inclusive_windows"],
+                         [dict(post_code=code, ddr_divisor=slow, pcw=[a, b], hs400_ideal_pcw={str(fast): [x, y]})
+                          for code, slow, a, b, fast, x, y in expected])
+        # Test both sides of every boundary directly in cycles per block.
+        edges = {e + delta for _, _, a, b, _, x, y in expected
+                 for e in (a, b, x, y) for delta in (-1, 0, 1)}
+        for pcw in sorted(edges):
+            vco = pcw * 26_000_000
+            for post in range(8):
+                den = 16384 << post
+                for div in (8, 12):
+                    fit = (1_500_000_000 * 16384 <= vco <= 3_800_000_000 * 16384 and
+                           vco <= 52_000_000 * den * div and
+                           2 * vco * 161610 >= 1048576 * 13_000_000 * den * div)
+                    hits = [w for w in windows["inclusive_windows"] if w["post_code"] == post
+                            and w["ddr_divisor"] == div and w["pcw"][0] <= pcw <= w["pcw"][1]]
+                    self.assertEqual(len(hits), int(fit))
+                    for hit in hits:
+                        for fast in (2, 4):
+                            first, last = hit["hs400_ideal_pcw"].get(str(fast), (1, 0))
+                            self.assertEqual(first <= pcw <= last,
+                                             145_807_000 * den * fast <= vco <= 200_000_000 * den * fast)
+        # Lower throughput on a different panel could leave both options open.
+        relaxed = dict(data["conditional_ddr52"], payload_lower_bound_hz=[26_000_000, 1])
+        self.assertTrue(source_windows(relaxed, load("a05-hs400-board")["wire_limits"])
+                        ["distinct_post_codes_can_both_fit"])
+
+    def test_compatible_does_not_select_a_source(self):
+        for local, vendor, pcw, expected in ((2, 3, 0x0f6276, ["same_register"]),
+                                              (3, 2, 0x0f6276, ["vendor_descriptor"]),
+                                              (2, 2, 0x137706, ["same_register", "vendor_descriptor"]),
+                                              (1, 3, 0x0f6276, []),
+                                              (1, 3, 0x07b13b, [])):
+            rows = [s.replace("K020F6276", f"K{local:02X}{pcw:06X}").replace(" D3", f" D{vendor}")
+                    for s in example()]
+            data = interpret(audit(rows))
+            self.assertEqual(data["conditional_pcw"]["compatible_fields"], expected)
+            self.assertIsNone(data["selected_hz"])
 
     def test_valid_sizes_and_counter(self):
         for size in (92, 93, 96, 512):

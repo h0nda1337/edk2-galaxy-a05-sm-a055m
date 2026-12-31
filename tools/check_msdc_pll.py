@@ -4,7 +4,7 @@ import argparse
 from fractions import Fraction
 import hashlib
 import json
-from math import ceil
+from math import ceil, floor
 from pathlib import Path
 import re
 import struct
@@ -17,6 +17,9 @@ REF_HZ = 26_000_000
 MASK = 0x073fffff
 PCW_MASK = (1 << 22) - 1
 FRAC = 14
+VCO_LIMITS = (1_500_000_000, 3_800_000_000)
+DDR_DIVISORS = (8, 12)
+HS400_DIVISORS = (2, 4)
 
 
 def settings(word, other):
@@ -32,7 +35,7 @@ def settings(word, other):
         return dict(post_code=post, divider=1 << post, nominal_hz=(base + divisor - 1) // divisor)
 
     return dict(msdcpll_con1_masked=f"{word:08X}", pcw=pcw, reference_hz=REF_HZ,
-                vco_in_descriptor_range=(1_500_000_000 << FRAC) <= base <= (3_800_000_000 << FRAC),
+                vco_in_descriptor_range=(VCO_LIMITS[0] << FRAC) <= base <= (VCO_LIMITS[1] << FRAC),
                 same_register=candidate(local), vendor_descriptor=candidate(other),
                 same_divider=local == other, measured_hz=None, selected_hz=None)
 
@@ -94,7 +97,7 @@ def verify_board(dtb, folder):
     fmin, fmax = struct.unpack_from("<QQ", soc.data, msdc + 128)
     require((soc.word(msdc + 32), soc.word(msdc + 36), pd, pcw) == (0x33c, 0x348, 0x320, 0x340) and
             pd == soc.word(mm + 88) == soc.word(mm + 152) and
-            (fmin, fmax) == (1_500_000_000, 3_800_000_000), "Unexpected MSDCPLL descriptor")
+            (fmin, fmax) == VCO_LIMITS, "Unexpected MSDCPLL descriptor")
     require([soc.word(msdc + i) for i in (104, 144, 148, 156)] == [24, 22, 8, 0],
             "Unexpected divider or PCW bit positions")
     for name, offset in (("MMPLL_CON1", pd), ("MSDCPLL_CON1", pcw)):
@@ -137,8 +140,34 @@ def ddr_bounds(report):
     return dict(minimum_integer_card_hz=ceil(low), mode_card_hz_max=52_000_000,
                 payload_lower_bound_hz=[low.numerator, low.denominator],
                 limiting_metric=dict(size=size, metric=metric, ticks=ticks, extra_tick=1),
-                conditional_constant_source_hz={str(div): [ceil(div * low), div * 52_000_000] for div in (8, 12)},
+                conditional_constant_source_hz={str(div): [ceil(div * low), div * 52_000_000] for div in DDR_DIVISORS},
                 measured_hz=None)
+
+
+def source_windows(bounds, plans):
+    """Inclusive PCW ranges for each possible post code and DDR divisor."""
+    lower = Fraction(*bounds["payload_lower_bound_hz"])
+    unit = Fraction(1 << FRAC, REF_HZ)
+    windows = []
+    for code in range(8):
+        scale = unit * (1 << code)
+        for ddr in DDR_DIVISORS:
+            first = max(ceil(unit * VCO_LIMITS[0]), ceil(scale * lower * ddr))
+            last = min(floor(unit * VCO_LIMITS[1]), floor(scale * bounds["mode_card_hz_max"] * ddr))
+            if first > last:
+                continue
+            fast = {}
+            for div in HS400_DIVISORS:
+                start = max(first, ceil(scale * plans["minimum_card_hz_ideal"] * div))
+                end = min(last, floor(scale * plans["maximum_card_hz_dt"] * div))
+                if start <= end:
+                    fast[str(div)] = [start, end]
+            windows.append(dict(post_code=code, ddr_divisor=ddr, pcw=[first, last], hs400_ideal_pcw=fast))
+    overlap = any(a["post_code"] != b["post_code"] and
+                  max(a["pcw"][0], b["pcw"][0]) <= min(a["pcw"][1], b["pcw"][1])
+                  for i, a in enumerate(windows) for b in windows[:i])
+    return dict(vco_descriptor_hz=list(VCO_LIMITS), inclusive_windows=windows,
+                distinct_post_codes_can_both_fit=overlap)
 
 
 def interpret(report):
@@ -147,20 +176,35 @@ def interpret(report):
 
     bounds = ddr_bounds(report)
     pll = report["link"].get("pll_observation")
-    data = dict(conditional_ddr52=bounds, pll=pll, selected_hz=None)
+    plans = read_report("a05-hs400-board")["wire_limits"]
+    windows = source_windows(bounds, plans)
+    data = dict(conditional_ddr52=bounds, conditional_pcw=windows, pll=pll, selected_hz=None)
     if not pll:
         return data
-    plans = read_report("a05-hs400-board")["wire_limits"]
     cases = {}
     for source in ("same_register", "vendor_descriptor"):
         # Use the exact rational value for comparisons at the endpoints.
         num = REF_HZ * pll["pcw"]
         den = (1 << FRAC) * pll[source]["divider"]
         lower = Fraction(*bounds["payload_lower_bound_hz"])
-        matches = [div for div in (8, 12) if lower * div * den <= num <= bounds["mode_card_hz_max"] * div * den]
-        feasible = [div for div in (2, 4) if plans["minimum_card_hz_ideal"] * div * den <= num
+        matches = [div for div in DDR_DIVISORS if lower * div * den <= num <= bounds["mode_card_hz_max"] * div * den]
+        feasible = [div for div in HS400_DIVISORS if plans["minimum_card_hz_ideal"] * div * den <= num
                     <= plans["maximum_card_hz_dt"] * div * den]
         cases[source] = dict(ddr52_compatible_source_divisors=matches, hs400_ideal_divisors=feasible)
+    # The two separate wire checks above ignore the VCO limits. Include
+    # them here and cross-check the inverted ranges against the direct test.
+    compatible = []
+    for source, case in cases.items():
+        direct = case["ddr52_compatible_source_divisors"] if pll["vco_in_descriptor_range"] else []
+        hits = [w for w in windows["inclusive_windows"] if w["post_code"] == pll[source]["post_code"]
+                and w["pcw"][0] <= pll["pcw"] <= w["pcw"][1]]
+        require([w["ddr_divisor"] for w in hits] == direct, "Inconsistent PCW interval")
+        for hit in hits:
+            fast = [int(d) for d, (start, end) in hit["hs400_ideal_pcw"].items() if start <= pll["pcw"] <= end]
+            require(fast == case["hs400_ideal_divisors"], "Inconsistent HS400 interval")
+        if hits:
+            compatible.append(source)
+    data["conditional_pcw"]["compatible_fields"] = compatible
     data["conditional_paths"] = cases
     data["gpt_header_bytes"] = report["link"]["gpt_header_bytes"]
     return data
