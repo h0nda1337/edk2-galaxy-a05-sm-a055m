@@ -1,0 +1,124 @@
+{
+  "scope": "Offline consistency checks. No live clock measurement or frequency selection.",
+  "panel": {
+    "conditional_ddr52": {
+      "minimum_integer_card_hz": 42174546,
+      "mode_card_hz_max": 52000000,
+      "payload_lower_bound_hz": [
+        851968000000,
+        20201
+      ],
+      "limiting_metric": {
+        "size": 1048576,
+        "metric": "p50",
+        "ticks": 161607,
+        "extra_tick": 1
+      },
+      "conditional_constant_source_hz": {
+        "8": [
+          337396367,
+          416000000
+        ],
+        "12": [
+          506094550,
+          624000000
+        ]
+      },
+      "measured_hz": null
+    },
+    "conditional_pcw": {
+      "vco_descriptor_hz": [
+        1500000000,
+        3800000000
+      ],
+      "inclusive_windows": [
+        {
+          "post_code": 2,
+          "ddr_divisor": 8,
+          "pcw": [
+            945231,
+            1048576
+          ],
+          "hs400_ideal_pcw": {
+            "2": [
+              945231,
+              1008246
+            ]
+          }
+        },
+        {
+          "post_code": 2,
+          "ddr_divisor": 12,
+          "pcw": [
+            1275670,
+            1572864
+          ],
+          "hs400_ideal_pcw": {
+            "4": [
+              1470094,
+              1572864
+            ]
+          }
+        },
+        {
+          "post_code": 3,
+          "ddr_divisor": 8,
+          "pcw": [
+            1700893,
+            2097152
+          ],
+          "hs400_ideal_pcw": {
+            "2": [
+              1700893,
+              2016492
+            ]
+          }
+        }
+      ],
+      "distinct_post_codes_can_both_fit": false,
+      "compatible_fields": [
+        "same_register",
+        "vendor_descriptor"
+      ]
+    },
+    "pll": {
+      "msdcpll_con1_masked": "020EC4EC",
+      "pcw": 967916,
+      "reference_hz": 26000000,
+      "vco_in_descriptor_range": true,
+      "same_register": {
+        "post_code": 2,
+        "divider": 4,
+        "nominal_hz": 383999878
+      },
+      "vendor_descriptor": {
+        "post_code": 2,
+        "divider": 4,
+        "nominal_hz": 383999878
+      },
+      "same_divider": true,
+      "measured_hz": null,
+      "selected_hz": null
+    },
+    "selected_hz": null,
+    "conditional_paths": {
+      "same_register": {
+        "ddr52_compatible_source_divisors": [
+          8
+        ],
+        "hs400_ideal_divisors": [
+          2
+        ]
+      },
+      "vendor_descriptor": {
+        "ddr52_compatible_source_divisors": [
+          8
+        ],
+        "hs400_ideal_divisors": [
+          2
+        ]
+      }
+    },
+    "gpt_header_bytes": 512
+  }
+}

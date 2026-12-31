@@ -4,15 +4,15 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 **EDK II llegó a DXE en un SM-A055M real.** En el [ensayo físico del 30 de diciembre de 2026](docs/hardware.md) el panel mostró una franja de SEC, dos tras activar la MMU y cuatro del controlador `A05Dxe`. Se restauró el `boot` original y ADB confirmó el regreso a Android. El diagnóstico físico usa 64 MiB para DXE y se detiene ahí. [Mediciones de las franjas](docs/results/a05-dxe-bands.json) · [Identidad del código probado](docs/results/a05-dxe-code.json)
 
-**[P14 midió la eMMC del A05 por DMA](docs/hardware-emmc.md#p14-en-el-teléfono) el 31 de diciembre de 2026 UTC.** DXE validó la GPT, comparó 33 MiB antes de medir y verificó 99 MiB cronometrados. Se restauró `boot` y ADB confirmó el arranque de Android `A055MUBUGDZB2`.
+**[P15 midió la eMMC del A05 por DMA](docs/hardware-emmc.md#p15-en-el-teléfono) el 31 de diciembre de 2026 UTC.** DXE validó la GPT, comparó 33 MiB antes de medir y verificó 99 MiB cronometrados. Se restauró `boot` y ADB confirmó el arranque de Android `A055MUBUGDZB2`.
 
-| Lectura a QD1 | P14 (MB/s) | Meta de One UI (MB/s) | p50 / p95 de P14 (µs) | Cumple las tres metas |
+| Lectura a QD1 | P15 (MB/s) | Meta de One UI (MB/s) | p50 / p95 de P15 (µs) | Cumple las tres metas |
 | --- | ---: | ---: | ---: | --- |
-| 1 MiB secuencial | 84,108 | 289,478 | 12 431,462 / 12 718,462 | No |
-| 128 KiB secuencial | 83,265 | 215,914 | 1569,770 / 1570,462 | No |
-| 4 KiB aleatoria | 27,354 | 21,344 | 130,077 / 186,539 | Sí |
+| 1 MiB secuencial | 84,108 | 289,478 | 12 431,308 / 12 719,000 | No |
+| 128 KiB secuencial | 83,268 | 215,914 | 1569,616 / 1570,154 | No |
+| 4 KiB aleatoria | 27,428 | 21,344 | 130,154 / 186,770 | Sí |
 
-Las [metas cortas](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) usan un archivo F2FS de One UI. P14 lee directamente una zona de `super` que también se midió con el [control en EROFS](docs/control-sistema.md). Son medianas de tres rondas. EDK II aún no ha medido escritura en la eMMC física.
+Las [metas cortas](docs/almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) usan un archivo F2FS de One UI. P15 lee directamente una zona de `super` que también se midió con el [control en EROFS](docs/control-sistema.md). Son medianas de tres rondas. EDK II aún no ha medido escritura en la eMMC física.
 
 ## Evolución de la lectura
 
@@ -32,7 +32,7 @@ El perfil [`emmc-system`](docs/control-sistema.md#comparación-desde-edk-ii) rep
 
 El [candidato de solo lectura `emmc-observe`](docs/observacion-emmc.md) coteja tres lecturas del LBA 1 y muestra los selectores de reloj junto con el diagnóstico GPT. Conserva la comparación de los 99 MiB y descarta las cifras si cambia el reloj observado. Pasó [2376 ensayos en QEMU](docs/results/qemu-storage-observe.json). En el [A05 físico](docs/hardware-emmc.md#p14-en-el-teléfono) completó el recorrido con `V1` y tres filas de resultados.
 
-[P15](docs/reloj-emmc.md) añade dos lecturas del circuito de reloj en cada muestra y el tamaño exacto de la cabecera GPT. Pasó [2664 arranques en QEMU](docs/results/qemu-storage-pll.json) con resultados reproducibles. La última medición física sigue siendo la de P14.
+[P15](docs/reloj-emmc.md) añade dos lecturas del circuito de reloj en cada muestra y el tamaño exacto de la cabecera GPT. Pasó [2664 arranques en QEMU](docs/results/qemu-storage-pll.json) con resultados reproducibles. En el [teléfono](docs/hardware-emmc.md#p15-en-el-teléfono) mostró una cabecera primaria de 512 bytes y dos campos de divisor coincidentes. El modelo del reloj es compatible con unos 48 MHz en DDR52.
 
 El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. La [calibración de HS200 y del estrobo de HS400](docs/enlace-emmc.md#calibración-simulada-de-hs200) se prueba en QEMU con respuestas simuladas. El [ensayo completo de cambio de modo y regreso](docs/cambio-enlace.md) pasó 35 665 casos por compilación y 72 arranques de la Shell con sus controles. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. La transición a HS400 sigue pendiente en el teléfono.
 

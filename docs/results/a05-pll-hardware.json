@@ -1,0 +1,129 @@
+{
+  "date_utc": "2026-12-31",
+  "model": "SM-A055M",
+  "sales_code": "TCE",
+  "build": "A055MUBUGDZB2",
+  "profile": "emmc-pll",
+  "source_commit": "099ee103119a3e7e8af933e4dd3c7dc23a05898c",
+  "release_fd_sha256": "c20929e1b5e69379ed87429f4aa4e5ceadcff06789e8030f8837f3e98af0a0af",
+  "boot_sha256": "51bbc775f3ef9becc906167035654a7098ae5e469a711dbb8612ba0f80a57ef3",
+  "diagnostic_tar_sha256": "448c1f01715c75e739b9d617d64aad757b31ab40a32759af1e592993879110e9",
+  "transport": "Samloader 2.2.0 VCOM, boot.img only",
+  "diagnostic": {
+    "utc": "02:41:23",
+    "bytes": 110592,
+    "exit_code": 0
+  },
+  "panel_observation": "a05-pll-panel.json",
+  "panel_source": "manual transcription of one photograph",
+  "physical_runs": 1,
+  "sector_count": 122142720,
+  "sector_size_bytes": 512,
+  "measured_capacity_bytes": 62537072640,
+  "derived_from_control_flow": {
+    "gpt_header_identical_copies": 3,
+    "gpt_header_validated": true,
+    "gpt_array_validated": true,
+    "layout_variant": 1,
+    "gpt_header_size_bytes": 512,
+    "partition_entry_lba": 2,
+    "partition_entry_bytes": 128,
+    "factory_sample_crc_checked": true,
+    "pio_reference_bytes": 17825792,
+    "dma_precheck_bytes": 34603008,
+    "verified_timed_bytes": 103809024,
+    "clock_path_samples": 3,
+    "host_config_and_block_count_restored": true,
+    "card_write_commands": 0
+  },
+  "link_observation": {
+    "hs_timing_byte": "0x01",
+    "device_type": "0x57",
+    "ext_csd_rev": 8,
+    "generic_cmd6_ms": 100,
+    "msdc_cfg_initial": "0x02200199",
+    "top_masked": "0x0101",
+    "gates": 0,
+    "selected_inputs": [
+      "syspll1_d2",
+      "msdcpll_ck"
+    ],
+    "inferred_mode": "DDR52",
+    "actual_card_hz": null,
+    "signal_uv": null
+  },
+  "pll_observation": {
+    "msdcpll_con1_masked": "020EC4EC",
+    "pcw": 967916,
+    "reference_hz": 26000000,
+    "vco_in_descriptor_range": true,
+    "same_register": {
+      "post_code": 2,
+      "divider": 4,
+      "nominal_hz": 383999878
+    },
+    "vendor_descriptor": {
+      "post_code": 2,
+      "divider": 4,
+      "nominal_hz": 383999878
+    },
+    "same_divider": true,
+    "measured_hz": null,
+    "selected_hz": null
+  },
+  "timing_counter_hz": 13000000,
+  "method": "DMA",
+  "queue_depth": 1,
+  "rounds": 3,
+  "measured_read_metrics": [
+    {
+      "pattern": "sequential",
+      "size": 1048576,
+      "count": 16,
+      "MB_s": 84.108,
+      "p50_us": 12431.308,
+      "p95_us": 12719.0,
+      "meets_read_target": false
+    },
+    {
+      "pattern": "sequential",
+      "size": 131072,
+      "count": 128,
+      "MB_s": 83.268,
+      "p50_us": 1569.616,
+      "p95_us": 1570.154,
+      "meets_read_target": false
+    },
+    {
+      "pattern": "random",
+      "size": 4096,
+      "count": 256,
+      "MB_s": 27.428,
+      "p50_us": 130.154,
+      "p95_us": 186.77,
+      "meets_read_target": true
+    }
+  ],
+  "goal_reference": "android-emmc-read.json",
+  "control_reference": "android-system-read.jsonl",
+  "all_read_targets_met": false,
+  "measured_write_metrics": null,
+  "rollback": {
+    "utc": "02:42:57",
+    "bytes": 33554432,
+    "exit_code": 0,
+    "boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+    "tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f"
+  },
+  "adb_after_rollback": {
+    "utc": "02:44:02",
+    "sys.boot_completed": "1",
+    "ro.build.PDA": "A055MUBUGDZB2",
+    "ro.bootimage.build.version.incremental": "A055MUBUGDZB2",
+    "ro.boot.bootreason": "reboot,download",
+    "init.svc.bootanim": "stopped",
+    "device_provisioned": "1",
+    "user_setup_complete": "1"
+  },
+  "installed_partition_read_back": false
+}

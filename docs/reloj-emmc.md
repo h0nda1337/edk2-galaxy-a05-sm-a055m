@@ -2,7 +2,19 @@
 
 **P14 completó la [lectura física](hardware-emmc.md#p14-en-el-teléfono) con una mediana de 84,108 MB/s en bloques de 1 MiB.** El registro del host y EXT_CSD concuerdan con DDR52. Los 13 MHz del campo `F` son del contador que mide los intervalos. Para averiguar qué frecuencia puede recibir el controlador, P15 recoge dos campos adicionales del circuito de reloj.
 
-De momento los [resultados de P15](results/qemu-storage-pll.json) son de QEMU. El perfil `emmc-pll` conserva el enlace heredado y la misma prueba de lectura que [P14](observacion-emmc.md). No cambia de modo, programa el PLL ni mide escrituras. La configuración temporal de arranque se mantiene separada del acceso de solo lectura a la eMMC durante el diagnóstico.
+En el [teléfono](hardware-emmc.md#p15-en-el-teléfono) P15 repitió los 84,108 MB/s en bloques de 1 MiB. El perfil `emmc-pll` conserva el enlace heredado y la misma prueba de lectura que [P14](observacion-emmc.md). El diagnóstico lee los registros sin reprogramar el PLL, cambiar de modo ni medir escrituras. La configuración temporal de arranque se mantiene separada del acceso de solo lectura a la eMMC durante el diagnóstico.
+
+## Resultado físico de P15
+
+El [panel de P15](results/a05-pll-panel.json) mostró `K020EC4EC D2 Z512`. La palabra de control vale `0xEC4EC` (967 916). Ambos campos del divisor valen 2. Con 26 MHz de referencia, 14 bits fraccionarios y un divisor de 4, la frecuencia nominal calculada es 383 999 877,93 Hz. Ambos campos predicen el mismo resultado, por lo que la foto no permite distinguir cuál gobierna el hardware.
+
+El [cálculo con las nueve métricas de P15](results/a05-pll-analysis.json) requiere al menos 42 174 546 Hz en la tarjeta bajo la hipótesis DDR de ocho líneas. De los dos cocientes estudiados, dividir por 8 da unos 48 MHz y dividir por 12 daría unos 32 MHz, por debajo de esa cota. La hipótesis HS400 con divisor 2 daría unos 192 MHz. **Solo se midió el rendimiento en el enlace heredado.** Quedan por comprobar la frecuencia efectiva, la tensión y el margen de calibración antes de probar un cambio de modo físico.
+
+El [ensayo del simulador con la palabra observada](../tests/check_p15_link.py) enlaza los objetos AArch64 de la Shell y compara cada respuesta con un modelo independiente. Se verificaron [542 casos por compilación](results/qemu-p15-link.json) con DEBUG y RELEASE. Incluyen el recorrido nominal, el divisor descartado, tiempos de espera y cambios de datos. Estas pruebas usan dispositivos simulados. Para repetirlas se necesitan las dos compilaciones locales de [la Shell](consola.md) con sus directorios de objetos y el árbol de EDK II.
+
+```sh
+python3 tests/check_p15_link.py --edk2 "$EDK2" "$SHELL_DEBUG_FD" "$SHELL_RELEASE_FD"
+```
 
 ## Qué se puede calcular con P14
 
@@ -66,9 +78,9 @@ El programa vuelve a calcular los intervalos con los tiempos de cada foto de P15
 Para la primera orden bastan Python y el repositorio. La segunda añade `fdtget`, `pyelftools`, `aarch64-linux-gnu-objdump` y los módulos locales de fábrica. Para el panel de P15 se puede usar una transcripción de cuatro líneas o el JSON que entrega el [lector de celdas de la foto](../tools/read_emmc_photo.py). El intérprete del reloj exige un panel coherente con DDR52, `CKDIV=1` y la ruta de MSDCPLL. Las paradas se leen con `tools/a05_gpt_report.py`.
 
 ```bash
-python3 tools/check_msdc_pll.py --panel docs/results/a05-observe-panel.json
+python3 tools/check_msdc_pll.py --panel docs/results/a05-pll-panel.json
 python3 tools/check_msdc_pll.py --dtb "$STOCK/board.dtb" --modules "$RAMDISK/lib/modules" \
-  --panel docs/results/a05-observe-panel.json
+  --panel docs/results/a05-pll-panel.json
 python3 -m unittest discover -s tests -p 'test_emmc_pll.py'
 ```
 

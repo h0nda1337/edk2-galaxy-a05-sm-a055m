@@ -1,5 +1,27 @@
 # Lectura física de la eMMC en el SM-A055M
 
+## P15 en el teléfono
+
+El 31 de diciembre de 2026 UTC el [perfil `emmc-pll`](https://github.com/h0nda1337/edk2-galaxy-a05-sm-a055m/tree/099ee103119a3e7e8af933e4dd3c7dc23a05898c) repitió la prueba de P14. **La GPT primaria declara una cabecera de 512 bytes.** El campo `Z512` explica el rechazo del perfil inicial, que exigía 92 bytes. No se cambió la tabla de particiones.
+
+| Lectura QD1 | P15 en MB/s | Meta en MB/s | p50 de P15 en µs | Meta p50 en µs | p95 de P15 en µs | Meta p95 en µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 × 1 MiB secuencial | 84,108 | 289,478 | 12 431,308 | 3595,769 | 12 719,000 | 3851,077 |
+| 128 × 128 KiB secuencial | 83,268 | 215,914 | 1569,616 | 598,770 | 1570,154 | 654,538 |
+| 256 × 4 KiB aleatoria | 27,428 | 21,344 | 130,154 | 175,154 | 186,770 | 232,000 |
+
+Las cifras son medianas de tres rondas en un único arranque. La lectura aleatoria superó la [referencia de One UI](almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) en caudal y en los dos percentiles. Las lecturas secuenciales quedaron por debajo del objetivo. La referencia se tomó en F2FS. P15 leyó una ventana de `super` y comprobó sus datos con la misma secuencia que P14. El [control EROFS](control-sistema.md) cubre esas posiciones en One UI.
+
+La [transcripción de una fotografía](results/a05-pll-panel.json) conserva las cuatro líneas. El [registro de la prueba](results/a05-pll-hardware.json) separa los datos mostrados de los controles deducidos del código. Con `V1 X3`, DXE había validado la GPT primaria y la muestra de fábrica, comparado 33 MiB por DMA contra PIO y verificado 99 MiB cronometrados. El [análisis de los campos de reloj](reloj-emmc.md#resultado-físico-de-p15) mantiene la frecuencia efectiva como desconocida.
+
+Se envió únicamente `boot.img` en las dos transferencias. El diagnóstico terminó de instalarse a las 02:41:23 UTC y el original se restituyó a las 02:42:57. A las 02:44:02 ADB indicó arranque terminado, configuración conservada y versión `A055MUBUGDZB2` para sistema y arranque. La comprobación usó los paquetes locales, las respuestas de transporte y ADB. No se releyó la partición instalada. El diagnóstico de EDK II solo midió lecturas.
+
+```sh
+python3 tools/audit_emmc_read.py docs/results/a05-pll-panel.json
+python3 tools/compare_emmc_read.py docs/results/a05-pll-panel.json
+python3 -m unittest discover -s tests -p 'test_p15_hardware.py'
+```
+
 ## P14 en el teléfono
 
 El **31 de diciembre de 2026 UTC** el [perfil `emmc-observe`](https://github.com/h0nda1337/edk2-galaxy-a05-sm-a055m/tree/74576db661b30a560ad7f6dc0a0f406d384dcddb) completó la primera prueba de rendimiento de lectura en la eMMC del SM-A055M. **La lectura aleatoria de 4 KiB cumplió las tres metas de One UI.** Las dos filas secuenciales quedaron por debajo del caudal objetivo y superaron los tiempos de respuesta objetivo. No se midió escritura de EDK II en la tarjeta.

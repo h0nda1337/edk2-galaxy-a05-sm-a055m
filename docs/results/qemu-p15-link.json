@@ -1,0 +1,54 @@
+[
+  {
+    "hardware_test": false,
+    "profile": "qemu-shell",
+    "fd_sha256": "dab8594dc9090c736ff6d5a5151d28d4b5a2ba7b547cdb92e0d2ccd172078dec",
+    "build": "DEBUG_GCC",
+    "link_sim_obj_sha256": "6347b920ab5e80bc7684d621f445fd2c99e4f7f841b1c7d2cf086b8b36a2b546",
+    "source": "a05-pll-panel.json",
+    "pcw": 967916,
+    "post_code": 2,
+    "assumed_entry_divisor": 8,
+    "assumed_high_divisor": 2,
+    "nominal_hz": {
+      "entry": 47999985,
+      "low": 47999985,
+      "high": 191999939
+    },
+    "measured_hz": null,
+    "vectors": 542,
+    "groups": {
+      "nominal": 1,
+      "excluded_divisor": 1,
+      "timeout": 527,
+      "different_byte": 7,
+      "switch_timeout": 6
+    }
+  },
+  {
+    "hardware_test": false,
+    "profile": "qemu-shell",
+    "fd_sha256": "f1641a9a923e8a4d1829373c3c5b791108f1aa44703fe703379ed4a1e69b9362",
+    "build": "RELEASE_GCC",
+    "link_sim_obj_sha256": "d8fd4a0a4e9ec5b1c8e346a042adfdca2d02fede23a38f208fa27b385aab4306",
+    "source": "a05-pll-panel.json",
+    "pcw": 967916,
+    "post_code": 2,
+    "assumed_entry_divisor": 8,
+    "assumed_high_divisor": 2,
+    "nominal_hz": {
+      "entry": 47999985,
+      "low": 47999985,
+      "high": 191999939
+    },
+    "measured_hz": null,
+    "vectors": 542,
+    "groups": {
+      "nominal": 1,
+      "excluded_divisor": 1,
+      "timeout": 527,
+      "different_byte": 7,
+      "switch_timeout": 6
+    }
+  }
+]
