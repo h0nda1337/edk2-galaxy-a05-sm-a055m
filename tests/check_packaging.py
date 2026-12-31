@@ -93,7 +93,7 @@ def check(stock, firmware, others):
             reject(f"{profile} relabeled as minimal", inspect_fd, data[:69] + bytes(1) + data[70:])
             if profile.startswith("emmc-"):
                 reject(f"{profile} transfer method changed", inspect_fd, changed(data, 69))
-                for label in range(6, 15):
+                for label in range(6, 16):
                     if data[69] != label:
                         reject(f"{profile} with label {label}", inspect_fd, data[:69] + bytes([label]) + data[70:])
                 reject(f"{profile} virtual EL", inspect_fd, changed(data, 70))
@@ -105,7 +105,7 @@ def check(stock, firmware, others):
         elif report.profile.startswith("qemu-"):
             reject("explicit virtual profile", build_image, stock, data, report.profile)
             if report.profile == "qemu-overlap":
-                for label in (*range(6, 13), 14):
+                for label in (*range(6, 13), 14, 15):
                     reject(f"virtual overlap with label {label}", inspect_fd, data[:69] + bytes([label]) + data[70:])
     print("All local packaging checks passed.")
 

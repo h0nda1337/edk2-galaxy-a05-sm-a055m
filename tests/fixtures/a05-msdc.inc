@@ -8,7 +8,7 @@
 
 typedef struct {
     MemoryRegion io;
-    MemoryRegion clock_io;
+    MemoryRegion clock_io, pll_io;
     const char *fault;
     uint8_t *gpt;
     uint8_t *sample;
@@ -18,8 +18,8 @@ typedef struct {
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
     bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
-    bool observe_test;
-    uint32_t path_reads;
+    bool observe_test, pll_test;
+    uint32_t path_reads, pll_reads;
     uint32_t window, capacity;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
     uint32_t host_writes, observed_gates, after_enable;
@@ -83,7 +83,8 @@ static uint32_t a05_card_word(A05Card *s)
                            (s->pit_test || g_str_has_prefix(s->fault, "observed")) ? 0x100 : 0x300; break;
         case 192: result = a05_case(s, "old") ? 4 : a05_case(s, "drive") ? 7 : 8; break;
         case 196: result = a05_case(s, "drive") ? 0x17 : 0x57; break;
-        case 248: result = a05_case(s, "drive") ? 0xff : s->observe_test ? 3 : 0; break;
+        case 248: result = a05_case(s, "drive") ? 0xff : s->pll_test ? 10 :
+                           s->observe_test ? 3 : 0; break;
         case 212: result = a05_case(s, "small") ? 4096 :
                            a05_case(s, "large") ? 244277248 : 122142720; break;
         default: break;
@@ -428,6 +429,14 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
     }
     if (s->observe_test && s->ext) {
         uint32_t bit;
+        if (s->pll_test) {
+            if (off == 0x70) {
+                raw = a05_case(s, "pll-source") ? 0xfedc0102 : 0xfedc0101;
+            }
+            if (off == 0x10c8 && !a05_case(s, "pll-gated")) {
+                raw &= ~0x200U;
+            }
+        }
         /* Three disjoint snapshots. No reads in a timed transaction. */
         if (s->ext != 1 || s->active || s->dma_running || s->starts != s->stops) {
             a05_bad(s, off, 0);
@@ -458,7 +467,7 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
             a05_bad(s, off, 0);
         }
         s->path_reads |= bit;
-        if (off == 0x70 && a05_case(s, "drive")) {
+        if (!s->pll_test && off == 0x70 && a05_case(s, "drive")) {
             raw = 0xdead0103;
         }
         if (off == 0x70 && a05_case(s, "other-selector")) {
@@ -477,6 +486,55 @@ static void a05_clock_write(void *opaque, hwaddr off, uint64_t val, unsigned siz
 {
     a05_bad(opaque, off, val);
 }
+
+/* The two CON1 fields are synthetic. Enforce the exact read order, with
+ * a complete clock path observation immediately preceding each pair. */
+static uint64_t a05_pll_read(void *opaque, hwaddr off, unsigned size)
+{
+    A05Card *s = opaque;
+    uint32_t i = s->pll_reads;
+    uint32_t word = 0x020f6276;
+    bool before = i == 2 || i == 3;
+    bool after = i == 4 || i == 5;
+    if (i >= 6 || s->path_reads != (after ? 511 : before ? 63 : 7) ||
+        s->ext != 1 || s->active || s->dma_running || s->starts != s->stops ||
+        s->starts != (after ? 1668 : 0) ||
+        s->requests != (after ? 2053 : before ? 385 : 0) ||
+        off != ((i & 1) ? 0x320 : 0x340)) {
+        a05_bad(s, off, i);
+        return 0;
+    }
+    s->pll_reads++;
+    if (off == 0x320) {
+        word = a05_case(s, "pll-split") ? 0x03000000 : 0x02000000;
+        if ((before && a05_case(s, "pll-div-before")) ||
+            (after && a05_case(s, "pll-div-after"))) {
+            word ^= 0x01000000;
+        }
+        return word | (a05_case(s, "pll-noise") && before ? 0xf8ffffff : 0x00123456);
+    }
+    if (a05_case(s, "pll-zero")) {
+        return 0x02000000;
+    }
+    if (a05_case(s, "pll-bad")) {
+        return UINT32_MAX;
+    }
+    if ((before && a05_case(s, "pll-change-before")) ||
+        (after && a05_case(s, "pll-change-after"))) {
+        word ^= 1;
+    }
+    if (after && a05_case(s, "pll-post-after")) {
+        word ^= 0x01000000;
+    }
+    return word | (a05_case(s, "pll-noise") && after ? 0xf8c00000 : 0x80000000);
+}
+
+static const MemoryRegionOps a05_pll_ops = {
+    .read = a05_pll_read,
+    .write = a05_clock_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 4, .max_access_size = 4, .unaligned = false },
+};
 
 static const MemoryRegionOps a05_clock_ops = {
     .read = a05_clock_read,
@@ -592,6 +650,7 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf80: return s->second_min;
     case 0xf84: return s->second_max;
     case 0xf88: return s->path_reads;
+    case 0xf8c: return s->pll_reads;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -751,6 +810,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
     s->observe_test = getenv("A05_TEST_OBSERVE") != NULL;
+    s->pll_test = getenv("A05_TEST_PLL") != NULL;
     const char *delay = getenv("A05_TEST_PAIR_DELAY");
     if (delay) {
         char *end;
@@ -815,6 +875,10 @@ static void a05_msdc_init(MemoryRegion *mem)
     if (s->clock_test) {
         memory_region_init_io(&s->clock_io, NULL, &a05_clock_ops, s, "a05-test-clocks", 0x2000);
         memory_region_add_subregion_overlap(mem, 0x10000000, &s->clock_io, 10);
+    }
+    if (s->pll_test) {
+        memory_region_init_io(&s->pll_io, NULL, &a05_pll_ops, s, "a05-test-pll", 0x1000);
+        memory_region_add_subregion_overlap(mem, 0x1000c000, &s->pll_io, 10);
     }
     s->irq = a05_case(s, "prior-error") ? 1 << 17 : a05_case(s, "stale") ? 1 << 12 : 0;
     s->count = 7;

@@ -77,6 +77,9 @@ A05ConfigureMmu (
   Map = AllocateZeroPool ((Count + 7 + ((Devices & A05_MSDC0_PAGE) ? 1 : 0) + ((Devices & A05_QEMU_RAM_BOOT) ? 2 : 0) +
 #ifdef A05_CLOCK_STATUS
                            (FeaturePcdGet (PcdA05EmmcClock) ? 1 : 0) +
+#ifdef A05_MSDC_PLL
+                           1 +
+#endif
 #endif
                            Mmio.GicCount + ARRAY_SIZE (Mmio.Uart)) * sizeof (*Map));
   if (Map == NULL) {
@@ -124,6 +127,11 @@ A05ConfigureMmu (
     Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
       A05_TOPCKGEN, A05_TOPCKGEN, A05_CLOCK_PAGES, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
     };
+#ifdef A05_MSDC_PLL
+    Map[Index++] = (ARM_MEMORY_REGION_DESCRIPTOR) {
+      A05_APMIXED, A05_APMIXED, SIZE_4KB, ARM_MEMORY_REGION_ATTRIBUTE_DEVICE
+    };
+#endif
   }
 #endif
   for (Device = 0; Device < Mmio.GicCount; Device++) {
@@ -197,6 +205,12 @@ A05ConfigureMmu (
     // Preserve the device memory type. No stores to shared clock controls.
     Status = ArmSetMemoryAttributes (A05_TOPCKGEN, A05_CLOCK_PAGES, EFI_MEMORY_RO | EFI_MEMORY_XP,
                                      EFI_MEMORY_RO | EFI_MEMORY_XP);
+#ifdef A05_MSDC_PLL
+    if (!EFI_ERROR (Status)) {
+      Status = ArmSetMemoryAttributes (A05_APMIXED, SIZE_4KB, EFI_MEMORY_RO | EFI_MEMORY_XP,
+                                       EFI_MEMORY_RO | EFI_MEMORY_XP);
+    }
+#endif
   }
   return Status;
 #else

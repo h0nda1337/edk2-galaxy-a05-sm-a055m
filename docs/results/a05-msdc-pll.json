@@ -1,0 +1,58 @@
+{
+  "scope": "Offline consistency checks. No live clock measurement or frequency selection.",
+  "board": {
+    "build": "A055MUBUGDZB2",
+    "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+    "reference_hz": 26000000,
+    "frequency_hopping_map_id": 2,
+    "selector": "msdcpll_ck",
+    "fixed_divisor": 1,
+    "pcw_field": {
+      "register": "MSDCPLL_CON1",
+      "address": "0x1000c340",
+      "shift": 0,
+      "bits": 22,
+      "fractional_bits": 14
+    },
+    "descriptor_divider": {
+      "register": "MMPLL_CON1",
+      "address": "0x1000c320",
+      "shift": 24,
+      "bits": 3
+    },
+    "vco_descriptor_hz": [
+      1500000000,
+      3800000000
+    ],
+    "measured_hz": null
+  },
+  "panel": {
+    "conditional_ddr52": {
+      "minimum_integer_card_hz": 42174024,
+      "mode_card_hz_max": 52000000,
+      "payload_lower_bound_hz": [
+        681574400000,
+        16161
+      ],
+      "limiting_metric": {
+        "size": 1048576,
+        "metric": "p50",
+        "ticks": 161609,
+        "extra_tick": 1
+      },
+      "conditional_constant_source_hz": {
+        "8": [
+          337392192,
+          416000000
+        ],
+        "12": [
+          506088287,
+          624000000
+        ]
+      },
+      "measured_hz": null
+    },
+    "pll": null,
+    "selected_hz": null
+  }
+}

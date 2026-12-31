@@ -40,6 +40,8 @@ EMMC_SYSTEM = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_SYSTEM["A05EmmcSystemDxe"] = "4b793e6f-bab3-42e3-aa62-7ac5c771194a"
 EMMC_OVERLAP = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_OVERLAP["A05EmmcOverlapDxe"] = "d08c0c46-7b12-40bb-b63a-cbe9f259f9e3"
+EMMC_PLL = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
+EMMC_PLL["A05EmmcPllDxe"] = "1f50c38b-866d-4b30-a3d1-d17a9b27cdf1"
 EMMC_OBSERVE = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_OBSERVE["A05EmmcObserveDxe"] = "2d21720d-ce38-4d0f-8d87-4340c690d1a6"
 SERVICES = {
@@ -205,7 +207,7 @@ def inspect_fd(image):
     require(image[:64] == start, "Invalid Linux arm64 entry or header")
     require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
     services, level, uart = image[69:72]
-    require(services in range(15) and uart in (0, 1) and level <= 2 and
+    require(services in range(16) and uart in (0, 1) and level <= 2 and
             (not level or (services == 1 and not uart)) and not (services >= 2 and uart),
             "Invalid profile combination")
     require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
@@ -214,7 +216,7 @@ def inspect_fd(image):
         profile = {2: "qemu-ram", 3: "qemu-shell", 4: "qemu-linux", 5: "qemu-ramboot",
                    6: "emmc-read", 7: "emmc-dma", 8: "emmc-clock", 9: "emmc-gpt",
                    10: "emmc-verify", 11: "emmc-crc", 12: "emmc-system", 13: "qemu-overlap",
-                   14: "emmc-observe"}[services]
+                   14: "emmc-observe", 15: "emmc-pll"}[services]
     if uart:
         profile += "-uart"
     volume = image[FV_OFFSET:]
@@ -241,6 +243,8 @@ def inspect_fd(image):
         expected = EMMC_OVERLAP
     elif services == 14:
         expected = EMMC_OBSERVE
+    elif services == 15:
+        expected = EMMC_PLL
     if services in (3, 4, 5):
         expected = expected | CONSOLE | (SHELL if services == 3 else LINUX)
         if services == 5:

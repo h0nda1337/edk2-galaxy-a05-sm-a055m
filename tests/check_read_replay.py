@@ -1,4 +1,4 @@
-"""Feed saved Android intervals to the actual AArch64 P14 row timer, without I/O."""
+"""Feed saved Android intervals to the actual AArch64 P14/P15 row timer, without I/O."""
 
 import argparse
 import hashlib
@@ -63,10 +63,10 @@ def rows_for(name, hz):
     return hashlib.sha256(data).hexdigest(), groups
 
 
-def check_output(records, lines, hz):
+def check_output(records, lines, hz, profile="emmc-observe"):
     """Check observed binary text against the input ticks and independent limits."""
     analysis = audit(lines, hz)
-    require(analysis["passes_checks"] and analysis["counter_source"] == "P14 transcript",
+    require(analysis["passes_checks"] and analysis["counter_source"] == timer.HEADERS[profile][3:6] + " transcript",
             "Timer or link audit failed")
     measured = compare(lines)["rows"]
     output = []
@@ -90,14 +90,14 @@ def check_output(records, lines, hz):
     return output
 
 
-def replay(exe, hz, records, label):
-    data, expected = timer.trace("emmc-observe", hz, recorded=records)
+def replay(exe, hz, records, label, profile):
+    data, expected = timer.trace(profile, hz, recorded=records)
     result = subprocess.run(["qemu-aarch64", exe], input=data, stdout=subprocess.PIPE,
                             check=True, timeout=60)
     lines = result.stdout.decode("ascii").splitlines()
-    require(lines == expected, f"Unexpected P14 read timer output for {label}")
-    panel = [timer.OBSERVE_HEADER, *(s[2:] for s in lines[-4:-1])]
-    return check_output(records, panel, hz)
+    require(lines == expected, f"Unexpected {profile} read timer output for {label}")
+    panel = [timer.HEADERS[profile], *(s[2:] for s in lines[-4:-1])]
+    return check_output(records, panel, hz, profile)
 
 
 def add_cost(records, extra):
@@ -107,13 +107,13 @@ def add_cost(records, extra):
             for i, (calls, wall) in enumerate(records)]
 
 
-def run(exe, hz):
+def run(exe, hz, profile):
     reports = {}
     for name in SOURCES:
         digest, cases = rows_for(name, hz)
         reports[name] = {"jsonl_sha256": digest}
         for mode, records in cases.items():
-            rows = replay(exe, hz, records, f"{name}, {mode}")
+            rows = replay(exe, hz, records, f"{name}, {mode}", profile)
             reports[name][mode] = rows
             if mode != "block_span_only":
                 continue
@@ -122,7 +122,7 @@ def run(exe, hz):
             margins = [r["minimum_margin_ticks"] for r in rows]
             for increment in (0, 1):
                 extra = [m + increment if m >= 0 else 0 for m in margins]
-                bound = replay(exe, hz, add_cost(records, extra), f"{name}, boundary + {increment}")
+                bound = replay(exe, hz, add_cost(records, extra), f"{name}, boundary + {increment}", profile)
                 for row, limit, cost, actual in zip(rows, margins, extra, bound, strict=True):
                     require(actual["minimum_margin_ticks"] == limit - cost, "Wrong timer boundary")
                     if limit >= 0:
@@ -132,18 +132,18 @@ def run(exe, hz):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("fd", type=Path, help="P14 RELEASE FD with its build tree")
+    parser.add_argument("fd", type=Path, help="P14/P15 RELEASE FD with its build tree")
     parser.add_argument("--edk2", type=Path, required=True)
     args = parser.parse_args()
     hz = counter_hz(json.loads(COUNTER.read_bytes())["samples"])
     with tempfile.TemporaryDirectory() as temp:
         exe = Path(temp) / "replay"
         info = timer.link(args.edk2, args.fd, exe)
-        require(info.profile == "emmc-observe", "Expected the P14 read timer")
-        reports = run(exe, hz)
+        require(info.profile in timer.HEADERS, "Expected the P14/P15 read timer")
+        reports = run(exe, hz, info.profile)
     print(json.dumps(dict(hardware_test=False, profile=info.profile, firmware_sha256=info.sha256,
                           input="Saved One UI intervals with synthetic Block I/O and link header",
-                          synthetic_panel_header=timer.OBSERVE_HEADER,
+                          synthetic_panel_header=timer.HEADERS[info.profile],
                           assumed_counter_hz=hz, device_commands=0, sources=reports), indent=2))
 
 

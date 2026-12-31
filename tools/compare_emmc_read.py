@@ -19,36 +19,50 @@ LABELS = ("SEQ 1M", "SEQ 128K", "RND 4K")
 def parse_three(lines):
     panel = identity(lines[0])
     if panel["method"] != "DMA":
-        raise ValueError("Incomplete A05P9/P10/P11/P12/P14 measurement")
+        raise ValueError("Incomplete A05P9/P10/P11/P12/P14/P15 measurement")
     # The first P14 build did not print the counter. Accept archived
     # transcripts without the suffix, while identifying their missing rate.
-    if panel.get("profile") == "emmc-observe":
+    pll = panel.get("profile") == "emmc-pll"
+    if pll or panel.get("profile") == "emmc-observe":
         if any(len(line) > 58 for line in lines):
-            raise ValueError("P14 panel exceeds 58 cells")
+            raise ValueError("P14/P15 panel exceeds 58 cells")
         suffix = re.search(r" NS F([0-9A-F]{8})$", lines[-1])
         panel["counter_hz"] = None
         if suffix:
             hz = int(suffix[1], 16)
             if not 10**6 <= hz <= 10**9:
-                raise ValueError("P14 counter outside the firmware limits")
+                raise ValueError("P14/P15 counter outside the firmware limits")
             panel["counter_hz"] = hz
             lines = [*lines[:-1], lines[-1][:-10]]
+    if pll:
+        from check_msdc_pll import settings
+        word = re.search(r" K([0-9A-F]{8})$", lines[1])
+        other = re.search(r" D([0-7]) Z([1-9][0-9]{1,2})$", lines[2])
+        if not (panel["counter_hz"] and word and other):
+            raise ValueError("Incomplete P15 clock or header fields")
+        size = int(other[2])
+        if not 92 <= size <= 512 or bool(panel["variant"] & 1) != (size != 92):
+            raise ValueError("P15 GPT header size differs from variant")
+        panel["gpt_header_bytes"] = size
+        panel["pll_observation"] = settings(int(word[1], 16), int(other[1]))
+        lines[1] = lines[1][:word.start()]
+        lines[2] = lines[2][:other.start()]
     rows = []
     for label, line, (pattern, size, count) in zip(LABELS, lines[1:], CANDIDATE, strict=True):
         match = re.fullmatch(label + r" ([0-9]{1,6})\.([0-9]{3}) MB/S P50 ([0-9]{1,10}) P95 ([0-9]{1,10}) NS", line)
         if not match:
-            raise ValueError(f"Incomplete A05P9/P10/P11/P12/P14 measurement: {label}")
+            raise ValueError(f"Incomplete A05P9/P10/P11/P12/P14/P15 measurement: {label}")
         rate = int(match[1]) * 1000 + int(match[2])
         p50, p95 = int(match[3]), int(match[4])
         if rate <= 0 or not 0 < p50 <= p95 <= 10**9:
-            raise ValueError(f"Invalid A05P9/P10/P11/P12/P14 timing: {label}")
+            raise ValueError(f"Invalid A05P9/P10/P11/P12/P14/P15 timing: {label}")
         # Each percentile and the rate are separate medians, so do not
         # assume the p50 and p95 came from one round. At least two of the
         # three rates and two of each latency must meet their own medians.
         for pct, latency in ((50, p50), (95, p95)):
             at_least = count - (count * pct + 99) // 100 + 1
             if rate * at_least * (latency - 1) >= count * size * 10**6:
-                raise ValueError(f"Impossible A05P9/P10/P11/P12/P14 throughput and p{pct}: {label}")
+                raise ValueError(f"Impossible A05P9/P10/P11/P12/P14/P15 throughput and p{pct}: {label}")
         rows.append(dict(pattern=pattern, size=size, count=count, MB_s=rate / 1000,
                          p50_us=p50 / 1000, p95_us=p95 / 1000))
     if panel.get("paired_system"):

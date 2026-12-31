@@ -147,6 +147,12 @@ main (void)
     }
 
     A05_CARD Card = { .Frequency = Begin.Arg };
+#ifdef A05_MSDC_PLL
+    // Synthetic split-divider and maximal GPT size, unrelated to any phone.
+    Card.PllWord      = 0x020F6276;
+    Card.OtherDivider = 3;
+    Card.HeaderBytes  = 512;
+#endif
     Stride = Slots = Used = 0;
     if (A05MeasureRounds (&Card, &Io, Data, Reference)) {
       A05ReportRounds ();

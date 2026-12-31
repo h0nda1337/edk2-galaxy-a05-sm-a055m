@@ -29,6 +29,7 @@ FIRST = 8192
 USERDATA = 21979136
 SLOT = struct.Struct("<16s16sQQQ72s")
 PROFILES = ("emmc-clock", "emmc-gpt")
+OBSERVERS = ("emmc-observe", "emmc-pll")
 CONTROL = ("ok", "first-8192", "shorter-data", "compact")
 ALT = {"pit-sgpt-base": 61000000, "pit-sgpt-end": 61000032}
 ENTRY_FAULTS = ("wrong-boot", "wrong-super", "wrong-userdata", "blank-slot", "boot-overlap",
@@ -100,9 +101,9 @@ def simulate(rows, case):
 
 def expected(profile, case):
     """Select the existing assertion family, independently of the injected bytes."""
-    if profile not in (*PROFILES, "emmc-observe") or case not in CASES:
+    if profile not in (*PROFILES, *OBSERVERS) or case not in CASES:
         raise ValueError("Unknown diagnostic or case")
-    if profile in ("emmc-gpt", "emmc-observe"):
+    if profile in ("emmc-gpt", *OBSERVERS):
         if case in ALT:
             return "gated-observed-alt"
         return "ok" if case in CONTROL and case != "compact" else case
@@ -127,7 +128,7 @@ def check_stop(row, profile, key, observed):
     reason = lab.matrix(profile)[1][key]
     read_array = reason in ("GPT ENTRIES", "GPT CONFLICT", "GPT ARRAY CRC", "GPT RANGE",
                             "GPT OVERLAP", "GPT ANCHOR", "GPT EXTENSION")
-    extra = 2 if profile == "emmc-observe" else 0
+    extra = 2 if profile in OBSERVERS else 0
     if (row["reads"] - extra, row["bytes"] - extra*512) != ((2, 34*512) if read_array else (1, 2*512)):
         raise ValueError("Unexpected sector access before the stop")
     if profile == "emmc-clock":
@@ -145,7 +146,7 @@ def check_stop(row, profile, key, observed):
 
 
 def exercise(folder, options, machine, entry, rows, profile, observed):
-    observing = profile == "emmc-observe"
+    observing = profile in OBSERVERS
     binary = getattr(options, profile.removeprefix("emmc-")).read_bytes()
     code = inspect_code(binary, profile)
     reference = json.loads((RESULTS / f"{profile}-code.json").read_bytes())
@@ -156,6 +157,7 @@ def exercise(folder, options, machine, entry, rows, profile, observed):
     keys = {case: expected(profile, case) for case in CASES}
     args = argparse.Namespace(firmware=firmware, clock=True, dma=True, gpt9=profile != "emmc-clock",
                               verify=observing, crc=observing, system=observing, observe=observing,
+                              pll=profile == "emmc-pll",
                               overlap=False, icount=False,
                               pair_delay=0, cache_plugin=None, capture=None, a05_emulator=options.a05_emulator,
                               passed=tuple(case for case in CASES if keys[case] in passed), rejected=())
@@ -176,7 +178,12 @@ def exercise(folder, options, machine, entry, rows, profile, observed):
                     outputs.append(check_stop(row, profile, key, observed))
                 elif (row["result"] == "read" and row["clock"][0] == row["config_after"] == 0x02200199
                       and row["clock"][2:5] == [1, 1, 0]):
-                    outputs.append(dict(read=True, dma_starts=row["dma_starts"]))
+                    extra = {}
+                    if args.pll:
+                        if row["pll_reads"] != 6 or row["clock_path_mask"] != 511:
+                            raise ValueError("Missing snapshots for the observed configuration")
+                        extra = dict(header_bytes=row["header_bytes"], pll_reads=row["pll_reads"])
+                    outputs.append(dict(read=True, dma_starts=row["dma_starts"], **extra))
                 else:
                     raise ValueError("Unexpected simulated clock transition")
         if len(outputs) != 4 or any(item != outputs[0] for item in outputs):
@@ -188,15 +195,19 @@ def exercise(folder, options, machine, entry, rows, profile, observed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("clock", "gpt", "pit", "dtb", "a05-emulator"):
+    for key in ("pit", "dtb", "a05-emulator"):
         parser.add_argument("--" + key, required=True, type=Path)
-    parser.add_argument("--observe", type=Path, help="Also verify the three-read diagnostic")
-    parser.add_argument("--super-image", type=Path, help="Local stock sparse super for --observe")
+    for name in (*PROFILES, *OBSERVERS):
+        parser.add_argument("--" + name.removeprefix("emmc-"), type=Path, help=f"Local {name} FD")
+    parser.add_argument("--super-image", type=Path, help="Local stock sparse super for --observe or --pll")
     options = parser.parse_args()
-    if bool(options.observe) != bool(options.super_image):
-        parser.error("--observe and --super-image must be used together")
-    profiles = (*PROFILES, "emmc-observe") if options.observe else PROFILES
-    for path in (options.clock, options.gpt, options.dtb, *([options.observe] if options.observe else [])):
+    supplied = {p: getattr(options, p.removeprefix("emmc-")) for p in (*PROFILES, *OBSERVERS)}
+    profiles = {p: path for p, path in supplied.items() if path}
+    if not profiles:
+        parser.error("Supply at least one firmware profile")
+    if any(p in OBSERVERS for p in profiles) != bool(options.super_image):
+        parser.error("Supply --super-image exactly when testing --observe or --pll")
+    for path in (options.dtb, *profiles.values()):
         if not path.is_file() or not 0 < path.stat().st_size <= 4*2**20:
             parser.error("Expected regular firmware and device tree files")
     rows = factory_rows(options.pit)
@@ -210,7 +221,7 @@ def main():
         subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", machine,
                         lab.FIXTURES / "a05m-base.dts"], check=True)
         lab.write_entry(entry)
-        if options.observe:
+        if options.super_image:
             (folder / "sample.bin").write_bytes(lab.system_sample(options.super_image))
         reports = {p: exercise(folder, options, machine, entry, rows, p, observed) for p in profiles}
     print(json.dumps(dict(hardware_test=False, factory_pit_sha256=FACTORY_SHA256, numbered_entries=len(rows),

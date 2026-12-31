@@ -28,6 +28,7 @@ Por defecto se acepta el perfil `minimal`. Los servicios de placa requieren `--p
 | `--profile emmc-crc` | 11 | `A05EmmcCrcDxe` | CRC de datos de fábrica |
 | `--profile emmc-system` | 12 | `A05EmmcSystemDxe` | Referencia EROFS y 99 MiB comprobados |
 | [`--profile emmc-observe`](observacion-emmc.md) | 14 | `A05EmmcObserveDxe` | Tres lecturas de la cabecera y tres muestras de reloj |
+| [`--profile emmc-pll`](reloj-emmc.md) | 15 | `A05EmmcPllDxe` | Dos campos del PLL y tamaño de la cabecera GPT |
 
 La marca 13 identifica [`qemu-overlap`](dma-solapada.md). El empaquetador la excluye. El inspector comprueba el módulo además de la marca para detectar etiquetas cambiadas.
 

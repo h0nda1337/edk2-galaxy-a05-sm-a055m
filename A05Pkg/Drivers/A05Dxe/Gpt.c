@@ -145,6 +145,9 @@ CheckHeader (
     return Reject (Card, "GPT HEADER", 0);
   }
 
+#ifdef A05_MSDC_PLL
+  Card->HeaderBytes = Size;
+#endif
   // Preserve which assumptions of profile 8 differed even after success.
   Card->LayoutVariant = (Size != sizeof (*Gpt) ? BIT0 : 0) |
                         (Gpt->PartitionEntryLBA != 2 ? BIT1 : 0) |

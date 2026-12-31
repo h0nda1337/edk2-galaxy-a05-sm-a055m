@@ -4,6 +4,8 @@
 
 El perfil `emmc-observe` conserva el recorrido de [lectura verificada sobre la ventana de sistema](control-sistema.md#comparación-desde-edk-ii) de la marca 12. El controlador solo lee la tarjeta. Instalar cualquier imagen de diagnóstico sí modifica `boot` y conlleva [riesgo de pérdida de datos](../README.md). La comparación local de archivos no demuestra que el teléfono pueda arrancarlos o recuperarse.
 
+El [perfil P15](reloj-emmc.md) conserva la prueba de P14 y añade los campos `K`, `D` y `Z` para estudiar el reloj y la geometría de la GPT.
+
 ## Qué significa la pantalla
 
 Este ejemplo simula el reloj que mostró la foto de la marca 8. Los campos adicionales son del modelo.

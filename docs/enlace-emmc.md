@@ -10,6 +10,8 @@ Con la [distribución de 12 bits](https://github.com/torvalds/linux/blob/v6.6/dr
 
 Con el límite ideal de 104 MB/s de DDR52, los 84,108 y 83,265 MB/s secuenciales representan el 80,87 % y el 80,06 % de ese techo. Ni siquiera eliminar todos los demás costes permitiría cumplir ambas metas secuenciales en este modo. El informe de límites al inicio de esta página conserva los datos disponibles en la marca 8. El [registro de P14](results/a05-observe-hardware.json) documenta las observaciones adicionales.
 
+La [cota calculada con las latencias de P14](reloj-emmc.md#qué-se-puede-calcular-con-p14) exige unos 42,17 MHz como mínimo durante al menos una lectura si se conserva DDR de ocho líneas. P15 recoge datos para contrastar las dos ubicaciones posibles del divisor de MSDCPLL.
+
 ## Tiempo mínimo de los datos
 
 Con ocho líneas viaja un byte por flanco. Los techos ideales son 104 MB/s para DDR52, 200 MB/s para HS200 y 400 MB/s para HS400. El mínimo de la segunda columna es el mayor entre el caudal de referencia y los bytes por solicitud divididos por la latencia p50, redondeado hacia arriba a la milésima. Una llamada tampoco puede durar menos que la transferencia de sus datos en el p95. El margen es el tiempo que queda en cada percentil tras restar la transferencia ideal a 400 MB/s. Incluye todos los costes restantes, desde el comando y el CRC hasta las esperas del medio y el trabajo de la CPU.

@@ -100,6 +100,35 @@ ClockNode (
          (Fdt32ToCpu (Reg[1]) == Base) && (Fdt32ToCpu (Reg[3]) == SIZE_4KB);
 }
 
+#ifdef A05_MSDC_PLL
+STATIC
+BOOLEAN
+PllTree (
+  IN CONST VOID  *Fdt
+  )
+{
+  STATIC CONST CHAR8  Name[] = "mediatek,apmixed\0syscon";
+  INT32               Node;
+  INT32               Osc;
+  INT32               Length;
+  CONST UINT32        *Handle;
+
+  Node = FdtPathOffset (Fdt, "/apmixed@1000c000");
+  Osc  = FdtPathOffset (Fdt, "/clocks/clk26m");
+  if ((Node < 0) || (Osc < 0) || !DirectBus (Fdt, Node) ||
+      !Exact (Fdt, Osc, "compatible", "fixed-clock", sizeof ("fixed-clock")) ||
+      (((FdtGetProp (Fdt, Osc, "status", &Length) != NULL) || (Length != -FDT_ERR_NOTFOUND)) &&
+       !Exact (Fdt, Osc, "status", "okay", sizeof ("okay"))) ||
+      !Cell (Fdt, Osc, "#clock-cells", 0) || !Cell (Fdt, Osc, "clock-frequency", 26000000)) {
+    return FALSE;
+  }
+
+  Handle = FdtGetProp (Fdt, Node, "phandle", &Length);
+  return (Handle != NULL) && (Length == sizeof (*Handle)) &&
+         ClockNode (Fdt, "/apmixed@1000c000", Name, sizeof (Name), A05_APMIXED, Fdt32ToCpu (*Handle));
+}
+#endif
+
 STATIC
 BOOLEAN
 ClockTree (
@@ -137,6 +166,12 @@ Clashes (
   for (Index = 0; Index < Count; Index++) {
     Start = Ranges[Index].Base;
 #ifdef A05_CLOCK_STATUS
+#ifdef A05_MSDC_PLL
+    if ((Ranges[Index].Size != 0) && (Start < A05_APMIXED + SIZE_4KB) &&
+        ((Start >= A05_APMIXED) || (Ranges[Index].Size > A05_APMIXED - Start))) {
+      return TRUE;
+    }
+#endif
     if (FeaturePcdGet (PcdA05EmmcClock) && (Ranges[Index].Size != 0) &&
         (Start < A05_TOPCKGEN + A05_CLOCK_PAGES) &&
         ((Start >= A05_TOPCKGEN) || (Ranges[Index].Size > A05_TOPCKGEN - Start))) {
@@ -169,6 +204,9 @@ A05CheckStorage (
   if ((Node < 0) || (FdtAddressCells (Fdt, 0) != 2) || (FdtSizeCells (Fdt, 0) != 2) ||
       (FeaturePcdGet (PcdA05EmmcDma) && !DirectBus (Fdt, Node)) ||
 #ifdef A05_CLOCK_STATUS
+#ifdef A05_MSDC_PLL
+      !FeaturePcdGet (PcdA05EmmcClock) || !PllTree (Fdt) ||
+#endif
       (FeaturePcdGet (PcdA05EmmcClock) && !ClockTree (Fdt, Node)) ||
 #endif
       !Exact (Fdt, Node, "compatible", "mediatek,mt6768-mmc", sizeof ("mediatek,mt6768-mmc")) ||

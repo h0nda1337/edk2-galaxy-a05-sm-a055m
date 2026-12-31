@@ -1,0 +1,270 @@
+{
+  "hardware_test": false,
+  "factory_pit_sha256": "b7ffa3038a02617ddee6f26ea36f23e5076978ef57d2fb90d28927827d6e3fa0",
+  "numbered_entries": 50,
+  "synthetic": true,
+  "sectors": 122142720,
+  "assumed_last_lba": [
+    122142686,
+    122140638
+  ],
+  "observed_cfg": "02200199",
+  "trees": [
+    "a05m-base",
+    "input DTB"
+  ],
+  "input_dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "levels": [
+    1,
+    2
+  ],
+  "profiles": {
+    "emmc-pll": {
+      "firmware_sha256": "c20929e1b5e69379ed87429f4aa4e5ceadcff06789e8030f8837f3e98af0a0af",
+      "matches_archived_fd": true,
+      "runs_verified": 184,
+      "outcomes": {
+        "read": 32,
+        "stop": 152
+      },
+      "layouts": {
+        "ok": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "first-8192": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "shorter-data": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "compact": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "header96": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 96,
+          "pll_reads": 6
+        },
+        "header512": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 512,
+          "pll_reads": 6
+        },
+        "wide": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "shifted": {
+          "read": true,
+          "dma_starts": 1668,
+          "header_bytes": 92,
+          "pll_reads": 6
+        },
+        "pit-sgpt-base": {
+          "stop": "GPT HEADER",
+          "flags": "0010",
+          "index": 0
+        },
+        "pit-sgpt-end": {
+          "stop": "GPT HEADER",
+          "flags": "0010",
+          "index": 0
+        },
+        "revision": {
+          "stop": "GPT HEADER",
+          "flags": "0001",
+          "index": 0
+        },
+        "short-header": {
+          "stop": "GPT HEADER",
+          "flags": "0002",
+          "index": 0
+        },
+        "long-header": {
+          "stop": "GPT HEADER",
+          "flags": "0002",
+          "index": 0
+        },
+        "size-wrap": {
+          "stop": "GPT HEADER",
+          "flags": "0002",
+          "index": 0
+        },
+        "reserved-field": {
+          "stop": "GPT HEADER",
+          "flags": "0004",
+          "index": 0
+        },
+        "self": {
+          "stop": "GPT HEADER",
+          "flags": "0008",
+          "index": 0
+        },
+        "gated-observed-alt": {
+          "stop": "GPT HEADER",
+          "flags": "0010",
+          "index": 0
+        },
+        "first-small": {
+          "stop": "GPT HEADER",
+          "flags": "0020",
+          "index": 0
+        },
+        "first-large": {
+          "stop": "GPT HEADER",
+          "flags": "0020",
+          "index": 0
+        },
+        "last-small": {
+          "stop": "GPT HEADER",
+          "flags": "0040",
+          "index": 0
+        },
+        "last-large": {
+          "stop": "GPT HEADER",
+          "flags": "0040",
+          "index": 0
+        },
+        "array-header": {
+          "stop": "GPT HEADER",
+          "flags": "0080",
+          "index": 0
+        },
+        "array-pit": {
+          "stop": "GPT HEADER",
+          "flags": "0080",
+          "index": 0
+        },
+        "few": {
+          "stop": "GPT HEADER",
+          "flags": "0100",
+          "index": 0
+        },
+        "many": {
+          "stop": "GPT HEADER",
+          "flags": "0100",
+          "index": 0
+        },
+        "count-wrap": {
+          "stop": "GPT HEADER",
+          "flags": "0100",
+          "index": 0
+        },
+        "stride": {
+          "stop": "GPT HEADER",
+          "flags": "0200",
+          "index": 0
+        },
+        "stride-wrap": {
+          "stop": "GPT HEADER",
+          "flags": "0200",
+          "index": 0
+        },
+        "span": {
+          "stop": "GPT HEADER",
+          "flags": "0400",
+          "index": 0
+        },
+        "array-overrun": {
+          "stop": "GPT HEADER",
+          "flags": "0400",
+          "index": 0
+        },
+        "high-lba": {
+          "stop": "GPT HEADER",
+          "flags": "2080",
+          "index": 0
+        },
+        "bad-crc": {
+          "stop": "GPT HEADER",
+          "flags": "0800",
+          "index": 0
+        },
+        "ext-crc": {
+          "stop": "GPT HEADER",
+          "flags": "1800",
+          "index": 0
+        },
+        "ext-data": {
+          "stop": "GPT HEADER",
+          "flags": "1000",
+          "index": 0
+        },
+        "multi": {
+          "stop": "GPT HEADER",
+          "flags": "0375",
+          "index": 0
+        },
+        "bad-gpt": {
+          "stop": "GPT SIGNATURE"
+        },
+        "bad-array": {
+          "stop": "GPT ARRAY CRC",
+          "flags": "0000",
+          "index": 0
+        },
+        "wrong-boot": {
+          "stop": "GPT ANCHOR",
+          "flags": "0000",
+          "index": 35
+        },
+        "wrong-super": {
+          "stop": "GPT ANCHOR",
+          "flags": "0000",
+          "index": 44
+        },
+        "wrong-userdata": {
+          "stop": "GPT ANCHOR",
+          "flags": "0000",
+          "index": 50
+        },
+        "blank-slot": {
+          "stop": "GPT ANCHOR",
+          "flags": "0000",
+          "index": 44
+        },
+        "boot-overlap": {
+          "stop": "GPT OVERLAP",
+          "flags": "0000",
+          "index": 36
+        },
+        "under": {
+          "stop": "GPT RANGE",
+          "flags": "0000",
+          "index": 2
+        },
+        "over": {
+          "stop": "GPT RANGE",
+          "flags": "0000",
+          "index": 50
+        },
+        "reversed": {
+          "stop": "GPT RANGE",
+          "flags": "0000",
+          "index": 2
+        },
+        "wide-tail": {
+          "stop": "GPT EXTENSION",
+          "flags": "0000",
+          "index": 1
+        }
+      }
+    }
+  }
+}

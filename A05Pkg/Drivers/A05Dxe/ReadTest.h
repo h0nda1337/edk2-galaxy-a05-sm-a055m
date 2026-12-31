@@ -45,6 +45,11 @@ typedef struct {
   UINT32       TimingByte;
   UINT32       Revision;
   UINT32       SwitchTime;
+#ifdef A05_MSDC_PLL
+  UINT32       PllWord;
+  UINT32       OtherDivider;
+  UINT32       HeaderBytes;
+#endif
 #endif
 #endif
 #ifdef A05_MSDC_CLOCK

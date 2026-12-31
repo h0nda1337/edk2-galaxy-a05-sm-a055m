@@ -1,4 +1,4 @@
-"""Check the twelve local P14 reports and emit a diskless, timing-free summary."""
+"""Check the twelve local P14 or P15 reports and emit a diskless, timing-free summary."""
 
 import argparse
 from collections import Counter
@@ -30,9 +30,9 @@ def expected_inputs(sha, archive, dtb):
                                         ("boot-tar", archive, sha["RELEASE"]))}
 
 
-def checked_rows(paths, inputs, fixture, cache):
+def checked_rows(paths, inputs, fixture, cache, profile=PROFILE):
     missing = inputs.copy()
-    passed, stopped, rejected = lab.matrix(PROFILE)
+    passed, stopped, rejected = lab.matrix(profile)
     cases = ("ok",) if cache else (*passed, *stopped, *rejected)
     names = [(case, level) for case in cases for level in (1, 2)]
     for path in paths:
@@ -41,7 +41,7 @@ def checked_rows(paths, inputs, fixture, cache):
         key = origin["format"], origin["input_sha256"], origin["dtb_sha256"]
         require(key in missing and data["firmware_sha256"] == missing.pop(key),
                 "Unexpected or repeated firmware and tree pair")
-        require(data["profile"] == PROFILE and data["hardware_test"] is False and
+        require(data["profile"] == profile and data["hardware_test"] is False and
                 data["factory_snapshot_sha256"] == lab.SYSTEM_SHA256 and origin["fixture_sha256"] == fixture,
                 "Mixed profile, snapshot or emulator fixture")
         require([(r["case"], r["level"]) for r in data["cases"]] == names,
@@ -51,42 +51,60 @@ def checked_rows(paths, inputs, fixture, cache):
             expected = "read" if case in passed else "stop" if case in stopped else "reject"
             require(row["result"] == expected and ("cache_trace" in row) == cache and
                     "estimated_guest_instructions" not in row, "Unexpected outcome or trace mode")
+            if profile == "emmc-pll":
+                if expected == "read":
+                    size = {"header96": 96, "header512": 512}.get(case, 92)
+                    require(row["header_bytes"] == size and row["pll_reads"] == 6 and
+                            row["clock_path_mask"] == 511, "Incomplete P15 observation")
+                else:
+                    require("header_bytes" not in row, "Committed a header despite a failure")
+                    required = {0: 0, 7: 2, 63: 4, 511: 6}[row["clock_path_mask"]]
+                    if case in lab.obs.BEFORE + lab.obs.AFTER + lab.obs.PLL_PATH:
+                        required -= 2
+                    require(row["pll_reads"] == required and (expected != "reject" or not required),
+                            "Unexpected P15 register reads")
             yield row
     require(not missing, "Incomplete set of reports")
 
 
 def summarize(options):
+    profile = getattr(options, "profile", PROFILE)
+    pll = profile == "emmc-pll"
     fd, debug = options.release.read_bytes(), options.debug.read_bytes()
     tar, restore = options.diagnostic.read_bytes(), options.restore.read_bytes()
-    release = verify_pair(options.stock_boot.read_bytes(), fd, tar, restore, PROFILE)
+    release = verify_pair(options.stock_boot.read_bytes(), fd, tar, restore, profile)
     info = inspect_fd(debug)
-    require(info.profile == PROFILE, "Wrong DEBUG profile")
+    require(info.profile == profile, "Wrong DEBUG profile")
     hashes = {"RELEASE": release.sha256, "DEBUG": info.sha256}
     dtb = json.loads((RESULTS / "a05-hs400-board.json").read_bytes())["dtb_sha256"]
     inputs = expected_inputs(hashes, digest(tar), dtb)
     fixture = digest(FIXTURE.read_bytes())
     counts, groups, rates = Counter(), {}, set()
-    passed, stopped, rejected = lab.matrix(PROFILE)
-    for row in checked_rows(options.matrix, inputs, fixture, False):
+    passed, stopped, rejected = lab.matrix(profile)
+    for row in checked_rows(options.matrix, inputs, fixture, False, profile):
         case = row["case"]
         counts[row["result"]] += 1
         if row["result"] == "read":
             rates.add(row["guest_counter_hz"])
-        if case == "ok" or case in lab.SAMPLE_STOP or case in lab.TIMED_STOP or case in lab.obs.STOP:
+        if (case == "ok" or case in lab.SAMPLE_STOP or case in lab.TIMED_STOP or
+                case in lab.obs.STOP or case in lab.obs.PLL_STOP):
             sample = {field: row[field] for field in FAULT_KEYS}
+            if pll:
+                sample["pll_reads"] = row["pll_reads"]
             if case == "ok":
                 sample.pop("result")
                 sample.update({k: row[k] for k in ("ext_csd", "config_after", "blocks_after")})
                 fields = ("cfg_before", "host_mmio_writes", "ckpdn_set", "ckpdn_clear", "gate_reads")
                 sample.update(zip(fields, row["clock"][:5], strict=True))
             require(groups.setdefault(case, sample) == sample, "Different counters across runs")
-    traces = list(checked_rows(options.cache, inputs, fixture, True))
+    traces = list(checked_rows(options.cache, inputs, fixture, True, profile))
     cache_hz = {r["guest_counter_hz"] for r in traces}
     require(len(rates) == len(cache_hz) == 1 and rates != cache_hz and 13_000_000 in cache_hz,
             "Expected two distinct guest counter rates, 13 MHz for cache runs")
     cache = [r["cache_trace"] for r in traces]
     require(len(cache) == 12 and all(item == cache[0] for item in cache), "Inconsistent cache reports")
-    return dict(profile=PROFILE, hardware_test=False,
+    extra = {"pll_faults": {k: groups[k] for k in lab.obs.PLL_STOP}} if pll else {}
+    return dict(profile=profile, hardware_test=False, **extra,
                 test="Synthetic MSDC0 and factory EROFS samples, no physical timing",
                 firmware_sha256=hashes, diagnostic_boot_sha256=digest(lab.read_boot_only(tar)),
                 diagnostic_tar_sha256=digest(tar), rollback_tar_sha256=digest(restore),
@@ -109,6 +127,7 @@ def summarize(options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", choices=(PROFILE, "emmc-pll"), default=PROFILE)
     for name in ("release", "debug", "diagnostic", "restore", "stock-boot"):
         parser.add_argument("--" + name, required=True, type=Path)
     for name in ("matrix", "cache"):

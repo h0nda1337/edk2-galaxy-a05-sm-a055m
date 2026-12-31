@@ -20,9 +20,12 @@ from qd1_limits import COUNTER, NS, counter_hz, limits
 BEGIN, COUNTER_READ, BLOCK, END, PREPARE, COMPARE = range(6)
 # Synthetic link fields for timer-only runs, never read from a device.
 OBSERVE_HEADER = "A05P14 122142720 H03 T57 R8 L03 C00300083 P0602 G2 V0 X3"
+PLL_HEADER = "A05P15 122142720 H03 T57 R8 L0A C00300083 P0101 G0 V1 X3"
+HEADERS = {"emmc-observe": OBSERVE_HEADER, "emmc-pll": PLL_HEADER}
 PROFILES = {"emmc-gpt": ("Gpt", ""), "emmc-verify": ("Verify", " C33"),
             "emmc-crc": ("Crc", " F33"), "emmc-system": ("System", " S99"),
-            "qemu-overlap": ("Overlap", " S99"), "emmc-observe": ("Observe", " S99")}
+            "qemu-overlap": ("Overlap", " S99"), "emmc-observe": ("Observe", " S99"),
+            "emmc-pll": ("Pll", " S99")}
 FAILURES = {"bad-frequency": "READ PLAN", "high-frequency": "READ PLAN",
             "reference": "DMA MISMATCH", "unstable": "UNSTABLE READ", "io": "IO",
             "zero": "TIMING LIMIT", "request": "TIMING LIMIT", "row": "TIMING LIMIT",
@@ -44,8 +47,9 @@ def link(edk2, fd, exe):
     code = inspect_code(fd.read_bytes(), info.profile)["text_sections"][driver]
     if code != text_info((out / (driver + ".efi")).read_bytes()):
         raise ValueError("Driver executable differs from the FD")
-    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM", "OBSERVE" if version == "Observe" else "OVERLAP")
-    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6, "Overlap": 7, "Observe": 7}[version]
+    defines = ("CLOCK", "DMA", "GPT", "VERIFY", "CRC", "SYSTEM",
+               "OBSERVE" if info.profile in HEADERS else "OVERLAP", "PLL")
+    enabled = {"Gpt": 3, "Verify": 4, "Crc": 5, "System": 6, "Overlap": 7, "Observe": 7, "Pll": 8}[version]
     flags = ["-DA05_MSDC_" + name for name in defines[:enabled]]
     subprocess.run(["aarch64-linux-gnu-gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-fshort-wchar", "-std=gnu11", "-ffunction-sections", "-fdata-sections", *flags,
@@ -81,15 +85,15 @@ def panel_row(label, values, hz, row):
 
 def trace(profile, hz, target=None, fault=None, *, recorded=None):
     """Generate every expected timer and Block I/O call, in order, including untimed probes."""
-    if recorded is not None and (profile != "emmc-observe" or target is not None
+    if recorded is not None and (profile not in HEADERS or target is not None
                                  or fault is not None or len(recorded) != 9):
-        raise ValueError("Recorded replay needs nine P14 rows without synthetic faults")
+        raise ValueError("Recorded replay needs nine P14/P15 rows without synthetic faults")
     data, output = bytearray(), []
     rng = random.Random(8191)
     # Include a 64-bit wrap inside the first timed transfer.
     start = 2**64 - 20
     now = start
-    staged = profile in ("emmc-system", "qemu-overlap", "emmc-observe")
+    staged = profile in ("emmc-system", "qemu-overlap", *HEADERS)
 
     def event(kind, arg=0, size=0, error=0):
         data.extend(struct.pack("<4Q", kind, arg % 2**64, size, error))
@@ -157,14 +161,20 @@ def trace(profile, hz, target=None, fault=None, *, recorded=None):
             if fault == "rounds":
                 return finish()
     header = "A05 EMMC 122142720 58.2 GIB HS400 DMA QD1 T57 V00" + PROFILES[profile][1] + " X3"
-    if profile == "emmc-observe":
-        header = OBSERVE_HEADER
+    if profile in HEADERS:
+        header = HEADERS[profile]
     panel = [panel_row(LABELS[i], samples[i], hz, rows[i]) for i in range(3)]
-    if profile == "emmc-observe":
+    if profile in HEADERS:
         from audit_emmc_read import audit
+        if profile == "emmc-pll":
+            panel[0] += " K020F6276"
+            panel[1] += " D3 Z512"
+            if any(len(line) > 58 for line in panel[:2]):
+                output.append("1 STOP  PANEL RANGE")
+                return finish()
         panel[2] += f" F{hz:08X}"
         report = audit([header, *panel])
-        if (report["counter_hz"] != hz or report["counter_source"] != "P14 transcript"
+        if (report["counter_hz"] != hz or report["counter_source"] != header[3:6] + " transcript"
                 or not report["passes_checks"]
                 or (recorded is None and report["meets_read_targets_if_confirmed"] != (target is None))):
             raise ValueError(f"Counter audit failed on the expected panel: {report}")
@@ -181,7 +191,19 @@ def run(exe, profile):
     cases = [(rate, None, None) for rate in (10**6, hz, 62500000, 999999937, NS)]
     cases.extend((hz, (i, key), None) for i in range(3) for key in ("wall", "p50", "p95"))
     cases.extend((hz, None, fault) for fault in FAILURES)
-    inputs, expected = zip(*(trace(profile, *case) for case in cases))
+    tests = [trace(profile, *case) for case in cases]
+    if profile == "emmc-pll":
+        # 16 calls at 100 ms give a 59-column first row with the PLL
+        # field. At a slightly lower rate the decimal loses a digit.
+        # The firmware must commit all three rows or none of them.
+        for ticks, width in ((1_400_000, 58), (1_300_000, 59)):
+            timings = [([ticks]*16, ticks*16), ([26000]*128, 26000*128), ([2600]*256, 2600*256)] * 3
+            first = panel_row(LABELS[0], timings[::3], 13_000_000, dict(count=16, size=1048576))
+            if len(first + " K020F6276") != width:
+                raise ValueError("PLL panel boundary fixture changed")
+            cases.append(("width", width))
+            tests.append(trace(profile, 13_000_000, recorded=timings))
+    inputs, expected = zip(*tests, strict=True)
     result = subprocess.run(["qemu-aarch64", exe], input=b"".join(inputs), stdout=subprocess.PIPE,
                             timeout=60, check=True)
     lines = result.stdout.decode("ascii").splitlines()

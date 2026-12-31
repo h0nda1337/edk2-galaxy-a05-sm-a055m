@@ -37,6 +37,11 @@
       "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/clkchk-mt6768.ko",
       "sha256": "373baf200ebf400a278b446851b30197dd025a30eb87fca29984998c0b7bbec1",
       "use": "Board clock status register names, bases and offsets. Reference only."
+    },
+    {
+      "file": "A055MUBUGDZB2 vendor ramdisk lib/modules/clk-common.ko",
+      "sha256": "b6fcdbe273634ecc073532c4b40ec16b0bb5b7a3ed2ab4112c515714d5d926b7",
+      "use": "Confirm which fields of the MT6768 PLL descriptor the clock driver reads. Reference only."
     }
   ],
   "debian_control": {

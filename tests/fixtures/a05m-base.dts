@@ -42,6 +42,21 @@
         reg = <0 0x11003000 0 0x1000>;
     };
 
+    clocks {
+        clk26m {
+            compatible = "fixed-clock";
+            #clock-cells = <0>;
+            clock-frequency = <26000000>;
+        };
+    };
+
+    apmixed@1000c000 {
+        compatible = "mediatek,apmixed", "syscon";
+        reg = <0 0x1000c000 0 0x1000>;
+        #clock-cells = <1>;
+        phandle = <107>;
+    };
+
     topckgen: topckgen@10000000 {
         compatible = "mediatek,topckgen", "syscon";
         reg = <0 0x10000000 0 0x1000>;

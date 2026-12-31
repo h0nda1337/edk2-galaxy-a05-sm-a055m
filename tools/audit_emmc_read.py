@@ -1,4 +1,4 @@
-"""Check a complete P14 read panel against timer and bus limits.
+"""Check a complete P14/P15 read panel against timer and bus limits.
 
 No device access. Neither a syntactically valid transcript nor a plausible
 result establishes that the run took place on a phone.
@@ -96,14 +96,14 @@ def row_check(row, goal, hz, ceiling):
 
 def audit(lines, hz=None):
     panel = compare(lines)
-    if panel.get("profile") != "emmc-observe":
-        raise ValueError("This audit requires P14 with three complete read rows")
+    if panel.get("profile") not in ("emmc-observe", "emmc-pll"):
+        raise ValueError("This audit requires P14/P15 with three complete read rows")
     origin = "supplied for archived P14 transcript"
     if panel["counter_hz"] is not None:
         if hz is not None and hz != panel["counter_hz"]:
             raise ValueError("Supplied counter rate differs from the panel")
         hz = panel["counter_hz"]
-        origin = "P14 transcript"
+        origin = "P15 transcript" if panel["profile"] == "emmc-pll" else "P14 transcript"
     if hz is None:
         raise ValueError("Missing counter suffix. Check for cropping or supply --counter-hz for an archived P14")
     bound = link_bound(panel)
@@ -117,6 +117,9 @@ def audit(lines, hz=None):
         if lower > 12*hz:
             conflicts.append("rounds_deadline")
     consistent = not (bound["conflicts"] or conflicts or any(r["conflicts"] for r in rows))
+    if panel["profile"] == "emmc-pll":
+        bound["pll_observation"] = panel["pll_observation"]
+        bound["gpt_header_bytes"] = panel["gpt_header_bytes"]
     return dict(source=panel["source"], hardware_verified=False, counter_hz=hz,
                 counter_source=origin, link=bound, rows=rows, conflicts=conflicts, passes_checks=consistent,
                 meets_read_targets_if_confirmed=panel["all_read_targets_met"] if consistent else None)

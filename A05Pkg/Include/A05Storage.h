@@ -11,4 +11,8 @@
 #define A05_INFRACFG_AO   0x10001000U
 #define A05_CLOCK_PAGES   (2 * SIZE_4KB)
 
+#ifdef A05_MSDC_PLL
+#define A05_APMIXED       0x1000C000U
+#endif
+
 #endif

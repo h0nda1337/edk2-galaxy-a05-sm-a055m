@@ -9,6 +9,50 @@
 #error The observation profile requires the qualified system window and the original DMA path.
 #endif
 
+#ifdef A05_MSDC_PLL
+// The vendor clock descriptor reads the divider from MMPLL_CON1 but
+// the frequency word from MSDCPLL_CON1. Preserve both interpretations.
+// No PLL writes, frequency meter setup, or FHCTL access.
+STATIC
+BOOLEAN
+ObservePll (
+  IN OUT A05_CARD  *Card,
+  IN BOOLEAN       First
+  )
+{
+  UINT32  Word;
+  UINT32  Other;
+
+  if (First) {
+    A05ShowLink (Card, "PIO");
+    if ((Card->Selector != 0x0101U) || (Card->Gates != 0)) {
+      Card->Failure = "PLL SOURCE";
+      return FALSE;
+    }
+    A05Show (1, "CHECK PLL STATUS");
+  }
+
+  Word  = MmioRead32 (A05_APMIXED + 0x340) & 0x073FFFFFU;
+  Other = (MmioRead32 (A05_APMIXED + 0x320) >> 24) & 7U;
+  if (First) {
+    if (((Word & 0x3FFFFFU) == 0) || ((Word & 0x3FFFFFU) == 0x3FFFFFU)) {
+      Card->Failure = "PLL INVALID";
+      return FALSE;
+    }
+    Card->PllWord      = Word;
+    Card->OtherDivider = Other;
+  } else if ((Word != Card->PllWord) || (Other != Card->OtherDivider)) {
+    Card->Failure = "PLL CHANGED";
+    return FALSE;
+  }
+  return TRUE;
+}
+
+#define OBSERVE_TAG  "A05P15"
+#else
+#define OBSERVE_TAG  "A05P14"
+#endif
+
 BOOLEAN
 A05ObserveClock (
   IN OUT A05_CARD  *Card,
@@ -28,7 +72,11 @@ A05ObserveClock (
     Card->Failure = "CLOCK PATH CHANGED";
     return FALSE;
   }
+#ifdef A05_MSDC_PLL
+  return ObservePll (Card, First);
+#else
   return TRUE;
+#endif
 }
 
 BOOLEAN
@@ -81,7 +129,7 @@ A05ShowLink (
   // At most 58 cells including a ten-digit sector count. R is 7 or 8.
   // H and L are the raw HS_TIMING and GENERIC_CMD6_TIME bytes, not rates.
   AsciiSPrint (
-    Text, sizeof (Text), "A05P14 %u H%02X T%02X R%u L%02X C%08X P%04X G%u V%u %a",
+    Text, sizeof (Text), OBSERVE_TAG " %u H%02X T%02X R%u L%02X C%08X P%04X G%u V%u %a",
     Card->SectorCount, Card->TimingByte, Card->DeviceType, Card->Revision, Card->SwitchTime,
     Card->FirstConfig, Card->Selector, Card->Gates, Card->LayoutVariant, Phase
     );

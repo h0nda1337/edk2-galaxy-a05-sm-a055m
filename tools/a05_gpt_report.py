@@ -1,4 +1,4 @@
-"""Decode a four-line SM-A055M A05P9/P10/P11/P12/P14 status panel, without opening any disk."""
+"""Decode a four-line SM-A055M A05P9/P10/P11/P12/P14/P15 status panel, without opening any disk."""
 
 import argparse
 import json
@@ -17,17 +17,17 @@ HEX = r"([0-9A-F]{8})"
 
 
 def observe_identity(line):
-    match = re.fullmatch(r"A05P14 ([0-9]{8,10}) H([0-9A-F]{2}) T([0-9A-F]{2}) R([78]) "
+    match = re.fullmatch(r"A05P1[45] ([0-9]{8,10}) H([0-9A-F]{2}) T([0-9A-F]{2}) R([78]) "
                          r"L([0-9A-F]{2}) C([0-9A-F]{8}) P([0-9A-F]{4}) G([0-3]) V([0-7]) (PIO|X3)", line)
     if not match or len(line) > 58:
-        raise ValueError("Expected the A05P14 link header")
+        raise ValueError("Expected the A05P14/P15 link header")
     sectors, timing, kind, rev, switch, cfg, top, gates, variant, phase = match.groups()
     sectors = int(sectors)
     timing, switch, cfg, top = (int(field, 16) for field in (timing, switch, cfg, top))
     if not 21979136 + 34 <= sectors <= 0xffffffff or timing & 15 > 3:
-        raise ValueError("Invalid A05P14 card or parent selector")
+        raise ValueError("Invalid A05P14/P15 card or parent selector")
     if cfg & 0x25 != 1 or (phase == "PIO" and variant != "0"):
-        raise ValueError("Invalid A05P14 controller or phase")
+        raise ValueError("Invalid A05P14/P15 controller or phase")
     mode = ("LEGACY", "HS", "HS200", "HS400")[timing & 15]
     card = card_info("DMA" if phase == "X3" else "PIO", mode, sectors, kind, variant,
                      " S99 X3" if phase == "X3" else None)
@@ -35,7 +35,10 @@ def observe_identity(line):
     report = json.loads((ROOT / "docs/results/msdc-clock-map.json").read_bytes())
     # G is a two-bit integer, with the host gate in bit zero.
     selectors = decode_selectors(top, (int(gates) & 1, int(gates) >> 1), report)
-    card.update(profile="emmc-observe", link_observation=dict(
+    pll = line.startswith("A05P15 ")
+    if pll and phase == "X3" and (top, int(gates)) != (0x0101, 0):
+        raise ValueError("P15 requires an open MSDCPLL path")
+    card.update(profile="emmc-pll" if pll else "emmc-observe", link_observation=dict(
         hs_timing=timing, drive_strength_code=timing >> 4, ext_csd_rev=int(rev),
         generic_cmd6_ms=10 * switch if switch else None, msdc_cfg=cfg, top=top,
         selectors=selectors,
@@ -44,19 +47,19 @@ def observe_identity(line):
 
 
 def identity(line):
-    if line.startswith("A05P14 "):
+    if line.startswith(("A05P14 ", "A05P15 ")):
         return observe_identity(line)
     header = re.fullmatch(r"A05 EMMC ([0-9]{8,10}) ([0-9]{1,4}\.[0-9]) GIB "
                           r"(LEGACY|HS|HS200|HS400) (PIO|DMA) QD1 T([0-9A-F]{2}) V(0[0-7])((?: [CF]33| S99)? X3)?", line)
     if not header:
-        raise ValueError("Expected an A05P9/P10/P11/P12/P14 eMMC header")
+        raise ValueError("Expected an A05P9/P10/P11/P12/P14/P15 eMMC header")
     sectors, gib, mode, method, kind, variant, rounds = header.groups()
     sectors = int(sectors)
     tenths = (sectors * 10 + 2**20) >> 21
     if not 21979136 + 34 <= sectors <= 0xffffffff or gib != f"{tenths // 10}.{tenths % 10}":
-        raise ValueError("Invalid A05P9/P10/P11/P12/P14 sector count or capacity")
+        raise ValueError("Invalid A05P9/P10/P11/P12/P14/P15 sector count or capacity")
     if (method == "DMA") != bool(rounds) or (method == "PIO" and variant != "00"):
-        raise ValueError("Invalid A05P9/P10/P11/P12/P14 phase")
+        raise ValueError("Invalid A05P9/P10/P11/P12/P14/P15 phase")
     return card_info(method, mode, sectors, kind, variant, rounds)
 
 
@@ -74,16 +77,17 @@ def card_info(method, mode, sectors, kind, variant, rounds):
 def observe_stop(card, lines):
     reason = lines[1].removeprefix("STOP ")
     cfg = re.fullmatch(f"CFG {HEX} MODE ([01]) CKPDN ([01]) RST ([01]) CKSTB ([01])", lines[2])
-    cmd = re.fullmatch(f"CMD(17|18) EVT {HEX} R1 {HEX} SET ([01]) BACK ([01])", lines[3])
+    cmd = re.fullmatch(f"CMD(8|17|18) EVT {HEX} R1 {HEX} SET ([01]) BACK ([01])", lines[3])
     first = card["link_observation"]["msdc_cfg"]
     if (not cfg or int(cfg[1], 16) != first or
             tuple(map(int, cfg.groups()[1:])) != tuple(first >> bit & 1 for bit in (0, 1, 2, 7))):
-        raise ValueError("Inconsistent A05P14 host snapshot")
+        raise ValueError("Inconsistent A05P14/P15 host snapshot")
     is_gpt = reason.startswith("GPT ")
-    if (not cmd or int(cmd[4]) != 1 - (first >> 1 & 1) or
-            (is_gpt and (cmd[1] != "17" or card["method"] != "PIO")) or
-            (not is_gpt and cmd[1] != "18")):
-        raise ValueError("Inconsistent A05P14 command or clock transition")
+    initial = reason in ("PLL SOURCE", "PLL INVALID")
+    expected = "8" if initial else "17" if is_gpt else "18"
+    if (not cmd or int(cmd[4]) != 1 - (first >> 1 & 1) or cmd[1] != expected or
+            ((is_gpt or initial) and card["method"] != "PIO")):
+        raise ValueError("Inconsistent A05P14/P15 command or clock transition")
     return dict(source="transcript, unverified origin", card=card, stop=reason,
                 command=int(cmd[1]), events=int(cmd[2], 16), r1=int(cmd[3], 16),
                 output_requested=cmd[4] == "1", host_restored=cmd[5] == "1", read_metrics=None)
@@ -94,7 +98,14 @@ def decode(lines):
     if len(lines) != 4:
         raise ValueError("Expected four lines")
     card = identity(lines[0])
-    if (card.get("profile") == "emmc-observe" and
+    if card.get("profile") == "emmc-pll":
+        link = card["link_observation"]
+        source = (link["top"], link["gate_status"]) == (0x0101, 0)
+        if source == (lines[1] == "STOP PLL SOURCE"):
+            raise ValueError("P15 PLL stop inconsistent with selectors")
+        if lines[1] in ("STOP PLL SOURCE", "STOP PLL INVALID", "STOP PLL CHANGED"):
+            return observe_stop(card, lines)
+    if (card.get("profile") in ("emmc-observe", "emmc-pll") and
             lines[1] in ("STOP GPT UNSTABLE 2", "STOP GPT UNSTABLE 3", "STOP GPT ALL ZERO",
                          "STOP GPT ALL FF", "STOP GPT SIGNATURE", "STOP CLOCK PATH CHANGED")):
         return observe_stop(card, lines)
@@ -103,7 +114,7 @@ def decode(lines):
     head = re.fullmatch(f"REV {HEX} SIZE {HEX} MY {HEX} ALT {HEX}", lines[2])
     body = re.fullmatch(f"U {HEX} {HEX} A {HEX} N {HEX} E {HEX}", lines[3])
     if not (stop and head and body) or card["method"] != "PIO":
-        raise ValueError("Expected an A05P9/P10/P11/P12/P14 GPT stop after CMD17")
+        raise ValueError("Expected an A05P9/P10/P11/P12/P14/P15 GPT stop after CMD17")
     reason, mask, item, clock, restored = stop.groups()
     if "link_observation" in card and int(clock) != 1 - (card["link_observation"]["msdc_cfg"] >> 1 & 1):
         raise ValueError("Inconsistent initial CKPDN and GPT stop")

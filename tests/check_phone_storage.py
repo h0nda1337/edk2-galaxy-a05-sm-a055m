@@ -124,6 +124,10 @@ PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 10
 
 
 def matrix(profile):
+    if profile == "emmc-pll":
+        passed, stopped, rejected = matrix("emmc-observe")
+        stopped.update(obs.PLL_STOP)
+        return passed + obs.PLL_PASS, stopped, rejected + obs.PLL_DT
     if profile == "emmc-observe":
         passed, stopped, rejected = matrix("emmc-system")
         stopped.update(obs.STOP)
@@ -198,7 +202,25 @@ def fixture_errors(path, case):
     def put(*args):
         subprocess.run(["fdtput", *args[:2], path, *args[2:]], check=True)
 
-    if case in ("absent", "sd", "no-screen"):
+    pll, osc = "/apmixed@1000c000", "/clocks/clk26m"
+    if case in ("pll-absent", "osc-absent"):
+        subprocess.run(["fdtput", "-r", path, pll if case == "pll-absent" else osc], check=True)
+    elif case in ("pll-disabled", "osc-disabled"):
+        put("-t", "s", pll if case == "pll-disabled" else osc, "status", "disabled")
+    elif case in ("pll-compatible", "osc-compatible"):
+        put("-t", "s", pll if case == "pll-compatible" else osc, "compatible", "test,mismatch")
+    elif case in ("pll-moved", "pll-size"):
+        put("-t", "x", pll, "reg", "0", "1000d000" if case == "pll-moved" else "1000c000",
+            "0", "2000" if case == "pll-size" else "1000")
+    elif case in ("pll-cells", "osc-cells"):
+        put("-t", "x", pll if case == "pll-cells" else osc, "#clock-cells", "2")
+    elif case == "pll-handle":
+        put("-t", "x", pll, "phandle", "0")
+    elif case == "pll-remap":
+        put("-t", "x", pll, "iommus", "1")
+    elif case == "osc-rate":
+        put("-t", "i", osc, "clock-frequency", "24000000")
+    elif case in ("absent", "sd", "no-screen"):
         flag, *args = {"absent": ("-r", host), "sd": ("-d", host, "non-removable"),
                        "no-screen": ("-d", "/chosen", "atag,videolfb")}[case]
         subprocess.run(["fdtput", flag, path, *args], check=True)
@@ -351,9 +373,11 @@ def check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9=Fa
         raise ValueError(f"{case}: output not restored: {clock} {counters}")
 
 def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=False, crc=False,
-               system=False, overlap=False, pit_table=None, path_mask=None):
+               system=False, overlap=False, pit_table=None, path_mask=None, pll_reads=None):
     observe = path_mask is not None
-    profile = ("emmc-observe" if observe else "qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
+    pll = pll_reads is not None
+    profile = ("emmc-pll" if pll else "emmc-observe" if observe else
+               "qemu-overlap" if overlap else "emmc-system" if system else "emmc-crc" if crc else "emmc-verify" if verify else
                "emmc-gpt" if gpt9 else
                "emmc-clock" if clock is not None else
                "emmc-dma" if dma is not None else "emmc-read")
@@ -364,7 +388,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         raise ValueError("Unexpected case for selected profile")
     if observe:
         complete = case in passed or case == "gated-undo" or case in RESTORE_STOP
-        counters = obs.check(case, lines, counters, dma, clock, path_mask, complete, pit_table is not None, decode_gpt)
+        counters = obs.check(case, lines, counters, dma, clock, path_mask, complete, pit_table is not None, decode_gpt, pll_reads)
     if clock is not None:
         check_clock(case, lines, counters, clock, passed, stopped, rejected, gpt9, verify, pit_table)
     base = case.removeprefix("gated-") if clock is not None else case
@@ -373,7 +397,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
         raise ValueError(f"Wrong emulator or unexpected register access: {counters}")
     if dma is not None:
         starts, stops, ctrl, cfg, addr, active = dma
-        if case in passed or case == "gated-undo" or case in RESTORE_STOP or (observe and case in obs.AFTER):
+        if case in passed or case == "gated-undo" or case in RESTORE_STOP or (observe and case in obs.AFTER + obs.PLL_AFTER):
             expected_starts = 1668 if verify else 1251 if gpt9 else 417
         elif overlap and case in PAIR_STOP:
             expected_starts = PAIR_STOP[case][1]
@@ -444,7 +468,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             raise ValueError(f"{case}: missing stop at changed reference")
         if case in VERIFY_STOP and not case.endswith("round1") and " X3" in lines[0]:
             raise ValueError(f"{case}: reported complete qualification on mismatch")
-    elif observe and case in obs.STOP:
+    elif observe and (case in obs.STOP or case in obs.PLL_STOP):
         return  # Exact counters and failure rows were verified by obs.check.
     elif case in stopped and (case != "gated-undo" or gpt9):
         if case == "gated-undo":
@@ -467,7 +491,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             header = (f"A05 EMMC {capacity} {capacity / 2**21:.1f} GIB {mode} DMA QD1 "
                       f"T57 V{gpt.VARIANT.get(case, 0):02X}{checked} X3")
         if observe:
-            header = obs.header(case, clock[0], True, pit_table is not None)
+            header = obs.header(case, clock[0], True, pit_table is not None, pll)
         if lines[0] != header:
             raise ValueError(f"Missing EXT_CSD result: {lines}")
         for text, label in zip(lines[1:], ("SEQ 1M", "SEQ 128K", "RND 4K"), strict=True):
@@ -475,6 +499,11 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
                 continue
             form = (r" (\d+\.\d{3}) MB/S P50 (\d+) P95 (\d+) NS" if gpt9 else
                     r" (\d+\.\d) MB/S  P50 (\d+) US  P95 (\d+) US")
+            if pll and label == "SEQ 1M":
+                form += r" K020F6276"
+            if pll and label == "SEQ 128K":
+                size = {"header96": 96, "header512": 512}.get(case, 92)
+                form += f" D{3 if case == 'pll-split' else 2} Z{size}"
             if observe and label == "RND 4K":
                 form += r" F[0-9A-F]{8}"
             result = re.fullmatch(label + form, text)
@@ -490,7 +519,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             # against hardware performance targets.
             report = compare(lines)
             if observe and not report["counter_hz"]:
-                raise ValueError("Missing P14 counter frequency")
+                raise ValueError("Missing P14/P15 counter frequency")
             if (report["rounds"] != 3 or report["factory_crc_checked"] != crc or
                     report.get("timed_bytes_compared") != (99 * 2**20 if system else None) or
                     report["payload_compared_bytes"] != (33 * 2**20 if verify else None)):
@@ -513,7 +542,7 @@ def check_case(case, lines, counters, dma=None, clock=None, gpt9=False, verify=F
             raise ValueError("Host state not restored")
 
 
-def verify_clock_mappings(read_word, level, registers):
+def verify_clock_mappings(read_word, level, registers, pll=False):
     """Walk the guest's 4 KiB AArch64 stage-1 tables from its first CFG read."""
     el, sctlr, tcr, ttbr_lo, ttbr_hi, mair_lo, mair_hi = registers
     bits = 64 - (tcr & 63)
@@ -541,14 +570,17 @@ def verify_clock_mappings(read_word, level, registers):
             table = desc & address_mask
         return desc
 
-    for va in (0x10000000, 0x10001000, DEVICE):
+    extra = (0x1000c000,) if pll else ()
+    for va in (0x10000000, 0x10001000, DEVICE, *extra):
         desc = page(va)
         attr = (mair >> (8 * ((desc >> 2) & 7))) & 255
         xn = (1 << 54) | ((1 << 53) if el == 1 else 0)
         if (desc & address_mask != va or (desc & xn) != xn or attr not in (0, 4, 8, 12) or
                 not desc & (1 << 10) or (desc >> 6) & 3 != (0 if va == DEVICE else 2)):
             raise ValueError(f"Wrong MMIO mapping for {va:#x}: {desc:#x} attr {attr:#x}")
-    for va in (0x0ffff000, 0x10002000, DEVICE - 4096, DEVICE + 4096, 0x11240000, 0x11cd0000):
+    holes = () if pll else (0x1000c000,)
+    for va in (0x0ffff000, 0x10002000, 0x1000b000, 0x1000d000, DEVICE - 4096,
+               DEVICE + 4096, 0x11240000, 0x11cd0000, *holes):
         if page(va):
             raise ValueError(f"Overbroad clock or storage mapping at {va:#x}")
 
@@ -565,6 +597,10 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     path_gpt.write_bytes(table)
     env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
     observe = getattr(args, "observe", False)
+    pll = getattr(args, "pll", False)
+    env.pop("A05_TEST_PLL", None)
+    if pll:
+        env["A05_TEST_PLL"] = "1"
     env.pop("A05_TEST_OBSERVE", None)
     if observe:
         env["A05_TEST_OBSERVE"] = "1"
@@ -629,11 +665,12 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                 dma = [read_word(DEVICE + 0xf20 + x * 4) for x in range(6)] if args.dma else None
                 clock = [read_word(DEVICE + 0xf38 + x * 4) for x in range(6)] if args.clock else None
                 path_mask = read_word(DEVICE + 0xf88) if observe else None
+                pll_reads = read_word(DEVICE + 0xf8c) if pll else None
                 check_case(expected_case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system,
-                           args.overlap, table if pit_replay is not None else None, path_mask)
+                           args.overlap, table if pit_replay is not None else None, path_mask, pll_reads)
                 if args.clock and case not in args.rejected:
                     registers = [read_word(DEVICE + 0xf50 + x * 4) for x in range(7)]
-                    verify_clock_mappings(read_word, level, registers)
+                    verify_clock_mappings(read_word, level, registers, pll)
                 if args.capture and case == "ok" and level == 1:
                     qmp("pmemsave", {"val": BASE, "size": 1600 * STRIDE, "filename": str(path)})
                     frame = path.read_bytes()
@@ -641,6 +678,10 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                 outcome = "read" if case in args.passed else ("reject" if case in args.rejected else "stop")
                 print(f"EL{level} {case}: {outcome} verified, {counters[4]} window requests", flush=True)
                 work = {"clock_path_mask": path_mask} if observe else {}
+                if pll:
+                    work["pll_reads"] = pll_reads
+                    if outcome == "read":
+                        work["header_bytes"] = struct.unpack_from("<I", table, 512 + 12)[0]
                 if observe and outcome == "read":
                     work["guest_counter_hz"] = int(lines[-1].rsplit(" F", 1)[1], 16)
                     if override is not None and work["guest_counter_hz"] != override:
@@ -662,7 +703,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     # No MB/s or latency is exported from an emulated device.
                     counts = []
                     for size, row in zip((1048576, 131072, 4096), lines[1:], strict=True):
-                        timings = re.search(r"P50 ([0-9]+) P95 ([0-9]+) NS(?: F[0-9A-F]{8})?$", row)
+                        timings = re.search(r"P50 ([0-9]+) P95 ([0-9]+) NS(?: [FK][0-9A-F]{8}| D[0-7] Z[0-9]+)?$", row)
                         counts.append({"size": size, "p50": int(timings[1]), "p95": int(timings[2])})
                     work["estimated_guest_instructions"] = counts
                 return {"level": level, "case": case, "result": outcome, "ext_csd": counters[2],
@@ -694,11 +735,11 @@ def main():
     parser.add_argument("--pair-delay", type=int, default=0,
                         help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 14")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 15")
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
     profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system",
-                "qemu-overlap", "emmc-observe")
+                "qemu-overlap", "emmc-observe", "emmc-pll")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -714,15 +755,16 @@ def main():
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
     args.overlap = info.profile == "qemu-overlap"
-    args.observe = info.profile == "emmc-observe"
+    args.pll = info.profile == "emmc-pll"
+    args.observe = info.profile == "emmc-observe" or args.pll
     args.system = info.profile == "emmc-system" or args.overlap or args.observe
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe, except for --case sample-absent")
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll, except for --case sample-absent")
     if args.guest_counter_hz is not None and (
             not args.observe or args.case != "ok" or not 10**6 <= args.guest_counter_hz <= 10**9):
-        parser.error("--guest-counter-hz requires emmc-observe, --case ok and 1 MHz..1 GHz")
+        parser.error("--guest-counter-hz requires emmc-observe or emmc-pll, --case ok and 1 MHz..1 GHz")
     if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)

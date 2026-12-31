@@ -28,6 +28,9 @@ STATIC CONST READ_PLAN  Plan[] = {
 STATIC READ_RESULT  Results[3][ARRAY_SIZE (Plan)];
 #ifdef A05_MSDC_OBSERVE
 STATIC UINT32       CounterHz;
+#ifdef A05_MSDC_PLL
+STATIC CHAR8        PllText[2][16];
+#endif
 #endif
 
 STATIC
@@ -174,6 +177,10 @@ A05MeasureRounds (
 #ifdef A05_MSDC_OBSERVE
   // Measure accepted the same 1 MHz..1 GHz counter for all three rounds.
   CounterHz = (UINT32)Card->Frequency;
+#ifdef A05_MSDC_PLL
+  AsciiSPrint (PllText[0], sizeof (PllText[0]), " K%08X", Card->PllWord);
+  AsciiSPrint (PllText[1], sizeof (PllText[1]), " D%u Z%u", Card->OtherDivider, Card->HeaderBytes);
+#endif
 #endif
   return TRUE;
 }
@@ -208,6 +215,15 @@ A05ReportRounds (
     // Append the timer rate to the shortest row. A truncated frequency
     // would change the interpretation of every result. Publish all or none.
     Length = AsciiStrLen (Text);
+#ifdef A05_MSDC_PLL
+    if (Row < ARRAY_SIZE (PllText)) {
+      if (Length + AsciiStrLen (PllText[Row]) > 58U) {
+        A05Show (1, "STOP  PANEL RANGE");
+        return;
+      }
+      AsciiSPrint (Text + Length, sizeof (Panel[Row]) - Length, "%a", PllText[Row]);
+    }
+#endif
     if (Length > ((Row == 2) ? 48U : 58U)) {
       A05Show (1, "STOP  PANEL RANGE");
       return;

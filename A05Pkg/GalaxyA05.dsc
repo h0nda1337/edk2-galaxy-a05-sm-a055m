@@ -21,7 +21,10 @@
   DEFINE A05_EMMC_SYSTEM  = FALSE
   DEFINE A05_EMMC_OVERLAP = FALSE
   DEFINE A05_EMMC_OBSERVE = FALSE
-!if $(A05_EMMC_OBSERVE) == TRUE
+  DEFINE A05_EMMC_PLL     = FALSE
+!if $(A05_EMMC_PLL) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcPll
+!elseif $(A05_EMMC_OBSERVE) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcObserve
 !elseif $(A05_EMMC_OVERLAP) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcOverlap
@@ -151,7 +154,12 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdCpuStackGuard|TRUE
 
 [Components]
-!if $(A05_EMMC_CLOCK) == TRUE
+!if $(A05_EMMC_PLL) == TRUE
+  A05Pkg/Sec/A05Sec.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -DA05_CLOCK_STATUS -DA05_MSDC_PLL
+  }
+!elseif $(A05_EMMC_CLOCK) == TRUE
   A05Pkg/Sec/A05Sec.inf {
     <BuildOptions>
       GCC:*_*_AARCH64_CC_FLAGS = -DA05_CLOCK_STATUS
@@ -170,7 +178,9 @@
   }
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_OBSERVE) == TRUE
+!if $(A05_EMMC_PLL) == TRUE
+  A05Pkg/Drivers/A05Dxe/A05EmmcPllDxe.inf
+!elseif $(A05_EMMC_OBSERVE) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcObserveDxe.inf
 !elseif $(A05_EMMC_OVERLAP) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcOverlapDxe.inf
