@@ -11,6 +11,7 @@ import re
 
 from android_read_report import CANDIDATE, short_reference
 from a05_gpt_report import identity
+from read_emmc_photo import read_lines
 
 LABELS = ("SEQ 1M", "SEQ 128K", "RND 4K")
 
@@ -128,10 +129,7 @@ def main():
     parser.add_argument("transcript", type=Path, help="four lines, plain UTF-8 or decoded photo JSON")
     args = parser.parse_args()
     try:
-        text = args.transcript.read_text(encoding="utf-8-sig")
-        lines = json.loads(text)["lines"] if args.transcript.suffix == ".json" else text.splitlines()
-        if type(lines) is not list or not all(type(line) is str for line in lines):
-            raise ValueError("Invalid transcript")
+        lines = read_lines(args.transcript)
         result = compare(lines)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))

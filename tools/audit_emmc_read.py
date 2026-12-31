@@ -11,7 +11,7 @@ from pathlib import Path
 from check_emmc_link import MODES
 from compare_emmc_read import compare
 from qd1_limits import NS, limits
-from read_emmc_photo import decode_cells
+from read_emmc_photo import read_lines
 
 
 def link_bound(panel):
@@ -120,19 +120,6 @@ def audit(lines, hz=None):
     return dict(source=panel["source"], hardware_verified=False, counter_hz=hz,
                 counter_source=origin, link=bound, rows=rows, conflicts=conflicts, passes_checks=consistent,
                 meets_read_targets_if_confirmed=panel["all_read_targets_met"] if consistent else None)
-
-
-def read_lines(path):
-    text = path.read_text(encoding="utf-8-sig")
-    if path.suffix.lower() != ".json":
-        return text.splitlines()
-    data = json.loads(text)
-    lines = data["lines"]
-    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
-        raise ValueError("Expected a panel transcript")
-    if "cells" in data and lines != decode_cells(data["cells"]):
-        raise ValueError("Transcript differs from sampled glyphs")
-    return lines
 
 
 def main():

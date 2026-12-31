@@ -6,7 +6,7 @@ Este código está limitado a la aplicación de laboratorio. [La interfaz](../A0
 
 ## Secuencia
 
-Se modelan dos entradas posibles en HS con ocho líneas, SDR y DDR. La [foto física](hardware-emmc.md) indica HS. El valor de MSDC_CFG es compatible con DDR, pero aún hay que determinar el estado del enlace en el equipo. El modelo presupone señal de 1,8 V, fuerza de salida predeterminada y un reloj lento a un cuarto del rápido. Por ejemplo, con una fuente simulada de 400 MHz usa 50 y 200 MHz. Se comprueban la divisibilidad exacta, los [límites del bus](enlace-emmc.md#tiempo-mínimo-de-los-datos) y los datos de la tarjeta antes del primer intercambio.
+Se modelan dos entradas posibles en HS con ocho líneas, SDR y DDR. La [medición física de P14](hardware-emmc.md#p14-en-el-teléfono) muestra `H01` y `C02200199`, compatibles con DDR52. La pantalla identifica la fuente del reloj sin medir sus Hz ni la tensión. El modelo presupone señal de 1,8 V, fuerza de salida predeterminada y un reloj lento a un cuarto del rápido. Por ejemplo, con una fuente simulada de 400 MHz usa 50 y 200 MHz. Se comprueban la divisibilidad exacta, los [límites del bus](enlace-emmc.md#tiempo-mínimo-de-los-datos) y los datos de la tarjeta antes del primer intercambio.
 
 La secuencia se basa en la [entrada en HS200](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/core/mmc.c#L1459-L1528), en la [ida y vuelta de HS400](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/core/mmc.c#L1162-L1334) y en los [divisores de MediaTek](https://github.com/torvalds/linux/blob/v6.6/drivers/mmc/host/mtk-sd.c#L895-L938). Los eventos del ensayo representan estados lógicos. El modelo separa el ajuste del host de la confirmación de la tarjeta y añade verificaciones de datos.
 
@@ -45,4 +45,4 @@ done
 python3 -m unittest discover -s tests -p 'test_link_sequence.py'
 ```
 
-En el A05 físico todavía faltan la geometría real de la GPT, la identificación del reloj y la señalización, la comprobación de una ruta segura de recuperación del controlador y las mediciones de caudal y latencia. Este ensayo no activa HS400 en el teléfono.
+P14 validó la GPT primaria y midió las lecturas con el enlace heredado. Antes de un cambio de velocidad en hardware quedan por comprobar la frecuencia efectiva, la señalización, la recuperación del controlador y el ajuste de las fases. El ensayo de la Shell no activa HS400 en el teléfono.

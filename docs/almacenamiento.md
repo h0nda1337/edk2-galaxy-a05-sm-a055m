@@ -30,7 +30,7 @@ Cada ronda hace una lectura de referencia de 4 KiB fuera de la medición. Luego 
 
 Las tablas son referencias de Android. La prueba corta mantiene tamaños, posiciones relativas, orden y profundidad de cola. F2FS, el cifrado, la zona física y el controlador dedicado de Android pueden cambiar el resultado respecto a una lectura de bloques desde UEFI. Para comparar el rendimiento interesa tanto el caudal sostenido como la distribución de los tiempos, en particular el p95 de 4 KiB.
 
-El [control adicional en EROFS](control-sistema.md) conserva tamaños, semilla y rondas. Verifica los bytes contra el firmware de fábrica y registra el tráfico de `super`. El [perfil de EDK II para esa misma ventana](control-sistema.md#comparación-desde-edk-ii) añade la comprobación de cada byte de las tres rondas. La meta de rendimiento sigue usando la tabla F2FS de esta sección.
+El [control adicional en EROFS](control-sistema.md) conserva tamaños, semilla y rondas. Verifica los bytes contra el firmware de fábrica y registra el tráfico de `super`. El [perfil de EDK II para esa misma ventana](control-sistema.md#comparación-desde-edk-ii) añade la comprobación de cada byte de las tres rondas. La meta de rendimiento sigue usando la tabla F2FS de esta sección. La [primera medición física de P14](hardware-emmc.md#p14-en-el-teléfono) cumplió la meta de 4 KiB y dejó pendientes las dos filas secuenciales.
 
 ## Escritura corta desde One UI
 
@@ -56,7 +56,7 @@ El [rastreo adicional de E/S de One UI](tiempos-bloque.md) emparejó las 3600 ll
 
 El [contador del A05](results/android-counter.json) indicó **13 000 000 Hz** desde One UI en `A055MUBUGDZB2`. El [programa de comprobación](../tools/a05_counter.c) leyó `CNTFRQ_EL0` y encerró cada lectura de `CNTVCT_EL0` entre dos llamadas al mismo `CLOCK_MONOTONIC_RAW` de la prueba de Android. Las tres diferencias del contador quedaron dentro de sus intervalos. Es una comprobación de coherencia entre dos interfaces que pueden usar la misma fuente de tiempo. El reloj del bus MSDC0 se analiza [por separado](enlace-emmc.md).
 
-El [perfil de EDK II](../A05Pkg/GalaxyA05.dsc) usa `ArmArchTimerLib` y `ArmGenericTimerVirtCounterLib`. [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) usa la frecuencia obtenida durante el arranque. Si coincide con la de Android, un pulso equivale a unos 76,923 ns. Los máximos siguientes se expresan en pulsos. Se comparan las medianas de tres rondas por separado para cada columna.
+El [perfil de EDK II](../A05Pkg/GalaxyA05.dsc) usa `ArmArchTimerLib` y `ArmGenericTimerVirtCounterLib`. [Rounds.c](../A05Pkg/Drivers/A05Dxe/Rounds.c) usa la frecuencia obtenida durante el arranque. En P14, `F00C65D40` coincide con los 13 MHz de Android. Un pulso equivale a unos 76,923 ns. Los máximos siguientes se expresan en pulsos. Se comparan las medianas de tres rondas por separado para cada columna.
 
 | Operación | Solicitudes | Fila completa | p50 | p95 |
 | --- | ---: | ---: | ---: | ---: |

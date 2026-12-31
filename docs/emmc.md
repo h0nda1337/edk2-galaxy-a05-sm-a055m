@@ -1,6 +1,6 @@
 # Lectura de la eMMC en el Galaxy A05
 
-**El [perfil `emmc-clock` en el A05 real](hardware-emmc.md#capacidad-y-primera-lectura) leyó EXT_CSD y el sector 1 por PIO.** Informó 58,2 GiB en modo HS y se detuvo al validar la cabecera GPT. Aún no hay cifras físicas de caudal ni latencia en EDK II. El ensayo previo `emmc-dma` se detuvo antes de CMD8. El perfil `emmc-read` solo se ha ejecutado en el emulador.
+**El [perfil `emmc-clock` en el A05 real](hardware-emmc.md#capacidad-y-primera-lectura) leyó EXT_CSD y el sector 1 por PIO.** Informó 58,2 GiB en modo HS y se detuvo al validar la cabecera GPT. La [marca 14](hardware-emmc.md#p14-en-el-teléfono) sí validó la GPT y completó las tres rondas DMA. En 4 KiB aleatorio alcanzó 27,354 MB/s con p50 de 130,077 µs y p95 de 186,539 µs. El ensayo previo `emmc-dma` se detuvo antes de CMD8. El perfil `emmc-read` solo se ha ejecutado en el emulador.
 
 La [marca 9, `emmc-gpt`](gpt.md), identifica los campos que fallan y mide tres rondas cuando la GPT y la geometría LP son válidas. Las siguientes instrucciones de pantalla describen las marcas 6 a 8.
 

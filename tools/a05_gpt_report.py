@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from check_msdc_clock_sources import ROOT, decode_selectors
+from read_emmc_photo import read_lines
 
 FAILURES = (
     "revision", "header_size", "reserved", "my_lba", "alternate_lba",
@@ -150,10 +151,7 @@ def main():
     parser.add_argument("panel", type=Path, help="plain text or decoded photo JSON")
     args = parser.parse_args()
     try:
-        text = args.panel.read_text(encoding="utf-8-sig")
-        lines = json.loads(text)["lines"] if args.panel.suffix == ".json" else text.splitlines()
-        if type(lines) is not list or not all(type(line) is str for line in lines):
-            raise ValueError("Invalid transcript")
+        lines = read_lines(args.panel)
         print(json.dumps(decode(lines), indent=2))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))

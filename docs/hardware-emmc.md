@@ -1,5 +1,62 @@
 # Lectura física de la eMMC en el SM-A055M
 
+## P14 en el teléfono
+
+El **31 de diciembre de 2026 UTC** el [perfil `emmc-observe`](https://github.com/h0nda1337/edk2-galaxy-a05-sm-a055m/tree/74576db661b30a560ad7f6dc0a0f406d384dcddb) completó la primera prueba de rendimiento de lectura en la eMMC del SM-A055M. **La lectura aleatoria de 4 KiB cumplió las tres metas de One UI.** Las dos filas secuenciales quedaron por debajo del caudal objetivo y superaron los tiempos de respuesta objetivo. No se midió escritura de EDK II en la tarjeta.
+
+| Lectura QD1 | MB/s P14 | MB/s meta | p50 P14 (µs) | p50 meta (µs) | p95 P14 (µs) | p95 meta (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 × 1 MiB secuencial | 84,108 | 289,478 | 12 431,462 | 3595,769 | 12 718,462 | 3851,077 |
+| 128 × 128 KiB secuencial | 83,265 | 215,914 | 1569,770 | 598,770 | 1570,462 | 654,538 |
+| 256 × 4 KiB aleatoria | **27,354** | 21,344 | **130,077** | 175,154 | **186,539** | 232,000 |
+
+Cada columna recoge la mediana de tres rondas. Son 1200 llamadas a `ReadBlocks` con una sola pendiente y **99 MiB cronometrados y comprobados**. El contador de tiempo marcó 13 MHz. Las velocidades están en MB/s decimales. La [meta original](almacenamiento.md#referencia-para-la-prueba-corta-de-edk-ii) usa un archivo de One UI sobre F2FS. P14 lee bloques directamente en la ventana de sistema de `super`. Frente a esa referencia, 4 KiB ganó un 28,16 % de caudal y redujo p50 y p95 en un 25,74 % y un 19,60 %. Son los resultados de un arranque con una muestra acotada, sin extrapolarlos al rendimiento de todas las aplicaciones.
+
+El [control de One UI en EROFS](control-sistema.md) usa la misma zona y secuencia de posiciones que P14. En orden de la tabla obtuvo 112,598, 74,413 y 22,048 MB/s. P14 mejoró las tres métricas en 128 KiB y 4 KiB frente a ese control. En 1 MiB mejoró solo el p95 (12,718 frente a 13,601 ms). Este control ayuda a distinguir el efecto de cambiar de zona y de ruta de lectura. Las metas siguen siendo las de F2FS.
+
+### Qué demuestra el panel
+
+La [primera toma](results/a05-observe-pio.json) muestra `V0 PIO` y `CHECK FACTORY SAMPLE`. El encabezado de preparación conserva el valor inicial de `V`. Las otras dos tomas muestran el **mismo resultado de una ejecución**.
+
+```text
+A05P14 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 X3
+SEQ 1M 84.108 MB/S P50 12431462 P95 12718462 NS
+SEQ 128K 83.265 MB/S P50 1569770 P95 1570462 NS
+RND 4K 27.354 MB/S P50 130077 P95 186539 NS F00C65D40
+```
+
+* Se compararon tres lecturas del LBA 1. La [comprobación de GPT](../A05Pkg/Drivers/A05Dxe/Gpt.c) aceptó la cabecera primaria, su CRC y el arreglo de entradas. `V1` implica una cabecera de 93 a 512 bytes con extensión nula, arreglo en LBA 2 y entradas de 128 bytes. La marca 8 exigía 92 bytes exactos. Si la tabla se mantuvo, esa diferencia basta para explicar `GPT LAYOUT`. El panel omite el tamaño exacto. No se modificó la GPT.
+* [El controlador](../A05Pkg/Drivers/A05Dxe/ReadTest.c) comprobó la geometría LP, cotejó la referencia PIO de 17 MiB con los CRC de fábrica y comparó 33 MiB por DMA antes de medir. [Cada fila cronometrada](../A05Pkg/Drivers/A05Dxe/Rounds.c) se cotejó byte por byte fuera del cronómetro. Solo se publican las tres filas si se completan las comprobaciones y se restaura el host. La secuencia se deduce del código que dibuja el panel. No se registró cada operación ni se conservan las nueve filas originales.
+* `H01` y `C02200199` concuerdan con [DDR52](enlace-emmc.md#qué-se-observó). `T57` anuncia HS200 y HS400 a 1,8 V. `P0101 G0` identifica `syspll1_d2` y `msdcpll_ck` con las compuertas observadas en cero. Esos campos coincidieron en tres instantes. Ni el panel ni el [auditor](../tools/audit_emmc_read.py) miden la frecuencia efectiva de la tarjeta o la tensión. `F00C65D40` corresponde al temporizador.
+
+### Repetir la comprobación en la PC
+
+[Registro de la prueba](results/a05-observe-hardware.json) · [Muestras del panel](results/a05-observe-panel.json) · [Segunda rejilla](results/a05-observe-repeat-grid.json) · [Ensayos virtuales del mismo FD](results/qemu-storage-observe.json)
+
+La calibración partió del texto visible. El lector muestreó 2695 celdas en la preparación y 7105 en cada vista del resultado. Los 203 caracteres finales coinciden en las dos vistas, sin corregir glifos. Los intervalos de umbral RGB que conservan todas las celdas son 240–243, 222–231 y 228–237 respectivamente. Se conserva un solo juego de máscaras para las dos últimas vistas. Las fotografías y los registros USB son privados. Para comprobar las máscaras y los cálculos solo hace falta el repositorio.
+
+```sh
+panel=docs/results/a05-observe-panel.json
+python3 tools/audit_emmc_read.py "$panel"
+python3 tools/compare_emmc_read.py "$panel"
+python3 -m unittest discover -s tests -p 'test_p14_hardware.py'
+```
+
+En el equipo con los originales y Pillow, estas órdenes vuelven a muestrear las tres tomas y comprueban que las dos vistas finales producen las mismas máscaras. El auditor verifica la coherencia aritmética y conserva `hardware_verified=false` porque el texto por sí solo no demuestra el origen físico.
+
+```bash
+python3 tools/read_emmc_photo.py "$PREPARACION" docs/results/a05-observe-pio.json | diff -u docs/results/a05-observe-pio.json -
+python3 tools/read_emmc_photo.py "$FINAL_A" "$panel" | diff -u "$panel" -
+python3 tools/read_emmc_photo.py "$FINAL_B" docs/results/a05-observe-repeat-grid.json |
+  python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); b=json.load(sys.stdin); sys.exit(a["cells"] != b["cells"] or a["lines"] != b["lines"])' "$panel"
+```
+
+### Restauración tras P14
+
+Samloader 2.2.0 por VCOM terminó ambas transferencias con código cero. Cada TAR contenía únicamente `boot.img`. Se enviaron 110 592 bytes para el diagnóstico y 33 554 432 bytes para restaurar la imagen original. El diagnóstico de lectura no envió comandos para escribir datos en la tarjeta. Las dos transferencias sí escribieron `boot`. No se solicitó formateo ni reparticionado.
+
+Tras el reinicio, ADB indicó `sys.boot_completed=1`, animación detenida, sistema y arranque `A055MUBUGDZB2`, dispositivo aprovisionado y configuración de usuario completada. Se verificaron las huellas de los paquetes y de ambas imágenes locales. No se releyó la partición instalada para cotejarla byte por byte.
+
 ## Capacidad y primera lectura
 
 El **30 de diciembre de 2026** se ejecutó en el teléfono el [perfil `emmc-clock`](https://github.com/h0nda1337/edk2-galaxy-a05-sm-a055m/tree/bd08a3a34d9c16fd00f48e9eec549a860ba704a9). DXE mostró estos cuatro renglones.

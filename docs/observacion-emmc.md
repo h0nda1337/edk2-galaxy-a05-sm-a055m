@@ -1,6 +1,6 @@
 # Diagnóstico de la cabecera GPT y del reloj de la eMMC
 
-**La marca 14 solo se ha probado en QEMU.** La [última captura del teléfono](hardware-emmc.md#capacidad-y-primera-lectura) corresponde a la marca 8. La eMMC respondió y se leyó el sector 1, pero el firmware se detuvo en `GPT LAYOUT`. Se reproducen las mismas cuatro líneas en [31 escenarios distintos](gpt.md#comparación-de-las-marcas-8-y-9-con-las-50-entradas). Para distinguirlos hace falta observar más datos del arranque real.
+**[La marca 14 completó la prueba en el A05](hardware-emmc.md#p14-en-el-teléfono).** La [captura final](results/a05-observe-panel.json) muestra `H01 T57 R8 L0A C02200199 P0101 G0 V1 X3` y tres filas de lectura. `V1` distingue una cabecera GPT más larga que la que aceptaba la marca 8. Esa marca se detenía con las mismas cuatro líneas en [31 escenarios distintos](gpt.md#comparación-de-las-marcas-8-y-9-con-las-50-entradas).
 
 El perfil `emmc-observe` conserva el recorrido de [lectura verificada sobre la ventana de sistema](control-sistema.md#comparación-desde-edk-ii) de la marca 12. El controlador solo lee la tarjeta. Instalar cualquier imagen de diagnóstico sí modifica `boot` y conlleva [riesgo de pérdida de datos](../README.md). La comparación local de archivos no demuestra que el teléfono pueda arrancarlos o recuperarse.
 

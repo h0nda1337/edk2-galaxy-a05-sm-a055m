@@ -15,6 +15,8 @@ En la cabecera, `T` es el valor hexadecimal de DEVICE_TYPE, byte 196 de EXT_CSD.
 
 Si la cabecera pasa y se llega a DMA, `V` marca diferencias admitidas respecto a la marca 8. Se suman 1 si cambia la longitud de cabecera, 2 si cambia el inicio del arreglo y 4 si cambia el tamaño de cada entrada. En la cabecera inicial de PIO todavía no se ha analizado la tabla.
 
+En la [captura final de P14](results/a05-observe-panel.json), `V1` y las tres filas completas sitúan `HeaderSize` entre 93 y 512 bytes con extensión nula y CRC válido. La tabla empieza en el LBA 2 y las entradas ocupan 128 bytes. La cabecera primaria admite así la [longitud prevista por UEFI](https://uefi.org/specs/UEFI/2.11/05_GUID_Partition_Table_Format.html). La lectura no permite deducir el tamaño exacto ni valida la copia secundaria.
+
 En una parada de cabecera, `F` es la suma hexadecimal de los indicadores siguientes. `I` es el número decimal de la entrada que falló, o cero si el fallo afecta a toda la tabla. `SET` y `BACK` conservan el [significado anterior](emmc.md#leer-una-parada-de-la-marca-8).
 
 | Máscara | Condición de parada |
@@ -44,7 +46,7 @@ Las dos filas inferiores muestran en hexadecimal la revisión, tamaño, LBA prim
 | La entrada 36 se cruza con el inicio de `boot` | Lee | GPT OVERLAP I36 |
 | CRC de la cabecera incorrecto con campos válidos | GPT CRC | GPT HEADER F0800 |
 
-Cada lectura completa tuvo 417 arranques DMA en la marca 8 y 1251 en la 9. En cada parada se verificaron el último acceso permitido, cero solicitudes a la ventana de datos, cero arranques DMA y restauración del controlador. La marca 9 completó 32 recorridos y se detuvo en los otros 152. El sector del teléfono sigue pendiente de diagnóstico.
+Cada lectura completa tuvo 417 arranques DMA en la marca 8 y 1251 en la 9. En cada parada se verificaron el último acceso permitido, cero solicitudes a la ventana de datos, cero arranques DMA y restauración del controlador. La marca 9 completó 32 recorridos y se detuvo en los otros 152. La [medición posterior de P14](hardware-emmc.md#p14-en-el-teléfono) informa `V1`. Es compatible con las cabeceras extendidas de esta matriz. No distingue 96 de 512 bytes ni excluye otras longitudes aceptadas.
 
 ### Qué viene de la PIT
 
@@ -84,4 +86,4 @@ Seguir [las instrucciones de compilación](emmc.md#repetir-en-la-pc) con `--phon
 
 La [matriz](results/qemu-storage-gpt.json) contiene 165 casos en los dos niveles de excepción y con ambos árboles. En DEBUG, RELEASE y RELEASE extraído del TAR se comprobaron 1980 ejecuciones, con 180 recorridos completos, 1452 paradas previstas y 348 rechazos antes del acceso a registros. [Huellas de código](results/emmc-gpt-code.json).
 
-Los casos `gated-observed` y `gated-observed-alt` usan el valor de MSDC_CFG y el modo HS observados en el A05. Ambos usan datos de prueba. El segundo cambia deliberadamente el LBA alternativo para ensayar una parada. Se desconoce qué campo desató el fallo físico de la marca 8. Las velocidades virtuales no se interpretan como mediciones del teléfono.
+Los casos `gated-observed` y `gated-observed-alt` usan el valor de MSDC_CFG y el modo HS observados en el A05. Ambos usan datos de prueba. El segundo cambia deliberadamente el LBA alternativo para ensayar una parada. La longitud observada indirectamente en P14 basta para provocar la parada de la marca 8 si la GPT no cambió. Las velocidades virtuales no se interpretan como mediciones del teléfono.

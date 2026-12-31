@@ -35,6 +35,20 @@ def decode_cells(samples):
     return lines
 
 
+def read_lines(path):
+    """Use the sampled glyphs as a consistency check whenever they are included."""
+    text = path.read_text(encoding="utf-8-sig")
+    if path.suffix.lower() != ".json":
+        return text.splitlines()
+    data = json.loads(text)
+    lines = data["lines"]
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise ValueError("Expected a panel transcript")
+    if "cells" in data and lines != decode_cells(data["cells"]):
+        raise ValueError("Transcript differs from sampled glyphs")
+    return lines
+
+
 def sampling_spans(row):
     """Retain the original grid or use two adjacent spans for lens curvature."""
     spans = row if isinstance(row, list) else [row]
