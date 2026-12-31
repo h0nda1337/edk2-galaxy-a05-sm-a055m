@@ -80,7 +80,7 @@ static void
 Run (MODEL *m)
 {
   INPUT *a = &m->Test;
-  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, 0x12814 };
+  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, 0x12814, 0, 0 };
   A05_HS200_PAD pad = { a->Command, a->Control, a->Edge };
   A05_HS200_RESULT out;
   EMMC_EXT_CSD ref;

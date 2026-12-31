@@ -5,7 +5,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/PrintLib.h>
 
-STATIC CONST A05_HS400_LINK  mLink = { 400000000U, 1800000U, 700000U, 8, 0x12814U };
+STATIC CONST A05_HS400_LINK  mLink = { 400000000U, 1800000U, 700000U, 8, 0x12814U, 0, 0 };
 
 STATIC
 VOID
@@ -89,7 +89,7 @@ A05StrobeTest (
     if ((Status != Errors[I]) || (Model.Calls != Calls[I])) {
       return EFI_DEVICE_ERROR;
     }
-    if (I != 0) {
+    if (EFI_ERROR (Status)) {
       if (!IsZeroBuffer (&Result, sizeof (Result))) {
         return EFI_DEVICE_ERROR;
       }
@@ -184,7 +184,7 @@ A05Hs200Test (
     if ((Status != Errors[I]) || (Model.Calls != Calls[I])) {
       return EFI_DEVICE_ERROR;
     }
-    if (I != 0) {
+    if (EFI_ERROR (Status)) {
       if (!IsZeroBuffer (&Result, sizeof (Result))) {
         return EFI_DEVICE_ERROR;
       }
@@ -209,6 +209,7 @@ typedef struct {
   UINT32              Width;
   UINT32              Mode;
   UINT32              Hertz;
+  UINT32              FastHz;
   UINT32              Steps;
   UINT32              Fault;
   BOOLEAN             Pending;
@@ -232,7 +233,8 @@ SimulatedStep (
   Reply->R1    = 0x900;
   Reply->Mode  = Link->Mode;
   Reply->Hertz = Link->Hertz;
-  if (((Link->Fault == 6) && (Link->Steps == 1)) || ((Link->Fault == 7) && (Link->Steps == 31))) {
+  if (((Link->Fault == 6) && (Link->Steps == 1)) || ((Link->Fault == 7) && (Link->Steps == 31)) ||
+      ((Link->Fault == 9) && (Link->Steps == 32))) {
     Reply->Hertz++;
   }
   if (Link->Pending && (Request->Event != A05SimHost)) {
@@ -301,7 +303,7 @@ LinkCmd21 (
   LINK_MODEL  *Link;
 
   Link = Context;
-  if ((Link->Mode != A05SimHs200) || (Link->Hertz != 200000000) || Link->Pending) {
+  if ((Link->Mode != A05SimHs200) || (Link->Hertz != Link->FastHz) || Link->Pending) {
     return EFI_DEVICE_ERROR;
   }
   return SimulateCmd21 (&Link->Command, Pad, Opcode, Argument, Reply);
@@ -319,7 +321,7 @@ LinkDs (
   LINK_MODEL  *Link;
 
   Link = Context;
-  if ((Link->Mode != A05SimHs400) || (Link->Hertz != 200000000) ||
+  if ((Link->Mode != A05SimHs400) || (Link->Hertz != Link->FastHz) ||
       (Link->Command.Calls != 392) || Link->Pending) {
     return EFI_DEVICE_ERROR;
   }
@@ -333,12 +335,14 @@ A05LinkTest (
   )
 {
   STATIC CONST A05_HS200_PAD  Pad = { 0xACF05001U, 0x80000003U, 0 };
+  STATIC CONST A05_HS400_LINK  Pll = { 0, 1800000U, 700000U, 8, 0x12814U, 0x1713B1U, 2 };
   STATIC CONST EFI_STATUS     Expected[] = {
     EFI_SUCCESS, EFI_TIMEOUT, EFI_COMPROMISED_DATA, EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_CRC_ERROR,
-    EFI_DEVICE_ERROR, EFI_DEVICE_ERROR
+    EFI_DEVICE_ERROR, EFI_DEVICE_ERROR, EFI_SUCCESS, EFI_DEVICE_ERROR
   };
-  STATIC CONST UINT32         Steps[] = { 31, 4, 31, 25, 10, 20, 1, 31 };
+  STATIC CONST UINT32         Steps[] = { 31, 4, 31, 25, 10, 20, 1, 31, 35, 32 };
   LINK_MODEL                  Link;
+  UINT32                      EntryHz;
   A05_SIM_MODEL               Model;
   A05_SIM_RESULT              Result;
   UINT8                       Page[A05_SIM_PAGE];
@@ -364,26 +368,32 @@ A05LinkTest (
     Link.Page            = Page;
     Link.Mode            = A05SimDdr;
     Link.Width           = 6;
-    Link.Hertz           = 50000000;
+    // Synthetic fractional clock, with a DDR entry rate different
+    // from the low rate used to change modes. Fault 9 loses its return.
+    Model.EntryDivisor   = (I >= 8) ? 12 : 0;
+    EntryHz              = (I >= 8) ? 49999993U : 50000000U;
+    Link.FastHz          = (I >= 8) ? 149999978U : 200000000U;
+    Link.Hertz           = EntryHz;
     Link.Fault           = I;
     Link.Command.Failure = (I == 4) ? 4 : 0;
     Link.Strobe.Failure  = (I == 5) ? 1 : 0;
     SetMem (&Result, sizeof (Result), 0xA5);
-    Status = A05SimulateLink (&mLink, &Ref, A05SimDdr, &Pad, Page, &Model, &Result, &Restored);
+    Status = A05SimulateLink ((I >= 8) ? &Pll : &mLink, &Ref, A05SimDdr, &Pad, Page, &Model, &Result, &Restored);
     if ((Status != Expected[I]) || (Link.Steps != Steps[I]) ||
-        (Restored != ((I == 0) || (I == 2))) ||
+        (Restored != ((I == 0) || (I == 2) || (I == 8))) ||
         (Restored && ((Link.Mode != A05SimDdr) || (Link.Width != 6) ||
-                      (Link.Hertz != 50000000) || Link.Pending || (Link.Card.HsTiming != 1)))) {
+                      (Link.Hertz != EntryHz) || Link.Pending || (Link.Card.HsTiming != 1)))) {
       return EFI_DEVICE_ERROR;
     }
-    if (I != 0) {
+    if (EFI_ERROR (Status)) {
       if (!IsZeroBuffer (&Result, sizeof (Result))) {
         return EFI_DEVICE_ERROR;
       }
       continue;
     }
     if ((Result.Hs200.Center != 44) || (Result.Hs400.Center != 14) ||
-        (Result.Hs400.CardHz != 200000000) || (Result.LowHz != 50000000) ||
+        (Result.Hs400.CardHz != Link.FastHz) || (Result.Hs200.CardHz != Link.FastHz) ||
+        (Result.LowHz != ((I == 8) ? 37499995U : 50000000U)) || (Result.EntryHz != EntryHz) ||
         (Link.Command.Calls != 392) || (Link.Strobe.Calls != 104)) {
       return EFI_DEVICE_ERROR;
     }
@@ -392,6 +402,7 @@ A05LinkTest (
   return Table->ConOut->OutputString (
                           Table->ConOut,
                           L"A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1\r\n"
+                          L"A05 SIM PLL DDR 49999993 LOW 37499995 FAST 149999978 STEPS 35 BACK 1\r\n"
                           L"A05 SIM REJECT SWITCH DATA CLOCK CMD21 STROBE\r\n"
                           );
 }

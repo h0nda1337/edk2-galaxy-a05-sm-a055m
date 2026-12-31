@@ -2,6 +2,7 @@
 // The mock owns the electrical state and supplies all replies synchronously.
 #include <Library/A05LinkSim.h>
 #include <Library/BaseMemoryLib.h>
+#include "Pll.h"
 
 #define READY_TRAN  0x900U
 #define WIDTH_SDR8  2U
@@ -205,18 +206,33 @@ A05SimulateLink (
   CopyMem (&Hs200, Inherited, sizeof (Hs200));
   Hs200.HsTiming = TIMING_200;
   Status = A05PlanHs400 (Link, &Hs200, &Session.FastHz, &Divisor);
-  if (EFI_ERROR (Status) || ((Session.FastHz % 4) != 0)) {
+  if (EFI_ERROR (Status)) {
     return EFI_UNSUPPORTED;
+  }
+  ZeroMem (&Scan, sizeof (Scan));
+  if (Link->Pcw == 0) {
+    if ((Model->EntryDivisor != 0) || ((Session.FastHz % 4) != 0)) {
+      return EFI_UNSUPPORTED;
+    }
+    Session.LowHz = Session.FastHz / 4;
+    Scan.EntryHz  = Session.LowHz;
+  } else {
+    // ceil(ceil(rate) / 4) is ceil(rate / 4). Do not increase the
+    // inherited DDR rate before changing the simulated bus width.
+    Session.LowHz = (Session.FastHz + 3U) / 4;
+    if ((Start != A05SimDdr) || ((Model->EntryDivisor != 8) && (Model->EntryDivisor != 12)) ||
+        !A05PllRate (Link, Model->EntryDivisor, 1, 52000000U, &Scan.EntryHz) ||
+        (Scan.EntryHz < Session.LowHz)) {
+      return EFI_UNSUPPORTED;
+    }
   }
   Session.Model     = Model;
   Session.Page      = ReferencePage;
   Session.TimeoutUs = 10000U * Inherited->GenericCmd6Time;
-  Session.LowHz     = Session.FastHz / 4;
   Session.Mode      = Start;
-  Session.Hertz     = Session.LowHz;
+  Session.Hertz     = Scan.EntryHz;
   Session.Changed   = FALSE;
-  ZeroMem (&Scan, sizeof (Scan));
-  Scan.LowHz = Session.LowHz;
+  Scan.LowHz        = Session.LowHz;
 
   Status = Exchange (&Session, A05SimStatus, 0, 0, NULL, NULL);
   if (!EFI_ERROR (Status)) {
@@ -224,6 +240,12 @@ A05SimulateLink (
   }
   if (!EFI_ERROR (Status)) {
     Status = Exchange (&Session, A05SimPage, 0, 0, NULL, NULL);
+  }
+  if (!EFI_ERROR (Status) && (Scan.EntryHz != Session.LowHz)) {
+    Status = Exchange (&Session, A05SimHost, Start, Session.LowHz, NULL, NULL);
+    if (!EFI_ERROR (Status)) {
+      Status = Exchange (&Session, A05SimStatus, 0, 0, NULL, NULL);
+    }
   }
   if (!EFI_ERROR (Status) && (Start == A05SimDdr)) {
     Status = Change (&Session, A05SimWidth, WIDTH_SDR8, A05SimSdr, FALSE);
@@ -248,6 +270,12 @@ A05SimulateLink (
   if (!EFI_ERROR (Status) && (Start == A05SimSdr)) {
     Status = Change (&Session, A05SimWidth, WIDTH_SDR8, A05SimSdr, FALSE);
   }
+  if (!EFI_ERROR (Status) && (Scan.EntryHz != Session.LowHz)) {
+    Status = Exchange (&Session, A05SimHost, Start, Scan.EntryHz, NULL, NULL);
+    if (!EFI_ERROR (Status)) {
+      Status = Exchange (&Session, A05SimStatus, 0, 0, NULL, NULL);
+    }
+  }
   if (!EFI_ERROR (Status)) {
     Status = Exchange (&Session, A05SimExt, 0, 0, Inherited, NULL);
   }
@@ -259,6 +287,9 @@ A05SimulateLink (
   }
   if (EFI_ERROR (Status)) {
     return Status;
+  }
+  if ((Session.Mode != (UINT32)Start) || (Session.Hertz != Scan.EntryHz)) {
+    return EFI_DEVICE_ERROR;
   }
   *Restored = TRUE;
   if (Session.Changed) {

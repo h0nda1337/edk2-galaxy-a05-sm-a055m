@@ -2,12 +2,12 @@
   "hardware_test": false,
   "profile": "qemu-shell",
   "firmware": {
-    "RELEASE": "709cfe49374fbeab262a0f7f836fbfc272b43bfe47a53c32ddd63ac9700db769",
-    "DEBUG": "c075ba07760a48a2ced8aed13493113eb1269d39e92da07cfd689cf1c8131e57"
+    "RELEASE": "f1641a9a923e8a4d1829373c3c5b791108f1aa44703fe703379ed4a1e69b9362",
+    "DEBUG": "dab8594dc9090c736ff6d5a5151d28d4b5a2ba7b547cdb92e0d2ccd172078dec"
   },
   "link_sim_obj_sha256": {
-    "RELEASE": "4fe0c1b78d9361e5c4bb3f561ec8d2a50e1ce825dbd0d7d31ecf3c26d15b9c88",
-    "DEBUG": "64c62b7c873fcdca89a3c5811eb6fbc1b75f1e9197d91b29dd7ad86592689f84"
+    "RELEASE": "d8fd4a0a4e9ec5b1c8e346a042adfdca2d02fede23a38f208fa27b385aab4306",
+    "DEBUG": "6347b920ab5e80bc7684d621f445fd2c99e4f7f841b1c7d2cf086b8b36a2b546"
   },
   "trees": [
     "stock",
@@ -31,7 +31,7 @@
     "ZeroMem"
   ],
   "vectors_per_binary": {
-    "cases": 33113,
+    "cases": 35665,
     "groups": {
       "nominal": 48,
       "clock": 18,
@@ -47,13 +47,21 @@
       "switch_deadline": 12,
       "calibration_data": 992,
       "failed_return": 19,
-      "initial_mode": 4
+      "initial_mode": 4,
+      "pll_limits": 618,
+      "pll_nominal": 14,
+      "pll_input": 15,
+      "pll_bad_page": 3,
+      "pll_timeout": 1585,
+      "pll_state": 291,
+      "pll_failed_return": 26
     },
-    "success": 64,
-    "rejected": 33049,
-    "rejected_after_confirmed_return": 8450
+    "success": 78,
+    "rejected": 35587,
+    "rejected_after_confirmed_return": 8453
   },
   "steps": 31,
+  "pll_steps": 35,
   "cmd21_probes": 392,
   "strobe_probes": 104,
   "page_bytes": 4096,
@@ -61,7 +69,7 @@
   "strobe_vectors_per_binary": 5301,
   "shell_boots": 24,
   "link_exercises_per_shell_boot": 2,
-  "simulated_failure_cases_per_exercise": 7,
+  "simulated_failure_cases_per_exercise": 8,
   "ram": {
     "workload_boots": 24,
     "control_boots": 24,

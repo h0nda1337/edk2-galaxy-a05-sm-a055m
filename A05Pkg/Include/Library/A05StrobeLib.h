@@ -16,6 +16,10 @@ typedef struct {
   UINT32  CoreUv;
   UINT32  Bits;
   UINT32  TopDs;
+  // Optional lab hypothesis. Supply either an integer SourceHz, or a
+  // 22-bit PCW with one post-divider code and SourceHz set to zero.
+  UINT32  Pcw;
+  UINT32  PostCode;
 } A05_HS400_LINK;
 
 typedef struct {
@@ -42,7 +46,8 @@ EFI_STATUS
   );
 
 // Check a known HS200 reference and measured board inputs before planning
-// the fast clock. Neither this nor the scan configures the controller.
+// the fast clock. For a PLL hypothesis, compare exact fractions, then
+// report nominal Hz rounded up. No clock configuration or measurement.
 EFI_STATUS
 A05PlanHs400 (
   IN CONST A05_HS400_LINK  *Link,

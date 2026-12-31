@@ -3,6 +3,7 @@
 #include <Library/A05StrobeLib.h>
 #include <Library/BaseMemoryLib.h>
 #include "Delay.h"
+#include "Pll.h"
 
 #define MIN_HZ          145807000U
 #define MAX_HZ          200000000U
@@ -49,6 +50,19 @@ A05PlanHs400 (
   if ((Link->Bits != 8) || (Link->SignalUv != 1800000U) ||
       (Link->CoreUv < 700000U) || (Link->CoreUv > 800000U) ||
       ((Link->TopDs & (DS_SELECT | 31U)) != (DS_SELECT | DS_DLY3))) {
+    return EFI_UNSUPPORTED;
+  }
+
+  // A nominal source rounded to whole Hz can be odd. Derive the card
+  // rate directly from the PLL hypothesis, retaining the old strict
+  // divisibility checks for the original, integer-only input.
+  if ((Link->Pcw != 0) || (Link->PostCode != 0)) {
+    for (Div = 2; Div <= 4; Div += 2) {
+      if (A05PllRate (Link, Div, MIN_HZ, MAX_HZ, CardHz)) {
+        *Divisor = Div;
+        return EFI_SUCCESS;
+      }
+    }
     return EFI_UNSUPPORTED;
   }
 

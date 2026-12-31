@@ -9,6 +9,7 @@
 [Sources]
   A05StrobeLib.c
   Delay.h
+  Pll.h
   Hs200.c
   LinkSim.c
 

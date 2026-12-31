@@ -29,6 +29,7 @@ APP = rb"fs0:\A05Handoff.efi -strobe"
 CMD21 = rb"fs0:\A05Handoff.efi -hs200"
 LINK = rb"fs0:\A05Handoff.efi -linksim"
 LINK_LINES = [b"A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1",
+              b"A05 SIM PLL DDR 49999993 LOW 37499995 FAST 149999978 STEPS 35 BACK 1",
               b"A05 SIM REJECT SWITCH DATA CLOCK CMD21 STROBE"]
 
 
@@ -200,7 +201,8 @@ def run_shell(fd, model, board, shape, directory):
                 if vm.poll() is None:
                     vm.terminate()
         yield dict(el=level, shape=shape, repetitions=2, disks=0, synthetic_tap=14,
-                   cmd21_tap=44, cmd21_edge=1, link_steps=31, link_faults=7)
+                   cmd21_tap=44, cmd21_edge=1, link_steps=31, link_faults=7,
+                   pll_link_steps=35, pll_link_faults=1)
 
 
 def main():

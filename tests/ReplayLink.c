@@ -6,6 +6,8 @@
 
 typedef struct {
   UINT32 Source, Start, Timeout, Fault, At, Byte;
+  UINT32 Pcw, PostCode, EntryDivisor;
+  UINT32 FastHz, LowHz, EntryHz;  // Independently calculated by the oracle.
 } INPUT;
 
 typedef struct {
@@ -14,10 +16,10 @@ typedef struct {
   UINT8 Page[A05_SIM_PAGE];
   UINT32 Mode, Hz, Width, Fast, Pending;
   UINT32 Steps, Cmd21, Strobe, Calls;
-  UINT32 Log[31][6];
+  UINT32 Log[35][6];
 } MODEL;
 
-_Static_assert(sizeof(INPUT) == 24, "Input vector");
+_Static_assert(sizeof(INPUT) == 48, "Input vector");
 
 static UINT32
 Fault(MODEL *m)
@@ -42,7 +44,7 @@ Step(VOID *context, const A05_SIM_REQUEST *request, A05_SIM_REPLY *reply)
   // A bad HS400 page followed by a second, fatal error during the return.
   if (m->Test.Fault == 12 && event == A05SimPage && m->Mode == A05SimHs400) f = 9;
   if (f == 12) f = 1;
-  if (m->Steps >= 31 || (m->Pending && event != A05SimHost)) abort();
+  if (m->Steps >= 35 || (m->Pending && event != A05SimHost)) abort();
   UINT32 *row = m->Log[m->Steps++];
   row[0] = event;
   row[1] = value;
@@ -74,7 +76,7 @@ Step(VOID *context, const A05_SIM_REQUEST *request, A05_SIM_REPLY *reply)
     m->Pending = 1;
     break;
   case A05SimWidth:
-    if (m->Card.HsTiming != 1 || m->Hz != m->Fast / 4) abort();
+    if (m->Card.HsTiming != 1 || m->Hz != m->Test.LowHz) abort();
     m->Width = value;
     m->Pending = 1;
     break;
@@ -144,8 +146,8 @@ static void
 Run(INPUT *a)
 {
   MODEL m = {0};
-  A05_SIM_MODEL ops = { Step, Tune, Ds, &m };
-  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, 0x12814 };
+  A05_SIM_MODEL ops = { Step, Tune, Ds, &m, a->EntryDivisor };
+  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, 0x12814, a->Pcw, a->PostCode };
   A05_HS200_PAD pad = { 0xacf05001, 0x80000003, 0 };
   A05_SIM_RESULT out;
   BOOLEAN restored = TRUE;
@@ -154,8 +156,8 @@ Run(INPUT *a)
   m.Test = *a;
   m.Mode = a->Start;
   m.Width = a->Start == A05SimSdr ? 2 : 6;
-  m.Fast = a->Source / (a->Source <= 400000000 ? 2 : 4);
-  m.Hz = m.Fast / 4;
+  m.Fast = a->FastHz;
+  m.Hz = a->EntryHz;
   ref.ExtCsdRev = 8;
   ref.HsTiming = 1;
   ref.DeviceType = 0x57;
@@ -192,7 +194,8 @@ Run(INPUT *a)
   if (status != EFI_SUCCESS) {
     for (size_t i = 0; i < sizeof(out); ++i) if (((UINT8 *)&out)[i]) abort();
   }
-  if (restored && (m.Mode != a->Start || m.Card.HsTiming != 1 || m.Hz != m.Fast / 4 ||
+  if (status == EFI_SUCCESS && (out.EntryHz != a->EntryHz || out.LowHz != a->LowHz)) abort();
+  if (restored && (m.Mode != a->Start || m.Card.HsTiming != 1 || m.Hz != a->EntryHz ||
                    m.Width != (a->Start == A05SimSdr ? 2U : 6U) || m.Pending ||
                    memcmp(reference, m.Page, sizeof(m.Page)) || memcmp(&m.Card, &ref, sizeof(ref)))) abort();
   printf("%llu %u %u %u %u %u %u %u %u %u %u", (unsigned long long)status,

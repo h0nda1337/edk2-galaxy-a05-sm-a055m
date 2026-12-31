@@ -53,15 +53,18 @@ typedef struct {
   A05_CMD21_PROBE   Cmd21;
   A05_STROBE_PROBE  Ext;
   VOID              *Context;
+  UINT32            EntryDivisor;  // DDR /8 or /12 with PCW, zero for fixed Hz.
 } A05_SIM_MODEL;
 
 typedef struct {
+  UINT32            EntryHz;
   UINT32            LowHz;
   A05_HS200_RESULT  Hs200;
   A05_STROBE        Hs400;
 } A05_SIM_RESULT;
 
-// Start from a known 8-bit HS link at one quarter of the planned fast clock.
+// The fixed-Hz fixture starts at one quarter of the fast clock. The PLL
+// fixture starts in DDR at its own rate and must return to that rate.
 // A lost acknowledgement or uncertain host/card state ends the simulation
 // immediately. Only the final comparison and status can confirm the return.
 // ReferencePage is private test data. This interface has no LBA or write I/O.

@@ -61,7 +61,7 @@ static void
 Run (MODEL *m)
 {
   INPUT *a = &m->Test;
-  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, a->Top };
+  A05_HS400_LINK link = { a->Source, 1800000, 700000, 8, a->Top, 0, 0 };
   A05_STROBE out;
   EMMC_EXT_CSD ref;
   const UINT32 sectors = 122142720;
