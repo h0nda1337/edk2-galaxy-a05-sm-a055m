@@ -1,0 +1,59 @@
+{
+  "hardware_test": false,
+  "base_commit": "9e7a4a1c6ae1855bb53ea0b64a195e841fc537b9",
+  "qemu": "10.0.13",
+  "guest": "Windows 11 Pro ARM64 24H2 26100.4349 es-MX",
+  "date_utc": "2026-12-31",
+  "compact_disk": {
+    "sector_bytes": 512,
+    "sectors": 122142720,
+    "ntfs_first_lba": 567296,
+    "ntfs_sectors": 50331648,
+    "guard_bytes": 36475764736,
+    "guard_overlay_bytes": 0
+  },
+  "usb_control": {
+    "country_screen_seconds": 3210.9,
+    "cluster_bytes": 4096,
+    "clusters": 6291455,
+    "before_allocated_clusters": 1847408,
+    "after_shutdown_allocated_clusters": 2381089
+  },
+  "msdc_only": {
+    "firmware_bytes": 52619264,
+    "ntfs_bytes": 46602240,
+    "exit_boot_services": true,
+    "bugcheck": "0x7B"
+  },
+  "msdc_then_usb": {
+    "drives": 1,
+    "boots": 2,
+    "country_screen_seconds": 2807.2,
+    "first_usb_sample_after_second_handoff": {
+      "reads": 2473211904,
+      "writes": 1908623872
+    },
+    "usb_at_country_screen": {
+      "reads": 4079147520,
+      "writes": 2210334208
+    },
+    "firmware_events": [
+      "NTFS at 567296 Success",
+      "\\EFI\\Microsoft\\Boot\\BCD 16384",
+      "StartImage Windows Boot Manager ARM64",
+      "PIO HEX TOTAL CMD17 CMD18 BYTES REJECTS NTFS-SECTORS 000004DE 000000B7 00000426 0322E800 00000000 0001638C",
+      "EXIT BOOT SERVICES",
+      "NTFS at 567296 Success",
+      "\\EFI\\Microsoft\\Boot\\BCD 24576",
+      "StartImage Windows Boot Manager ARM64",
+      "PIO HEX TOTAL CMD17 CMD18 BYTES REJECTS NTFS-SECTORS 0000048F 0000009F 000003EF 02FCB000 00000000 00014FF0",
+      "EXIT BOOT SERVICES"
+    ],
+    "qemu_events": [
+      "epoch 1 USB read 0 written 0",
+      "EBS epoch 1 PIO 52619264 NTFS 46602240 USB during EFI read 0 written 0",
+      "epoch 2 USB read 2473211904 written 1908623872",
+      "EBS epoch 2 PIO 50114560 NTFS 44032000 USB during EFI read 0 written 0"
+    ]
+  }
+}
