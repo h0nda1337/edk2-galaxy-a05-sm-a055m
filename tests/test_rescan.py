@@ -113,6 +113,75 @@ class Rescan(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse(lines)
 
+    def test_physical_r43(self):
+        def report(name):
+            return json.loads((ROOT / "docs/results" / (name + ".json")).read_bytes())
+
+        run = report("a05-rescan-hardware")
+        panel = report("a05-rescan-panel")
+        self.assertEqual(panel["lines"], run["panel"])
+        self.assertEqual(run["firmware_sha256"], report("emmc-rescan-code")["fd_sha256"])
+        self.assertEqual(run["restore"]["boot_sha256"], report("a05-tail-hardware")["restore"]["boot_sha256"])
+        self.assertEqual((run["restore"]["exit_code"], run["restore"]["bytes"]), (0, 33554432))
+        self.assertFalse(run["restore"]["partition_readback"])
+        self.assertEqual(panel["optical_check"]["glyphs"], sum(map(len, run["panel"])))
+        self.assertGreaterEqual(min(panel["optical_check"]["minimum_score_gaps"]), 10000)
+        self.assertEqual(panel["grid"]["method"], "font-spread-v1")
+        decoded = parse(panel["lines"])
+        self.assertEqual(decoded, run["observed"])
+        self.assertEqual((decoded["last_step"], decoded["detail"]), (43, "STABLE CRC"))
+        self.assertTrue(all(decoded[key] for key in (
+            "secondary_header_repeated", "primary_repeated", "host_restored",
+            "reference_before", "reference_after", "independent_crc_check", "identical_on_three_reads")))
+        self.assertEqual(decoded["crc_matches"], [False]*3)
+        self.assertFalse(decoded["full_handoff"] or decoded["card_write_commands"])
+        self.assertIsNone(run["measured_read_metrics"])
+        self.assertIsNone(run["measured_write_metrics"])
+        derivation = run["derived_from_control_flow"]
+        self.assertEqual(len(derivation["reader_steps"]), 43)
+        self.assertEqual(derivation["reader_steps"][7:39],
+                         [f"CMD17 LBA {n}" for n in range(fx.N-2, fx.N-34, -1)])
+        stats = decoded["first_image"]
+        self.assertEqual(stats["identical_slots"], stats["used_primary_slots"])
+        self.assertEqual(stats["identical_ranges"], 50)
+        self.assertEqual(stats["primary_at_sector"], 1)
+        self.assertEqual(stats["crc_hypotheses"], [])
+        self.assertEqual(stats["nonzero_chunks"] - stats["identical_slots"], 1)
+        self.assertEqual(derivation["same_primary_prefix_bytes"], 55*128)
+        self.assertEqual(derivation["nonzero_groups_outside_prefix"], [stats["last_nonzero_chunk"]])
+        self.assertEqual(stats["last_nonzero_chunk"], 56)
+        self.assertIsNone(derivation["validated_secondary_partitions"])
+        for old, new in (("N51", "N50"), ("Z18", "Z17"), ("T56", "T48")):
+            with self.subTest(field=old), self.assertRaises(ValueError):
+                parse([s.replace(old, new) for s in panel["lines"]])
+
+    def test_undeclared_bytes_not_deducible_from_p18(self):
+        # Both layouts yield the same panel. Do not infer a repair or a
+        # partition from slot 56. This synthetic model does not read the card.
+        observation = json.loads((ROOT / "docs/results/a05-rescan-panel.json").read_bytes())
+        for in_both in (False, True):
+            disk = fx.model("s18-pad", True)
+            extra = 56*128 - 1
+            disk[-512-fx.TABLE+extra] = 1
+            if in_both:
+                disk[1024+extra] = 1
+            header = disk[-512:]
+            header[88] ^= 1
+            fx.p16.checksum(header)
+            disk[-512:] = header
+            self.assertEqual(disk[1024:1024+fx.TABLE] == disk[-512-fx.TABLE:-512], in_both)
+            self.assertEqual(fx.panel("s18-stale", True, disk), observation["lines"])
+
+    def test_blurred_font_ranks_before_reading_labels(self):
+        from check_panel_blur import POINTS, identify, models
+
+        for char in ("8", "B", "O", "0", "S", "5", " "):
+            self.assertEqual(identify([models(43, 79)[char]])[0], char)
+        with self.assertRaises(ValueError):
+            identify([[255]*len(POINTS)])
+        with self.assertRaises(ValueError):
+            identify([models(43, 79)[ch] for ch in ("B", "8")])
+
     def test_published_evidence(self):
         data = summary()
         self.assertFalse(data["hardware_test"])

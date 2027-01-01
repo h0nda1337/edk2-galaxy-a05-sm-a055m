@@ -4,6 +4,32 @@
 
 El perfil `emmc-rescan` compara los 16 KiB completos tres veces. Conserva la comprobación estricta de las dos GPT. Las posiciones de lectura están fijadas en [Reopen.c](../A05Pkg/Drivers/A05Dxe/Reopen.c). [Rescan.c](../A05Pkg/Drivers/A05Dxe/Rescan.c) solo examina bytes en RAM. Ninguna entrada del respaldo se usa para decidir qué sector leer.
 
+## Resultado en el A05 físico
+
+El 1 de enero de 2027 a las 07:02 UTC, el SM-A055M ejecutó una vez el FD RELEASE de P18. La [transcripción de la pantalla](results/a05-rescan-panel.json) y el [registro físico](results/a05-rescan-hardware.json) se publican sin la foto ni los identificadores del dispositivo.
+
+```text
+A05P18 STOP R43 F0 BACK1 DATA1 H0B0
+C0 M0 S0 X1 P1 D1 K1 I0 J0
+Z18 V0 N51 B1 T56 U50 E50 R50 A7 O1 Y00
+STABLE CRC
+```
+
+**Las tres lecturas de 16 KiB coinciden byte por byte, pero las tres fallan el CRC declarado por la cabecera de respaldo.** Las dos implementaciones de CRC coinciden entre sí. Ninguna de las ocho variantes de tamaño y relleno explica el valor declarado. Las lecturas de ambas cabeceras, de la matriz primaria y de la muestra de 64 KiB fueron estables. El lector alcanzó R43 sin fallos de transferencia y DXE restauró los campos del controlador que había modificado.
+
+La copia de respaldo comienza con los 7040 bytes declarados por la primaria. Coinciden las 50 entradas usadas y sus rangos, incluidos `boot`, `super` y `userdata`. Hay 51 grupos de 128 bytes con algún byte distinto de cero, el último en la posición 56. Por tanto, el único grupo adicional está en los bytes 7040–7167 de la matriz de respaldo, al final del sector 14. Los últimos 18 sectores están a cero.
+
+La comparación de R42 comprueba la primaria contra su lectura anterior. P18 no muestra si el grupo 56 coincide con esos bytes de la primaria cuando el CRC secundario falla. Una [prueba sintética](../tests/test_rescan.py) reproduce las cuatro líneas tanto con ese grupo presente en ambas matrices como con el grupo presente solo en el respaldo. Tampoco se conoce su contenido. No se puede deducir de esta observación que exista otra partición.
+
+La discrepancia de las cabeceras sigue presente. La prueba mantuvo cerrada la entrega del disco y no reparó tablas, ejecutó Windows ni produjo nuevas cifras de rendimiento. Samloader 2.2.0 registró la transferencia completa de los 33554432 bytes del `boot` original, salida 0 y la orden de reinicio a las 07:05 UTC. No se releyó la partición. El regreso a One UI sigue pendiente de confirmación.
+
+Para decodificar el resultado basta con el JSON. La segunda orden permite a quien conserve el original repetir la verificación óptica con Pillow. La cuadrícula se calibró con la foto y la transcripción manual. Se comparan los 40 signos de la fuente DXE en 187 posiciones por signo y 25 desplazamientos posibles, con cinco supuestos de desenfoque. Los 110 caracteres coinciden en los cinco casos. Esta es una comprobación de coherencia de una sola captura.
+
+```sh
+python3 tools/check_emmc_rescan.py docs/results/a05-rescan-panel.json
+python3 tools/check_emmc_rescan.py docs/results/a05-rescan-panel.json --photo "$PHOTO"
+```
+
 ## Secuencia de lectura
 
 Tras validar la primaria, las referencias de fábrica y la retirada de DMA, DXE transfiere el control al lector PIO que comparte con el adaptador de laboratorio ARM64. El ensayo mantiene la frecuencia heredada y el área de usuario seleccionada. La prueba termina en DXE sin ejecutar Windows, publicar unidades, modificar la GPT ni medir el rendimiento. El perfil carece de comandos de escritura en la tarjeta. Instalar temporalmente la imagen de diagnóstico y restaurar el arranque original son dos operaciones independientes sobre `boot`.

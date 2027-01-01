@@ -62,6 +62,15 @@ def parse(lines):
                 a <= 7 and a.bit_count() <= r and 3-a.bit_count() <= u-r and
                 o <= (19 if h & 32 else 1), "Inconsistent anchors or slot counts")
         require(o != 1 or (e == r == u and a == 7), "Bad prefix claim")
+        if n:
+            require(32 - z <= (t-1)//4 - (b-1)//4 + 1, "Too many occupied sectors")
+            # The first/last nonzero group outside an exact copy cannot be
+            # one of the used entries in that copy.
+            if o:
+                start = (o - 1)*4 + 1
+                end = start + (55 if h & 32 else 128) - 1
+                require(n >= u + int(b < start) + int(t > end) and
+                        max(start, b) + u - 1 <= min(end, t), "Invalid primary copy extent")
         if z == 32 or v == 32:
             require(not (o or e or r or a) and bool(c & 1) == bool(y & (64 if z == 32 else 128)),
                     "Inconsistent uniform array")
@@ -102,7 +111,12 @@ def main():
         info = parse(lines)
         if args.photo:
             source = json.loads(args.transcript.read_text(encoding="utf-8-sig"))
-            info["optical_check"] = confirm(args.photo, source["grid"], lines)
+            method = source["grid"].get("method", "cell-centres")
+            require(method in ("cell-centres", "font-spread-v1"), "Unknown sampling method")
+            reader = confirm
+            if method == "font-spread-v1":
+                from check_panel_blur import check as reader
+            info["optical_check"] = reader(args.photo, source["grid"], lines)
             require(info["optical_check"] == source["optical_check"], "Photograph sample totals changed")
     except (ImportError, OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
         cli.error(str(exc))
