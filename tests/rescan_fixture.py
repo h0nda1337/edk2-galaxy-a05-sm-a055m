@@ -145,7 +145,7 @@ def require(ok, detail):
 
 
 def check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads, rejected,
-          *, dense=False, disk=None):
+          *, dense=False, disk=None, scsi=False):
     if rejected or case in EARLY:
         p16.check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads, rejected)
         return
@@ -155,6 +155,10 @@ def check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads, 
     require(case in PASS or case in STOP, case)
     stage, _, reason = STOP.get(case, (43, 0, "READ ONLY"))
     want = panel(case, dense, disk)
+    if scsi:
+        # Independently count the early READ(10) and the closing READ(16).
+        verified = int(stage >= 5) + int(stage == 43 and reason not in ("PIO TRANSFER", "SAMPLE CHANGED"))
+        want[0] = want[0].replace("A05P18", "A05QS1") + f" CDB{verified}"
     require(lines == want, (case, want, lines))
     require(magic == 0xa0550001 and not bad and first == 0x02200199 and not gates, counters)
     require(on == 1 and polls > 0 and writes > 0, clock)

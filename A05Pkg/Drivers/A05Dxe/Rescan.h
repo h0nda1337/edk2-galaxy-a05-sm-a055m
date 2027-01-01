@@ -33,6 +33,13 @@ A05RescanResult (
   IN OUT A05_CARD  *Card
   );
 
+#ifdef A05_QEMU_SCSI
+UINT32
+A05VerifiedScsiReads (
+  VOID
+  );
+#endif
+
 VOID
 A05RescanShow (
   IN CONST A05_CARD  *Card,

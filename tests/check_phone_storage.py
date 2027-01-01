@@ -127,6 +127,9 @@ PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 10
 
 
 def matrix(profile):
+    if profile == "qemu-scsi":
+        passed, stopped, rejected = matrix("emmc-rescan")
+        return passed, stopped, rejected + ("missing-scsi-tag", "valued-scsi-tag")
     if profile == "emmc-rescan":
         return rescan.PASS, rescan.STOP | rescan.EARLY, DT_ERRORS + DMA_DT_ERRORS + obs.PLL_DT
     if profile == "emmc-tail":
@@ -612,6 +615,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     handoff = getattr(args, "reopen", False)
     audit = getattr(args, "tail", False)
     scan = getattr(args, "rescan", False)
+    scsi = getattr(args, "scsi", False)
     handoff_model = rescan if scan else tail if audit else reopen
     if handoff:
         table = handoff_model.medium(table, case)
@@ -620,6 +624,8 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     env.pop("A05_TEST_RESCAN", None)
     if scan:
         env["A05_TEST_RESCAN"] = "1"
+    if scsi and case in ("missing-scsi-tag", "valued-scsi-tag"):
+        env["A05_TEST_CARD"] = "ok"
     env.pop("A05_TEST_TAIL", None)
     if audit:
         env["A05_TEST_TAIL"] = "1"
@@ -660,6 +666,9 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
         env["A05_TEST_SAMPLE"] = str(folder / "sample.bin")
     tree = folder / "test.dtb"
     make_fixture(args.dtb or machine, tree)
+    if scsi and case != "missing-scsi-tag":
+        value = ["1"] if case == "valued-scsi-tag" else []
+        subprocess.run(["fdtput", "-t", "x", tree, "/", "a05,qemu-scsi-test", *value], check=True)
     fixture_errors(tree, case)
     endpoint = folder / f"s-{case}-{level}"
     trace = endpoint.with_suffix(".log")
@@ -700,7 +709,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     side = [read_word(DEVICE + 0xf90 + 4*i) for i in range(3)]
                     extra = {"dense": True} if audit and pit_replay is not None else {}
                     if scan:
-                        extra["disk"] = table
+                        extra.update(disk=table, scsi=scsi)
                     handoff_model.check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads,
                                         case in args.rejected, **extra)
                 else:
@@ -770,7 +779,8 @@ def main():
                                     tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP) +
                                     tuple(PAIR_STOP) + obs.PASS + tuple(obs.STOP) + reopen.PASS +
                                     tuple(reopen.STOP) + tuple(reopen.EARLY) + tail.PASS + tuple(tail.STOP) +
-                                    rescan.PASS + tuple(rescan.STOP) + obs.PLL_DT))
+                                    rescan.PASS + tuple(rescan.STOP) + obs.PLL_DT +
+                                    ("missing-scsi-tag", "valued-scsi-tag")))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
@@ -781,12 +791,12 @@ def main():
     parser.add_argument("--pair-delay", type=int, default=0,
                         help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 17")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 18 and qemu-scsi")
     parser.add_argument("--capture", type=Path)
-    parser.add_argument("--tail-pit", type=Path, help="P17 and P18, additional dense-layout matrix from the factory PIT")
+    parser.add_argument("--tail-pit", type=Path, help="P17, P18 and qemu-scsi, additional dense-layout matrix from the factory PIT")
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
     profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system",
-                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail", "emmc-rescan")
+                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail", "emmc-rescan", "qemu-scsi")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -802,11 +812,12 @@ def main():
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
     args.overlap = info.profile == "qemu-overlap"
-    args.rescan = info.profile == "emmc-rescan"
+    args.scsi = info.profile == "qemu-scsi"
+    args.rescan = info.profile == "emmc-rescan" or args.scsi
     args.tail = info.profile == "emmc-tail" or args.rescan
     args.reopen = info.profile == "emmc-reopen" or args.tail
     if args.tail_pit and (not args.tail or args.case or args.capture or not args.report):
-        parser.error("--tail-pit requires emmc-tail or emmc-rescan, --report and no --case or --capture")
+        parser.error("--tail-pit requires emmc-tail, emmc-rescan or qemu-scsi, --report and no --case or --capture")
     if args.reopen and args.icount:
         parser.error("Handoff profiles have no timed rounds")
     args.pll = info.profile == "emmc-pll" or args.reopen
@@ -815,10 +826,10 @@ def main():
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen/emmc-tail/emmc-rescan, except for --case sample-absent")
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen/emmc-tail/emmc-rescan/qemu-scsi, except for --case sample-absent")
     if args.guest_counter_hz is not None and (
             not args.observe or args.case != "ok" or not 10**6 <= args.guest_counter_hz <= 10**9):
-        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll, emmc-reopen, emmc-tail or emmc-rescan, --case ok and 1 MHz..1 GHz")
+        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll, emmc-reopen, emmc-tail, emmc-rescan or qemu-scsi, --case ok and 1 MHz..1 GHz")
     if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)
@@ -826,6 +837,8 @@ def main():
                               "," in str(args.cache_plugin.resolve())):
         parser.error("Use --cache-plugin with a verified DMA profile and --case ok, with a comma-free path")
     args.gpt9 = info.profile == "emmc-gpt" or args.verify
+    if args.icount and args.reopen:
+        parser.error("Reopen diagnostics do not measure throughput")
     if args.icount and (not args.gpt9 or args.case != "ok" or not args.report or args.capture):
         parser.error("--icount needs --case ok and --report with a three-round profile, without --capture")
     args.clock = info.profile == "emmc-clock" or args.gpt9

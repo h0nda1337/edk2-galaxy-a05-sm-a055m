@@ -11,7 +11,7 @@ from summarize_reopen import main, summarize_handoff
 PROFILE = "emmc-rescan"
 
 
-def check(row, *, dense=False):
+def check(row, *, dense=False, scsi=False):
     case, lines = row["case"], row["panel"]
     require(row["level"] in (1, 2), "Unexpected CPU level")
     rejected = row["result"] == "reject"
@@ -25,8 +25,12 @@ def check(row, *, dense=False):
     dma = [row["dma_starts"], row["dma_stops"], *row["dma_state"]]
     side = [row["reader_commands"], row["tuning_reads"], row["handed"]]
     fixture.check(case, row["level"], lines, counters, dma, row["clock"], side,
-                  row["clock_path_mask"], row["pll_reads"], rejected, dense=dense)
+                  row["clock_path_mask"], row["pll_reads"], rejected, dense=dense, scsi=scsi)
     if not rejected and case not in fixture.EARLY:
+        # Check the QS1 tag and CDB count above before reusing the P18 grammar.
+        # Never teach the physical panel parser to accept a QEMU-only panel.
+        if scsi:
+            lines = [lines[0].split(" CDB")[0].replace("A05QS1", "A05P18"), *lines[1:]]
         result = parse(lines)
         require(result["full_handoff"] == (case in fixture.PASS) and
                 result["last_step"] == row["reader_commands"], "Unexpected final panel")

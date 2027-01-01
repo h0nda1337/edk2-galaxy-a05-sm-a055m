@@ -48,7 +48,9 @@ ObservePll (
   return TRUE;
 }
 
-#ifdef A05_MSDC_RESCAN
+#ifdef A05_QEMU_SCSI
+#define OBSERVE_TAG  "A05QS1"
+#elif defined (A05_MSDC_RESCAN)
 #define OBSERVE_TAG  "A05P18"
 #elif defined (A05_MSDC_TAIL)
 #define OBSERVE_TAG  "A05P17"

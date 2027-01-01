@@ -46,6 +46,8 @@ En [las trazas de One UI](docs/tiempos-bloque.md), cada operación de 1 MiB prod
 
 ## Resultados en el emulador
 
+**[QS1 verifica el lector PIO del A05 con el decodificador SCSI de Windows en QEMU](docs/lectura-scsi.md).** READ(10) y READ(16) recuperaron los mismos 64 KiB antes y después de releer la GPT. [978 ejecuciones de laboratorio](docs/results/qemu-scsi-window.json).
+
 **[Windows 11 ARM64 llegó a la selección de país desde una instalación limpia en QEMU](docs/controlador-windows.md).** El miniport continuó usando NTFS después de UEFI y superó el primer reinicio con MSDC como único almacenamiento. En intentos anteriores hubo una pantalla azul y una parada por temporizador. [Contadores](docs/results/qemu-windows-msdc.json) · [Prueba sin Windows](docs/placa-windows-qemu.md) · [Control por USB](docs/windows-arm64.md). El arranque físico en el A05 sigue pendiente.
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.

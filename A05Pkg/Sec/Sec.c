@@ -206,6 +206,13 @@ A05SelectPool (
     return 0;
   }
 
+#ifdef A05_QEMU_SCSI
+  // This profile is confined to an explicitly marked QEMU test fixture.
+  // Reject the ordinary LK tree before building the device memory map.
+  if ((FdtGetProp (Fdt, 0, "a05,qemu-scsi-test", &Length) == NULL) || (Length != 0)) {
+    return 0;
+  }
+#endif
   Compatible = FdtGetProp (Fdt, 0, "compatible", &Length);
   if ((Compatible == NULL) || (Length <= 0) ||
       (FdtStringListContains (Compatible, Length, "mediatek,MT6768") != 1)) {

@@ -247,8 +247,15 @@ A05RescanShow (
 
   Passed = (Stage == 43) && !Fault && DataMatch && Scan.Confirmed &&
            (Card->Failure == NULL) && Card->Restored && !Card->Quarantine;
+#ifdef A05_QEMU_SCSI
+  Passed = Passed && (A05VerifiedScsiReads () == 2);
+  AsciiSPrint (Line, sizeof (Line), "A05QS1 %a R%u F%u BACK%u DATA%u H%03X CDB%u",
+               Passed ? "OK" : "STOP", Stage, Fault, (UINT32)Card->Restored, (UINT32)DataMatch, Fields,
+               A05VerifiedScsiReads ());
+#else
   AsciiSPrint (Line, sizeof (Line), "A05P18 %a R%u F%u BACK%u DATA%u H%03X",
                Passed ? "OK" : "STOP", Stage, Fault, (UINT32)Card->Restored, (UINT32)DataMatch, Fields);
+#endif
   A05Show (0, Line);
   AsciiSPrint (Line, sizeof (Line), "C%u M%u S%u X%u P%u D%u K%u I%u J%u",
                Scan.Checks, Scan.Multi, Scan.Single, (UINT32)(Stage > 40), (UINT32)(Stage > 42),

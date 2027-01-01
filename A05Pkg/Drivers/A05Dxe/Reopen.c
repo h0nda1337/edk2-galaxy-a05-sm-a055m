@@ -16,6 +16,9 @@
 #include "Tail.h"
 #ifdef A05_MSDC_RESCAN
 #include "Rescan.h"
+#ifdef A05_QEMU_SCSI
+#include "ScsiWindow.h"
+#endif
 #endif
 #define SAMPLE_STEP  4
 #else
@@ -294,6 +297,50 @@ Receive (
   return TRUE;
 }
 
+#ifdef A05_QEMU_SCSI
+// Separate the decoder's destination from the controller's staging buffer.
+STATIC A05_WINDOW  Probe;
+STATIC_ASSERT (A05_PROBE_LBA == WINDOW_LBA, "Different sample locations");
+
+UINT32
+A05VerifiedScsiReads (
+  VOID
+  )
+{
+  return Probe.verified;
+}
+
+STATIC
+int
+FetchWindow (
+  A05_PIO_READER  *Reader,
+  A05_U32         Step,
+  A05_U32         Start,
+  A05_U32         Count
+  )
+{
+  return Receive (Reader, Step, Start, Count);
+}
+
+STATIC
+BOOLEAN
+CheckScsi (
+  IN OUT A05_CARD        *Card,
+  IN OUT A05_PIO_READER  *Reader,
+  IN UINT32              Step,
+  IN CONST UINT8         *Snapshot
+  )
+{
+  if (!A05CheckWindow (&Probe, Reader, Snapshot, Step, FetchWindow)) {
+    if (Card->Failure == NULL) {
+      return Reject (Card, Probe.mismatch ? "SAMPLE CHANGED" : "SCSI PROBE");
+    }
+    return FALSE;
+  }
+  return TRUE;
+}
+#endif
+
 #ifdef A05_MSDC_RESCAN
 STATIC
 VOID
@@ -376,7 +423,11 @@ Rescan (
     return Reject (Card, "ARRAY CHANGED");
   }
   Poison (Data, Snapshot, A05_MAX_BYTES);
+#ifdef A05_QEMU_SCSI
+  if (!CheckScsi (Card, Reader, 43, Snapshot)) {
+#else
   if (!Receive (Reader, 43, WINDOW_LBA, A05_MAX_SECTORS)) {
+#endif
     return FALSE;
   }
   if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
@@ -592,7 +643,11 @@ A05Reopen (
   for (Index = 0; Index < A05_MAX_BYTES; Index++) {
     Data[Index] = (UINT8)~Snapshot[Index];
   }
+#ifdef A05_QEMU_SCSI
+  if (!CheckScsi (Card, Reader, SAMPLE_STEP, Snapshot)) {
+#else
   if (!Receive (Reader, SAMPLE_STEP, WINDOW_LBA, A05_MAX_SECTORS)) {
+#endif
     return FALSE;
   }
   if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
@@ -630,6 +685,9 @@ A05ShowReopen (
   if (Report.Level != 0) {
     A05TailShow (Card, (CONST UINT8 *)Primary, Report.Stage, Report.Fault, Report.DataMatch);
   }
+#ifdef A05_QEMU_SCSI
+  ZeroMem (&Probe, sizeof (Probe));
+#endif
   ZeroMem (Primary, sizeof (Primary));
   return Report.Level != 0;
 #else
