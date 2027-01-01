@@ -4,7 +4,9 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 **EDK II llegó a DXE en un SM-A055M real.** En el [ensayo físico del 30 de diciembre de 2026](docs/hardware.md) el panel mostró una franja de SEC, dos tras activar la MMU y cuatro del controlador `A05Dxe`. Se restauró el `boot` original y ADB confirmó el regreso a Android. El diagnóstico físico usa 64 MiB para DXE y se detiene ahí. [Mediciones de las franjas](docs/results/a05-dxe-bands.json) · [Identidad del código probado](docs/results/a05-dxe-code.json)
 
-**[P15 midió la eMMC del A05 por DMA](docs/hardware-emmc.md#p15-en-el-teléfono) el 31 de diciembre de 2026 UTC.** DXE validó la GPT, comparó 33 MiB antes de medir y verificó 99 MiB cronometrados. Se restauró `boot` y ADB confirmó el arranque de Android `A055MUBUGDZB2`.
+**[P16 retomó la eMMC física tras cerrar DMA](docs/reapertura-emmc.md).** El segundo lector verificó la GPT primaria y la cabecera de respaldo. La comparación de geometría se detuvo en `R4`. Se restauró el arranque original y ADB confirmó One UI. Este perfil no mide velocidad.
+
+**[P15 midió la eMMC del A05 por DMA](docs/hardware-emmc.md#p15-en-el-teléfono) el 31 de diciembre de 2026 UTC.** DXE validó la GPT primaria, comparó 33 MiB antes de medir y verificó 99 MiB cronometrados. Se restauró `boot` y ADB confirmó el arranque de Android `A055MUBUGDZB2`.
 
 | Lectura a QD1 | P15 (MB/s) | Meta de One UI (MB/s) | p50 / p95 de P15 (µs) | Cumple las tres metas |
 | --- | ---: | ---: | ---: | --- |

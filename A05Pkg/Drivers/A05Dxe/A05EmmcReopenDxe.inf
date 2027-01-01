@@ -1,0 +1,60 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = A05EmmcReopenDxe
+  FILE_GUID = 897277AE-63A0-4034-ACEE-9644ACB588D5
+  MODULE_TYPE = DXE_DRIVER
+  ENTRY_POINT = A05DxeEntry
+
+[Sources]
+  A05Dxe.c
+  ReadTest.h
+  ReadTest.c
+  Gpt.c
+  Verify.c
+  Reopen.c
+  Msdc.h
+  Msdc.c
+  MsdcDma.c
+  HostClock.c
+  Observe.c
+  Screen.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  A05Pkg/A05Pkg.dec
+
+[LibraryClasses]
+  A05DiagnosticLib
+  ArmLib
+  PcdLib
+  SerialPortLib
+  UefiDriverEntryPoint
+  BaseLib
+  BaseMemoryLib
+  HobLib
+  IoLib
+  CacheMaintenanceLib
+  TimerLib
+  PrintLib
+  MemoryAllocationLib
+
+[FeaturePcd]
+  gA05TokenSpaceGuid.PcdA05BootServices
+  gA05TokenSpaceGuid.PcdA05EmmcRead
+  gA05TokenSpaceGuid.PcdA05EmmcDma
+  gA05TokenSpaceGuid.PcdA05EmmcClock
+
+[Protocols]
+  gEfiCpuArchProtocolGuid
+  gEfiPcdProtocolGuid
+
+[Guids]
+  gA05DiagnosticFramebufferGuid
+  gA05ReopenRangeGuid
+  gA05MemoryInventoryGuid
+
+[Depex]
+  gEfiCpuArchProtocolGuid AND gEfiPcdProtocolGuid
+
+[BuildOptions]
+  GCC:*_*_AARCH64_CC_FLAGS = -DA05_EMMC_DIAGNOSTIC -DA05_MSDC_DMA -DA05_MSDC_CLOCK -DA05_MSDC_GPT -DA05_MSDC_VERIFY -DA05_MSDC_CRC -DA05_MSDC_SYSTEM -DA05_MSDC_OBSERVE -DA05_MSDC_PLL -DA05_MSDC_REOPEN

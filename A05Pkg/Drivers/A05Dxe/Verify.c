@@ -178,6 +178,16 @@ A05StageRow (
 }
 #endif
 
+#ifdef A05_MSDC_REOPEN
+CONST UINT8 *
+A05ReopenReference (
+  VOID
+  )
+{
+  return Snapshot;
+}
+#endif
+
 VOID
 A05ReleasePayload (
   VOID

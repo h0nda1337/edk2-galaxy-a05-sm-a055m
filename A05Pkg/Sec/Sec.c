@@ -48,7 +48,15 @@ STATIC_ASSERT (STACK_SIZE < POOL_SIZE, "SEC stack does not fit the pool");
 typedef struct {
   A05_MEMORY_RANGE      Display;
   A05_MEMORY_INVENTORY  Inventory;
+#ifdef A05_MSDC_REOPEN
+  // The shell and this diagnostic are mutually exclusive.
+  union {
+    A05_MEMORY_RANGE  Spare;
+    A05_DISPLAY_MODE  Mode;
+  };
+#else
   A05_DISPLAY_MODE      Mode;
+#endif
 } A05_HANDOFF;
 
 STATIC_ASSERT (sizeof (A05_HANDOFF) == 64, "Entry.S reserves one handoff");
@@ -124,6 +132,52 @@ CheckUart (
   return (Reg != NULL) && (Size == 4 * sizeof (UINT32)) && ((Reg[0] | Reg[2]) == 0) &&
          (Fdt32ToCpu (Reg[1]) == 0x11002000) && (Fdt32ToCpu (Reg[3]) == SIZE_4KB);
 }
+
+#ifdef A05_MSDC_REOPEN
+// Search only within the approved low window, below the selected DXE pool.
+// This is a size calculation on the live FDT. Do not map, allocate or probe
+// the reported range. Check the exclusions again for every candidate.
+STATIC
+VOID
+MeasureSpare (
+  IN OUT A05_MEMORY_RANGE         *Clipped,
+  IN UINTN                        Count,
+  IN CONST A05_MEMORY_LAYOUT      *Layout,
+  IN UINT64                       Ceiling,
+  OUT A05_MEMORY_RANGE            *Spare
+  )
+{
+  A05_MEMORY_RANGE  Candidate;
+  UINTN             Index;
+  UINTN             Used;
+  UINTN             Low;
+  UINTN             High;
+  UINTN             Mid;
+
+  ZeroMem (Spare, sizeof (*Spare));
+  Used = 0;
+  for (Index = 0; Index < Count; Index++) {
+    if (Clipped[Index].Base < Ceiling) {
+      Candidate = Clipped[Index];
+      Candidate.Size = MIN (Candidate.Size, Ceiling - Candidate.Base);
+      Clipped[Used++] = Candidate;
+    }
+  }
+  Low  = 0;
+  High = (UINTN)((Ceiling - LOW_START) / SIZE_1MB);
+  while (Low < High) {
+    Mid = Low + (High - Low + 1) / 2;
+    if (RETURN_ERROR (A05SelectEarlyMemory (
+                        Clipped, Used, Layout->Excluded, Layout->ExcludedCount,
+                        Mid * SIZE_1MB, &Candidate))) {
+      High = Mid - 1;
+    } else {
+      *Spare = Candidate;
+      Low = Mid;
+    }
+  }
+}
+#endif
 
 UINT64
 EFIAPI
@@ -301,6 +355,12 @@ A05SelectPool (
 
   Handoff->Inventory.PoolBase = Pool.Base;
   Handoff->Inventory.PoolSize = Pool.Size;
+#ifdef A05_MSDC_REOPEN
+  if (FeaturePcdGet (PcdA05LabShell) || !FeaturePcdGet (PcdA05EmmcRead)) {
+    return 0;
+  }
+  MeasureSpare (Clipped, Count, &Layout, Pool.Base, &Handoff->Spare);
+#endif
   if (A05ReadFramebuffer (Fdt, &Layout, &Handoff->Display)) {
     if (FeaturePcdGet (PcdA05LabShell) &&
         (!FeaturePcdGet (PcdA05LabRam) || !A05CheckMode (Fdt, &Handoff->Mode))) {
@@ -345,10 +405,17 @@ A05SecMain (
 
   PrePeiSetHobList (Hobs);
   ProcessLibraryConstructorList ();
+#ifdef A05_MSDC_REOPEN
+  if ((BuildGuidDataHob (&gA05ReopenRangeGuid, &Handoff->Spare, sizeof (Handoff->Spare)) == NULL) ||
+      (BuildGuidDataHob (&gA05MemoryInventoryGuid, &Handoff->Inventory, sizeof (Handoff->Inventory)) == NULL)) {
+    return;
+  }
+#else
   if (FeaturePcdGet (PcdA05BootServices) &&
       (BuildGuidDataHob (&gA05MemoryInventoryGuid, &Handoff->Inventory, sizeof (Handoff->Inventory)) == NULL)) {
     return;
   }
+#endif
 
   if (FeaturePcdGet (PcdA05LabShell) &&
       (BuildGuidDataHob (&gA05GopModeGuid, &Handoff->Mode, sizeof (Handoff->Mode)) == NULL)) {

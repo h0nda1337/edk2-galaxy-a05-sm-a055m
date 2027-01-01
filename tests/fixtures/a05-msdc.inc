@@ -18,7 +18,8 @@ typedef struct {
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
     bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
-    bool observe_test, pll_test;
+    bool observe_test, pll_test, reopen, handed;
+    uint32_t second, tuning_reads;
     uint32_t path_reads, pll_reads;
     uint32_t window, capacity;
     uint32_t initial_cfg, cfg_reads, clock_on, clock_off;
@@ -67,6 +68,39 @@ static uint32_t a05_window_word(A05Card *s, uint32_t pos)
     return value ^ (offset == s->flip_at);
 }
 
+/* The second adapter receives a selected PIO card only after all 417
+ * descriptor transfers ended, including register restoration. Its plan
+ * is checked separately from the primary workload. */
+static bool a05_retired(const A05Card *s)
+{
+    return s->reopen && s->starts == 417 && s->stops == 417 && s->requests == 802 &&
+           !s->dma_running && s->dma_ctrl == 0x3400 && s->dma_cfg == 0x2000 &&
+           s->dma_addr == 0x51234560;
+}
+
+static bool a05_next_read(A05Card *s, uint32_t cmd)
+{
+    uint32_t second = ++s->second;
+    uint32_t short_table = a05_case(s, "compact") ? 13 : 32;
+    if (!a05_retired(s) || s->cfg != 0x0220019b || s->reads != 808 + (second > 1 ? second - 2 : 0) ||
+        s->ext != (second == 1 ? 1 : 2)) {
+        return false;
+    }
+    if (second == 1) {
+        s->ext++;
+        return cmd == 8 && s->count == 1 && s->argument == 0;
+    }
+    s->reads++;
+    switch (second) {
+    case 2: return cmd == 17 && s->count == 1 && s->argument == 1;
+    case 3: return cmd == 18 && s->count == 32 && s->argument == 2;
+    case 4: return cmd == 17 && s->count == 1 && s->argument == 122142719;
+    case 5: return cmd == 18 && s->count == short_table && s->argument == 122142687;
+    case 6: return cmd == 18 && s->count == 128 && s->argument == 7563264;
+    default: return false;
+    }
+}
+
 static uint32_t a05_card_word(A05Card *s)
 {
     uint32_t pos = s->position, result = 0;
@@ -89,6 +123,13 @@ static uint32_t a05_card_word(A05Card *s)
                            a05_case(s, "large") ? 244277248 : 122142720; break;
         default: break;
         }
+    } else if (s->second == 4 || s->second == 5) {
+        /* Above 4 GiB, use the relocated fixture offset, never a byte LBA. */
+        if (pos < 36 * 512 || pos >= 69 * 512) {
+            a05_bad(s, 0x1c, pos);
+            return 0;
+        }
+        result = ldl_le_p(s->gpt + pos);
     } else if (pos < 34 * 512) {
         result = ldl_le_p(s->gpt + pos);
         if (s->observe_test && pos >= 512 && pos < 1024) {
@@ -117,6 +158,14 @@ static uint32_t a05_card_word(A05Card *s)
             result ^= 1;
         }
     }
+    if (s->second &&
+        ((s->second == 1 && pos == 212 && a05_case(s, "size-again")) ||
+         (s->second == 1 && pos == 184 && a05_case(s, "timing-again")) ||
+         (s->second == 2 && pos == 552 && a05_case(s, "changed-primary")) ||
+         (s->second == 3 && pos == 1112 && a05_case(s, "changed-array")) ||
+         (s->second == 6 && s->remain == 4 && a05_case(s, "changed-sample")))) {
+        result ^= s->second == 1 && pos == 184 ? 0x100 : 1;
+    }
     s->words++;
     s->position += 4;
     s->remain -= 4;
@@ -128,7 +177,7 @@ static uint32_t a05_card_word(A05Card *s)
         if (s->opcode == 18 && !a05_case(s, "missing-auto")) {
             s->irq |= 1 << 3;
         }
-        if (a05_case(s, "late-crc")) {
+        if (a05_case(s, "late-crc") || (s->second == 6 && a05_case(s, "pio-crc"))) {
             s->irq |= 1 << 15;
         }
     }
@@ -400,7 +449,7 @@ static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
         a05_bad(s, off, value);
         return;
     }
-    if (s->verify_test && s->stops == 1668 &&
+    if (s->verify_test && s->stops == (s->reopen ? 417 : 1668) &&
         ((off == 0x90 && a05_case(s, "restore-addr")) ||
          (off == 0x98 && a05_case(s, "restore-ctrl")) ||
          (off == 0x9c && a05_case(s, "restore-cfg")))) {
@@ -438,7 +487,7 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
             }
         }
         /* Three disjoint snapshots. No reads in a timed transaction. */
-        if (s->ext != 1 || s->active || s->dma_running || s->starts != s->stops) {
+        if (s->ext != (s->handed ? 2 : 1) || s->active || s->dma_running || s->starts != s->stops) {
             a05_bad(s, off, 0);
         }
         if (s->reads == 0 && !s->starts) {
@@ -451,7 +500,8 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
             if (off == 0x1094 && a05_case(s, "gate-before-dma")) {
                 raw ^= 4;
             }
-        } else if (s->requests == 2053 && s->starts == 1668) {
+        } else if ((s->requests == 2053 && s->starts == 1668) ||
+                   (s->second == 6 && a05_retired(s))) {
             bit = flag << 6;
             if (off == 0x10c8 && a05_case(s, "gate-after-dma")) {
                 raw ^= 0x200;
@@ -493,13 +543,13 @@ static uint64_t a05_pll_read(void *opaque, hwaddr off, unsigned size)
 {
     A05Card *s = opaque;
     uint32_t i = s->pll_reads;
-    uint32_t word = 0x020f6276;
+    uint32_t word = s->reopen ? 0x020ec4ec : 0x020f6276;
     bool before = i == 2 || i == 3;
     bool after = i == 4 || i == 5;
     if (i >= 6 || s->path_reads != (after ? 511 : before ? 63 : 7) ||
-        s->ext != 1 || s->active || s->dma_running || s->starts != s->stops ||
-        s->starts != (after ? 1668 : 0) ||
-        s->requests != (after ? 2053 : before ? 385 : 0) ||
+        s->ext != (s->handed ? 2 : 1) || s->active || s->dma_running || s->starts != s->stops ||
+        s->starts != (after ? (s->reopen ? 417 : 1668) : 0) ||
+        s->requests != (after ? (s->reopen ? 802 : 2053) : before ? 385 : 0) ||
         off != ((i & 1) ? 0x320 : 0x340)) {
         a05_bad(s, off, i);
         return 0;
@@ -573,6 +623,14 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
             }
         }
         return s->cfg;
+    case 0x04: case 0xb0: case 0xb4: case 0xb8:
+        if (!a05_retired(s) || s->active || s->tuning_reads >= 12 ||
+            off != (s->tuning_reads % 4 ? 0xac + 4 * (s->tuning_reads % 4) : 4)) {
+            a05_bad(s, off, 0);
+        }
+        ++s->tuning_reads;
+        return (0xa5000000U | off) ^ ((s->second == 6 && a05_case(s, "patch-change")) ||
+                (s->handed && a05_case(s, "io-change")));
     case 0x08: return a05_case(s, "dat0-low") ? 0x01fe0000 : 0x01ff0000;
     case 0x0c:
         if (s->hold_completion) {
@@ -589,12 +647,16 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
             s->hold_completion = false;
         }
         return s->irq;
-    case 0x10: return a05_case(s, "queue-on") ? 1 << 28 : 0;
+    case 0x10:
+        if (s->tuning_reads && a05_case(s, "irq-again")) {
+            return 0x100;
+        }
+        return a05_case(s, "queue-on") ? 1 << 28 : 0;
     case 0x14:
         if (a05_case(s, "dirty")) {
             return 0x10000;
         }
-        if (a05_case(s, "oversized-fifo") && s->remain) {
+        if ((a05_case(s, "oversized-fifo") || (s->second == 2 && a05_case(s, "pio-fifo"))) && s->remain) {
             return 129;
         }
         if (a05_case(s, "stall") || (a05_case(s, "short") && s->remain <= 128)) {
@@ -602,11 +664,16 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
         }
         return MIN(s->remain, a05_case(s, "partial") ? 32U : 128U);
     case 0x1c: return a05_card_word(s);
-    case 0x30: return a05_case(s, "narrow") ? 0x01010000 : 0x01020000;
+    case 0x30:
+        if (s->handed && a05_case(s, "bus-change")) {
+            return 0x02020000;
+        }
+        return a05_case(s, "narrow") ? 0x01010000 : 0x01020000;
     case 0x3c: return (a05_case(s, "busy") || s->active) ? 1 : 0;
-    case 0x40: return s->response;
+    case 0x40: return s->second == 1 && a05_case(s, "pio-r1") ? 0x80000900 : s->response;
     case 0x50: return s->count;
-    case 0x80: return a05_case(s, "auto-error") ? 0x80000900 :
+    case 0x80: return (s->second == 3 && a05_case(s, "pio-auto")) ? 0x800 :
+                      a05_case(s, "auto-error") ? 0x80000900 :
                       a05_case(s, "auto-zero") ? 0 : 0x900;
     case 0x8c: return a05_case(s, "dma-high") ? 1 : 0;
     case 0x90: return (a05_case(s, "dma-address") || (s->starts == 419 &&
@@ -651,6 +718,9 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
     case 0xf84: return s->second_max;
     case 0xf88: return s->path_reads;
     case 0xf8c: return s->pll_reads;
+    case 0xf90: return s->second;
+    case 0xf94: return s->tuning_reads;
+    case 0xf98: return s->handed;
     default: a05_bad(s, off, 0); return 0;
     }
 }
@@ -665,6 +735,13 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         a05_dma_write(s, off, v);
         return;
     case 0x00:
+        if (s->reopen && s->starts && !(s->cfg & 8) && (v & 8) && (v & 2)) {
+            if (s->handed || !a05_retired(s) || s->tuning_reads != 4 || s->irq) {
+                a05_bad(s, off, v);
+                return;
+            }
+            s->handed = true;
+        }
         if (s->active || s->dma_running || ((v ^ s->cfg) & ~10U)) {
             a05_bad(s, off, v);
         } else if ((v ^ s->cfg) & 2) {
@@ -711,13 +788,18 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     cmd = v & 63;
     raw = cmd | 0x02000080U | (cmd == 18 ? 0x20001000U : 0x800U);
     if (v != raw || s->active || s->dma_running || (s->cfg & 0xa7) != 0x83 ||
-        ((!(s->cfg & 8)) != (s->dma_test && s->requests >= (s->verify_test ? 385 : 1))) || s->irq ||
+        ((!(s->cfg & 8)) != (s->dma_test && !s->handed && s->requests >= (s->verify_test ? 385 : 1))) || s->irq ||
         (cmd != 8 && cmd != 17 && cmd != 18) || s->count < 1 ||
         s->count > 2048 || ((s->count > 1) != (cmd == 18))) {
         a05_bad(s, off, v);
         return;
     }
-    if (cmd == 8) {
+    if (s->handed) {
+        if (!a05_next_read(s, cmd)) {
+            a05_bad(s, off, v);
+            return;
+        }
+    } else if (cmd == 8) {
         if (s->argument || s->ext++) {
             a05_bad(s, off, v);
             return;
@@ -759,7 +841,8 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         return;
     }
     s->opcode = cmd;
-    s->position = s->argument * 512;
+    s->position = (s->second == 4 || s->second == 5) ?
+                  (36 + (s->argument - 122142687U)) * 512 : s->argument * 512;
     s->remain = s->count * 512;
     s->active = true;
     if (s->dma_test && !(s->cfg & 8)) {
@@ -768,7 +851,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
             s->irq |= 1 << 12;
         }
     }
-    if (a05_case(s, "data-crc")) {
+    if (a05_case(s, "data-crc") || (s->second == 4 && a05_case(s, "tail-io"))) {
         s->irq |= 1 << 15;
     }
     if (a05_case(s, "data-timeout")) {
@@ -799,14 +882,15 @@ static void a05_msdc_init(MemoryRegion *mem)
     }
     s = g_new0(A05Card, 1);
     s->fault = getenv("A05_TEST_CARD");
+    s->reopen = getenv("A05_TEST_REOPEN") != NULL;
     if (!s->fault || !g_file_get_contents(path, (char **)&s->gpt, &len, NULL) ||
-        len != 36 * 512) {
+        len != (s->reopen ? 69 : 36) * 512) {
         error_report("A05: expected a test case and a synthetic GPT with LP geometry");
         exit(1);
     }
     s->clock_test = getenv("A05_TEST_CLOCK") != NULL;
     s->gpt_test = getenv("A05_TEST_GPT9") != NULL;
-    s->pit_test = getenv("A05_TEST_PIT_LAYOUT") != NULL;
+    s->pit_test = s->reopen || getenv("A05_TEST_PIT_LAYOUT") != NULL;
     s->verify_test = getenv("A05_TEST_VERIFY") != NULL;
     s->system_test = getenv("A05_TEST_SYSTEM") != NULL;
     s->observe_test = getenv("A05_TEST_OBSERVE") != NULL;

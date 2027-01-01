@@ -1,0 +1,82 @@
+{
+  "date_utc": "2027-01-01",
+  "model": "SM-A055M",
+  "sales_code": "TCE",
+  "build": "A055MUBUGDZB2",
+  "profile": "emmc-reopen",
+  "physical_runs": 1,
+  "firmware_sha256": "39100f6b7480b5cb2453ad7c576821564f7fe1cdbefa57664565b5c37dd9fa7e",
+  "transport": "Samloader 2.2.0 VCOM, boot.img only",
+  "diagnostic": {
+    "utc": "02:14:41",
+    "bytes": 110592,
+    "tar_sha256": "940168644f648b95a4d84d5027a70b1eb7bfb1520061843997d4d920dce15105",
+    "exit_code": 0
+  },
+  "panel_observation": "a05-reopen-panel.json",
+  "panel_source": "One manually transcribed phone photograph, cross-checked against a calibrated 5x7 font grid",
+  "panel": [
+    "A05P16 STOP R4 F0 BACK1 EL1 N55 Z92",
+    "S09020000 E00000000 I00000010 T00000000",
+    "P403C0007 FFFA4340 3489180D B1 M4096 W448 A4E000000",
+    "TAIL GEOMETRY"
+  ],
+  "observed": {
+    "status": "STOP",
+    "detail": "TAIL GEOMETRY",
+    "step": 4,
+    "pio_fault": 0,
+    "host_fields_restored": true,
+    "exception_level": 1,
+    "primary_slots": 55,
+    "secondary_header_bytes": 92,
+    "ram_banks": 1,
+    "declared_mib": 4096,
+    "candidate_mib": 448,
+    "candidate_base": "4E000000"
+  },
+  "derived_from_control_flow": {
+    "sector_count": 122142720,
+    "sector_size_bytes": 512,
+    "primary_header_bytes": 512,
+    "primary_entry_bytes": 128,
+    "primary_array_crc_length": 7040,
+    "first_pio_reference_bytes": 17825792,
+    "dma_replay_bytes": 34603008,
+    "dma_retired": true,
+    "reader_steps": [
+      "CMD8 EXT_CSD",
+      "CMD17 LBA 1",
+      "CMD18 LBA 2 x 32",
+      "CMD17 LBA 122142719"
+    ],
+    "primary_rechecked": true,
+    "backup_header_crc_ok": true,
+    "backup_array_attempted": false,
+    "matched_gpt_pair": false,
+    "final_64k_attempted": false,
+    "card_write_commands": 0
+  },
+  "mismatched_fields": null,
+  "measured_read_metrics": null,
+  "measured_write_metrics": null,
+  "windows_boot_on_device": false,
+  "restore": {
+    "utc": "02:16:14",
+    "bytes": 33554432,
+    "tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
+    "boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+    "exit_code": 0,
+    "partition_readback": false
+  },
+  "android_after_restore": {
+    "verified_at_utc": "02:19:38",
+    "same_device": true,
+    "sys_boot_completed": 1,
+    "ro_build_pda": "A055MUBUGDZB2",
+    "bootimage_incremental": "A055MUBUGDZB2",
+    "boot_animation": "stopped",
+    "device_provisioned": 1,
+    "user_setup_complete": 1
+  }
+}

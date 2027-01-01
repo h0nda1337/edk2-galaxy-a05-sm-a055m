@@ -140,6 +140,7 @@ def main():
     storage.add_argument("--emmc-crc", action="store_true", help="Also require CRCs of the A055MUBUGDZB2 reference data")
     storage.add_argument("--emmc-system", action="store_true", help="Audit each timed row on the paired system window")
     storage.add_argument("--qemu-overlap", action="store_true", help="QEMU-only, overlap cache maintenance with DMA")
+    storage.add_argument("--emmc-reopen", action="store_true", help="Hand off to the independent ARM64 PIO reader after verified DMA")
     storage.add_argument("--emmc-pll", action="store_true", help="Also observe both PLL divider candidates read-only")
     storage.add_argument("--emmc-observe", action="store_true", help="Repeat the GPT header and sample the clock selectors")
     parser.add_argument("--services", choices=("board", "qemu-el1", "qemu-el2", "qemu-ram",
@@ -148,7 +149,7 @@ def main():
     parser.add_argument("--phone-uart", action="store_true",
                         help="Use UART0 when its clock and pinmux are known to be ready.")
     args = parser.parse_args()
-    profile = ("emmc-pll" if args.emmc_pll else "emmc-observe" if args.emmc_observe else "qemu-overlap" if args.qemu_overlap else
+    profile = ("emmc-reopen" if args.emmc_reopen else "emmc-pll" if args.emmc_pll else "emmc-observe" if args.emmc_observe else "qemu-overlap" if args.qemu_overlap else
                "emmc-system" if args.emmc_system else "emmc-crc" if args.emmc_crc else "emmc-verify" if args.emmc_verify
                else "emmc-gpt" if args.emmc_gpt
                else "emmc-clock" if args.emmc_clock
@@ -198,7 +199,7 @@ def main():
                 image = f"GALAXY_A05_EMMC_{suffix}.fd"
                 # Independent descendants of SYSTEM. Never pull the experimental
                 # cache path into an image intended for the physical board.
-                branch = "PLL" if args.emmc_pll else "OBSERVE" if args.emmc_observe else "OVERLAP"
+                branch = "REOPEN" if args.emmc_reopen else "PLL" if args.emmc_pll else "OBSERVE" if args.emmc_observe else "OVERLAP"
                 for feature in ("DMA", "CLOCK", "GPT", "VERIFY", "CRC", "SYSTEM", branch):
                     options += ["-D", f"A05_EMMC_{feature}=TRUE"]
                     if feature == suffix:

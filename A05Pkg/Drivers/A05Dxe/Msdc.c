@@ -350,6 +350,14 @@ A05CardClose (
   )
 {
 #ifdef A05_MSDC_DMA
+#ifdef A05_MSDC_REOPEN
+  // A failed ownership check during handoff already quarantined the
+  // descriptor arena. Do not close it twice or overwrite the first error.
+  if (Card->Quarantine) {
+    Card->Open = FALSE;
+    return;
+  }
+#endif
   if (Card->Fast) {
     A05DmaClose (Card);
     if (Card->Quarantine) {

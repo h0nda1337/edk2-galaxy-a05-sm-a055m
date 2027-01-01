@@ -1,0 +1,449 @@
+// P16. Hand an idle, selected card to the read engine also built for the
+// Windows ARM64 virtual adapter. Runs in DXE, never loads Windows or StorPort.
+#include "Msdc.h"
+#include <PiDxe.h>
+#include <A05MemoryReport.h>
+#include <Library/A05EarlyMemoryLib.h>
+#include <Library/A05PioRead.h>
+#include <Library/BaseLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/HobLib.h>
+#include <Library/IoLib.h>
+#include <Library/PrintLib.h>
+#include <Library/TimerLib.h>
+#include <Uefi/UefiGpt.h>
+
+#if !defined (A05_MSDC_REOPEN) || !defined (A05_MSDC_PLL) || defined (A05_LAB_COW)
+#error Only the P16 read-only profile may build this adapter.
+#endif
+
+#define LAST_BLOCK    (A05_SECTORS - 1U)
+#define TAIL_START    (LAST_BLOCK - 32U)
+#define HEADER_SIZE   sizeof (EFI_PARTITION_TABLE_HEADER)
+
+STATIC_ASSERT (sizeof (A05_PIO_READER) < RECEIVE_BYTES, "Reader exceeds the retired DMA buffer");
+STATIC_ASSERT (A05_MAX_BYTES == SIZE_64KB, "Unexpected transfer size");
+STATIC_ASSERT (A05_SECTOR_SIZE == SECTOR_BYTES, "Wrong sector size");
+STATIC_ASSERT (WINDOW_LBA + A05_MAX_SECTORS <= WINDOW_LBA + WINDOW_SECTORS, "Outside window");
+
+typedef struct {
+  UINT32 BusConfig;
+  UINT32 Interrupts;
+  UINT32 IoControl;
+  UINT32 Patch[3];
+  UINT32 Stage;
+  UINT32 Fault;
+  UINT32 Count;
+  UINT32 TailSize;
+  UINT32 TailSpan;
+  UINT32 Spare;
+  UINT32 Base;
+  UINT32 Banks;
+  UINT32 Ram;
+  UINT32 Level;
+  UINT32 LastEvent;
+} REOPEN_STATUS;
+
+STATIC REOPEN_STATUS  Report;
+// Only in RAM. Clear even if the first reader fails a later check.
+STATIC UINT64  Primary[33 * SECTOR_BYTES / sizeof (UINT64)];
+
+STATIC
+BOOLEAN
+Reject (
+  IN OUT A05_CARD     *Card,
+  IN CONST CHAR8      *Reason
+  )
+{
+  Card->Failure = Reason;
+  return FALSE;
+}
+
+BOOLEAN
+A05SavePrimary (
+  IN OUT A05_CARD  *Card,
+  IN CONST UINT8   *Header,
+  IN CONST UINT8   *Entries,
+  IN UINT32        Bytes
+  )
+{
+  if ((Card->SectorCount != A05_SECTORS) || (Card->LayoutVariant != 1) ||
+      (Card->HeaderBytes != SECTOR_BYTES) || (Bytes < 50 * 128) || (Bytes > SIZE_16KB) ||
+      ((Bytes % 128) != 0)) {
+    return Reject (Card, "PRIMARY PROFILE");
+  }
+  Report.Count = Bytes / 128;
+  CopyMem (Primary, Header, SECTOR_BYTES);
+  CopyMem ((UINT8 *)Primary + SECTOR_BYTES, Entries, Bytes);
+  return TRUE;
+}
+
+STATIC
+BOOLEAN
+ReadInventory (
+  VOID
+  )
+{
+  VOID                  *Hob;
+  A05_MEMORY_RANGE       *Spare;
+  A05_MEMORY_INVENTORY   *Inventory;
+  UINT64                 Level;
+
+  Hob = GetFirstGuidHob (&gA05MemoryInventoryGuid);
+  if ((Hob == NULL) || (GET_GUID_HOB_DATA_SIZE (Hob) != sizeof (*Inventory))) {
+    return FALSE;
+  }
+  Inventory = GET_GUID_HOB_DATA (Hob);
+  Hob = GetFirstGuidHob (&gA05ReopenRangeGuid);
+  if ((Hob == NULL) || (GET_GUID_HOB_DATA_SIZE (Hob) != sizeof (*Spare))) {
+    return FALSE;
+  }
+  Spare = GET_GUID_HOB_DATA (Hob);
+  if ((Inventory->PoolSize != SIZE_64MB) || (Inventory->PoolBase < 0x4E000000U) ||
+      (Inventory->PoolBase > 0x6A000000U) || (Inventory->Banks == 0) ||
+      (Inventory->Banks > A05_MAX_RAM_BANKS) || (Inventory->DeclaredBytes > SIZE_16GB) ||
+      ((Spare->Size % SIZE_1MB) != 0) ||
+      ((Spare->Size != 0) && ((Spare->Base < 0x4E000000U) ||
+       (Spare->Base >= Inventory->PoolBase) || (Spare->Size > Inventory->PoolBase - Spare->Base)))) {
+    return FALSE;
+  }
+  Report.Spare = (UINT32)(Spare->Size / SIZE_1MB);
+  Report.Base  = (UINT32)Spare->Base;
+  Report.Banks = (UINT32)Inventory->Banks;
+  Report.Ram   = (UINT32)(Inventory->DeclaredBytes / SIZE_1MB);
+  __asm__ __volatile__ ("mrs %0, CurrentEL" : "=r" (Level));
+  Report.Level = (UINT32)((Level >> 2) & 3);
+  return (Report.Level == 1) || (Report.Level == 2);
+}
+
+// The adapter can issue only four types of register writes. No generic
+// passthrough, DATA_OUT, DMA, reset, CLKDIV, switch or FIFO clear operation.
+STATIC
+A05_U32
+ReadRegister (
+  IN VOID     *Context,
+  IN A05_U32  Offset
+  )
+{
+  switch (Offset) {
+    case Events:
+      Report.LastEvent = MmioRead32 (EVENTS);
+      return Report.LastEvent;
+    case Fifo:         return MmioRead32 (FIFOCS);
+    case Response:     return MmioRead32 (RESP0);
+    case AutoResponse: return MmioRead32 (AUTO_RESP);
+    case Rx:           return MmioRead32 (RXDATA);
+    default:           return MAX_UINT32;
+  }
+}
+
+STATIC
+VOID
+WriteRegister (
+  IN VOID     *Context,
+  IN A05_U32  Offset,
+  IN A05_U32  Value
+  )
+{
+  switch (Offset) {
+    case Events:
+      if ((Value == (CMD_OK | DATA_OK)) || (Value == (CMD_OK | DATA_OK | AUTO_OK))) {
+        MmioWrite32 (EVENTS, Value);
+      }
+      break;
+    case Blocks:
+      if ((Value > 0) && (Value <= A05_MAX_SECTORS)) {
+        MmioWrite32 (BLOCKS, Value);
+      }
+      break;
+    case Argument:
+      MmioWrite32 (ARGUMENT, Value);
+      break;
+    case Command:
+      if ((Value == 0x02000888U) || (Value == 0x02000891U) || (Value == 0x22001092U)) {
+        MmioWrite32 (COMMAND, Value);
+      }
+      break;
+  }
+}
+
+STATIC
+int
+ReadTime (
+  IN VOID      *Context,
+  OUT A05_U64  *Value
+  )
+{
+  *Value = GetPerformanceCounter ();
+  return 1;
+}
+
+static int
+attached (
+  A05_PIO_READER  *Reader
+  )
+{
+  A05_CARD  *Card;
+
+  Card = Reader->context;
+  return Card->Open && !Card->Fast && !Card->Quarantine && Card->GptVerified &&
+         Card->Verified && (Card->Failure == NULL) && (Card->SectorCount == A05_SECTORS) &&
+         (MmioRead32 (CFG) == FixedConfig) && (MmioRead32 (BUS) == Report.BusConfig) &&
+         (MmioRead32 (EVENT_ENABLE) == 0);
+}
+
+static int
+idle (
+  A05_PIO_READER  *Reader
+  )
+{
+  return attached (Reader) && ((MmioRead32 (BUSY) & 3) == 0) &&
+         ((MmioRead32 (DMA_STATUS) & BIT0) == 0) && ((MmioRead32 (DMA_CONTROL) & 7) == 0) &&
+         ((MmioRead32 (PINS) & BIT16) != 0) && ((MmioRead32 (FIFOCS) & 0x80FF00FFU) == 0);
+}
+
+STATIC
+BOOLEAN
+Receive (
+  IN OUT A05_PIO_READER  *Reader,
+  IN UINT32              Step,
+  IN UINT32              Start,
+  IN UINT32              Count
+  )
+{
+  A05_CARD  *Card;
+  BOOLEAN   Allowed;
+
+  Card = Reader->context;
+  switch (Step) {
+    case 1: Allowed = (Start == 0) && (Count == 1); break; // CMD8, not LBA 0
+    case 2: Allowed = (Start == 1) && (Count == 1); break;
+    case 3: Allowed = (Start == 2) && (Count == 32); break;
+    case 4: Allowed = (Start == LAST_BLOCK) && (Count == 1); break;
+    case 5: Allowed = (Start >= TAIL_START) && (Start < LAST_BLOCK) &&
+                      (Count == Report.TailSpan) && (Count <= LAST_BLOCK - Start); break;
+    case 6: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
+    default: Allowed = FALSE; break;
+  }
+  if (!Allowed || (Step != Report.Stage + 1) || (Count == 0) || (Count > A05_MAX_SECTORS) ||
+      (Reader->fault != 0)) {
+    return Reject (Card, "PIO RANGE");
+  }
+  Report.Stage = Step;
+  Report.Fault = pull (Reader, Step == 1, Start, Count, Reader->scratch);
+  if (Report.Fault != A05_OK) {
+    return Reject (Card, "PIO TRANSFER");
+  }
+  return TRUE;
+}
+
+STATIC
+BOOLEAN
+CompareBackup (
+  IN OUT A05_CARD        *Card,
+  IN OUT A05_PIO_READER  *Reader
+  )
+{
+  CONST EFI_PARTITION_TABLE_HEADER  *First;
+  EFI_PARTITION_TABLE_HEADER        *Last;
+  UINT32                            Size;
+  UINT32                            Crc;
+  UINT32                            Bytes;
+  UINT32                            Start;
+
+  First = (CONST EFI_PARTITION_TABLE_HEADER *)Primary;
+  Bytes = Report.Count * 128U;
+  if (!Receive (Reader, 4, LAST_BLOCK, 1)) {
+    return FALSE;
+  }
+  Last = (EFI_PARTITION_TABLE_HEADER *)Reader->scratch;
+  if (Last->Header.Signature != EFI_PTAB_HEADER_ID) {
+    return Reject (Card, "TAIL SIGNATURE");
+  }
+  Size = Last->Header.HeaderSize;
+  if (((Size != HEADER_SIZE) && (Size != SECTOR_BYTES)) ||
+      (Last->Header.Revision != First->Header.Revision) || (Last->Header.Reserved != 0) ||
+      !IsZeroBuffer (Reader->scratch + HEADER_SIZE, SECTOR_BYTES - HEADER_SIZE)) {
+    return Reject (Card, "TAIL HEADER");
+  }
+  Report.TailSize = Size;
+  Crc = Last->Header.CRC32;
+  Last->Header.CRC32 = 0;
+  if (CalculateCrc32 (Last, Size) != Crc) {
+    return Reject (Card, "TAIL CRC");
+  }
+  if ((Last->MyLBA != LAST_BLOCK) || (Last->AlternateLBA != 1) ||
+      (First->LastUsableLBA >= TAIL_START) ||
+      (Last->FirstUsableLBA != First->FirstUsableLBA) ||
+      (Last->LastUsableLBA != First->LastUsableLBA) ||
+      !CompareGuid (&Last->DiskGUID, &First->DiskGUID) ||
+      (Last->NumberOfPartitionEntries != Report.Count) ||
+      (Last->SizeOfPartitionEntry != 128) ||
+      (Last->PartitionEntryArrayCRC32 != First->PartitionEntryArrayCRC32)) {
+    return Reject (Card, "TAIL GEOMETRY");
+  }
+  Report.TailSpan = (Bytes + SECTOR_BYTES - 1) / SECTOR_BYTES;
+  if ((Last->PartitionEntryLBA < TAIL_START) ||
+      (Last->PartitionEntryLBA > LAST_BLOCK - Report.TailSpan)) {
+    return Reject (Card, "TAIL RANGE");
+  }
+  Start = (UINT32)Last->PartitionEntryLBA;
+  if (!Receive (Reader, 5, Start, Report.TailSpan)) {
+    return FALSE;
+  }
+  if ((CalculateCrc32 (Reader->scratch, Bytes) != First->PartitionEntryArrayCRC32) ||
+      (CompareMem (Reader->scratch, (CONST UINT8 *)Primary + SECTOR_BYTES, Bytes) != 0)) {
+    return Reject (Card, "TAIL ARRAY");
+  }
+  return TRUE;
+}
+
+STATIC
+BOOLEAN
+CaptureHost (
+  IN BOOLEAN  First
+  )
+{
+  UINT32  Io;
+  UINT32  Bits[3];
+  UINTN   Index;
+
+  // Passive snapshots within the very same qualified MSDC0 page.
+  Io = MmioRead32 (A05_MSDC0_BASE + 0x04);
+  for (Index = 0; Index < ARRAY_SIZE (Bits); Index++) {
+    Bits[Index] = MmioRead32 (A05_MSDC0_BASE + 0xB0 + Index * 4);
+  }
+  if (First) {
+    Report.BusConfig  = MmioRead32 (BUS);
+    Report.Interrupts = MmioRead32 (EVENT_ENABLE);
+    Report.IoControl  = Io;
+    CopyMem (Report.Patch, Bits, sizeof (Bits));
+    return TRUE;
+  }
+  return (Report.BusConfig == MmioRead32 (BUS)) &&
+         (Report.Interrupts == MmioRead32 (EVENT_ENABLE)) &&
+         (Report.IoControl == Io) && (CompareMem (Report.Patch, Bits, sizeof (Bits)) == 0);
+}
+
+BOOLEAN
+A05Reopen (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer,
+  IN CONST UINT8   *Snapshot
+  )
+{
+  A05_PIO_READER  *Reader;
+  UINT8           *Data;
+  UINTN           Index;
+
+  if (!Card->Fast || !Card->Verified || !Card->GptVerified || Card->Quarantine ||
+      (Card->Failure != NULL) || (Snapshot == NULL) || (Buffer == NULL) ||
+      (Report.Count < 50) || (Report.Count > 128)) {
+    return Reject (Card, "REOPEN STATE");
+  }
+  A05Show (1, "CHECK HANDOFF");
+  A05DmaClose (Card);
+  if (Card->Fast || Card->Quarantine || (Card->Failure != NULL)) {
+    return FALSE;
+  }
+
+  // Reclaim the old DMA area only after all ownership checks passed.
+  Reader = (A05_PIO_READER *)Buffer;
+  ZeroMem (Reader, sizeof (*Reader));
+  Reader->context   = Card;
+  Reader->read      = ReadRegister;
+  Reader->write     = WriteRegister;
+  Reader->time      = ReadTime;
+  Reader->frequency = Card->Frequency;
+  Data = Reader->scratch;
+  if (!ReadInventory ()) {
+    return Reject (Card, "RAM HOB");
+  }
+  CaptureHost (TRUE);
+  Report.LastEvent = MmioRead32 (EVENTS);
+  if ((Card->FirstConfig != 0x02200199U) || (ACTIVE_CONFIG (Card) != FixedConfig) ||
+      (Card->SectorCount != A05_SECTORS) || (Card->TimingByte != 1) ||
+      (Card->DeviceType != 0x57) || (Card->Revision != 8) ||
+      ((Report.BusConfig & (BIT16 | BIT17)) != BIT17) || (Report.Interrupts != 0) ||
+      (Report.LastEvent != 0) || ((MmioRead32 (DMA_CONTROL) & 7) != 0) ||
+      ((MmioRead32 (DMA_STATUS) & 1) != 0) || ((MmioRead32 (BUSY) & 3) != 0) ||
+      ((MmioRead32 (PINS) & BIT16) == 0) || ((MmioRead32 (FIFOCS) & 0x80FF00FFU) != 0) ||
+      (MmioRead32 (CFG) != (FixedConfig & ~PIO))) {
+    return Reject (Card, "HANDOFF STATE");
+  }
+  // Firmware hands over the previously proven PIO mode, CKPDN still on.
+  MmioWrite32 (CFG, ACTIVE_CONFIG (Card));
+  if (!idle (Reader) || !CaptureHost (FALSE)) {
+    return Reject (Card, "HANDOFF PIO");
+  }
+  if (!Receive (Reader, 1, 0, 1)) {
+    return FALSE;
+  }
+  if (Data[15] || Data[30] || Data[61] || (Data[179] & 7U) ||
+      (Data[185] != Card->TimingByte) || (Data[192] != Card->Revision) ||
+      (Data[196] != Card->DeviceType) || (Data[248] != Card->SwitchTime) ||
+      (ReadUnaligned32 ((CONST UINT32 *)(Data + 212)) != Card->SectorCount)) {
+    return Reject (Card, "CARD CHANGED");
+  }
+  if (!Receive (Reader, 2, 1, 1)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, Primary, SECTOR_BYTES) != 0) {
+    return Reject (Card, "PRIMARY CHANGED");
+  }
+  if (!Receive (Reader, 3, 2, 32)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, (CONST UINT8 *)Primary + SECTOR_BYTES, Report.Count * 128U) != 0) {
+    return Reject (Card, "ARRAY CHANGED");
+  }
+  if (!CompareBackup (Card, Reader)) {
+    return FALSE;
+  }
+
+  // Poison every byte before the final 64 KiB transfer. Any short read
+  // or mismatch keeps the profile from reporting a successful handoff.
+  for (Index = 0; Index < A05_MAX_BYTES; Index++) {
+    Data[Index] = (UINT8)~Snapshot[Index];
+  }
+  if (!Receive (Reader, 6, WINDOW_LBA, A05_MAX_SECTORS)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
+    return Reject (Card, "SAMPLE CHANGED");
+  }
+  if (!idle (Reader) || !CaptureHost (FALSE) || (MmioRead32 (EVENTS) != 0)) {
+    return Reject (Card, "FINAL STATE");
+  }
+  return TRUE;
+}
+
+BOOLEAN
+A05ShowReopen (
+  IN CONST A05_CARD  *Card
+  )
+{
+  CHAR8    Line[64];
+  BOOLEAN  Passed;
+
+  ZeroMem (Primary, sizeof (Primary));
+  if (Report.Level == 0) {
+    return FALSE;
+  }
+  Passed = (Report.Stage == 6) && (Report.Fault == 0) && (Card->Failure == NULL) &&
+           Card->Restored && !Card->Quarantine;
+  AsciiSPrint (Line, sizeof (Line), "A05P16 %a R%u F%u BACK%u EL%u N%u Z%u",
+               Passed ? "OK" : "STOP", Report.Stage, Report.Fault,
+               (UINT32)Card->Restored, Report.Level, Report.Count, Report.TailSize);
+  A05Show (0, Line);
+  AsciiSPrint (Line, sizeof (Line), "S%08X E%08X I%08X T%08X",
+               Report.BusConfig, Report.Interrupts, Report.IoControl, Report.LastEvent);
+  A05Show (1, Line);
+  AsciiSPrint (Line, sizeof (Line), "P%08X %08X %08X B%u M%u W%u A%08X",
+               Report.Patch[0], Report.Patch[1], Report.Patch[2],
+               Report.Banks, Report.Ram, Report.Spare, Report.Base);
+  A05Show (2, Line);
+  A05Show (3, Passed ? "DMA TO PIO 64K OK GPT BOTH OK READ ONLY" :
+           ((Card->Failure != NULL) ? Card->Failure : "RESTORE INCOMPLETE"));
+  return TRUE;
+}

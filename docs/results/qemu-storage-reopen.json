@@ -1,0 +1,296 @@
+{
+  "profile": "emmc-reopen",
+  "hardware_test": false,
+  "test": "QEMU synthetic card with local reference bytes, no throughput or latency",
+  "firmware_sha256": {
+    "RELEASE": "39100f6b7480b5cb2453ad7c576821564f7fe1cdbefa57664565b5c37dd9fa7e",
+    "DEBUG": "9594093f9c845d532a4b6faf9ebbd1a7231a0207e46afa98139ab0429fb8ff33"
+  },
+  "fixture_sha256": "0ce0aebfd8d38e6007e27832b94b44d15f32d177f5cd06b023f677dd3a36a126",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "diagnostic_boot_sha256": "ba990c36ee7950b05227535b664c6122969ce4c238c5a1ca4c50f31029424c4b",
+  "diagnostic_tar_sha256": "940168644f648b95a4d84d5027a70b1eb7bfb1520061843997d4d920dce15105",
+  "rollback_boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+  "rollback_tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
+  "factory_snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "levels": [
+    1,
+    2
+  ],
+  "trees": [
+    "a05m-base",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "inputs": [
+    "RELEASE FD",
+    "DEBUG FD",
+    "RELEASE from boot-only TAR"
+  ],
+  "cases_per_input_per_tree": 166,
+  "runs_verified": 996,
+  "outcomes": {
+    "read": 84,
+    "stop": 540,
+    "reject": 372
+  },
+  "completed": [
+    "ok",
+    "compact",
+    "tail-92",
+    "partial",
+    "spare-256",
+    "spare-0",
+    "spare-shift"
+  ],
+  "stopped": {
+    "irq-again": [
+      0,
+      0,
+      "HANDOFF STATE"
+    ],
+    "io-change": [
+      0,
+      0,
+      "HANDOFF PIO"
+    ],
+    "bus-change": [
+      0,
+      0,
+      "HANDOFF PIO"
+    ],
+    "size-again": [
+      1,
+      0,
+      "CARD CHANGED"
+    ],
+    "timing-again": [
+      1,
+      0,
+      "CARD CHANGED"
+    ],
+    "changed-primary": [
+      2,
+      0,
+      "PRIMARY CHANGED"
+    ],
+    "changed-array": [
+      3,
+      0,
+      "ARRAY CHANGED"
+    ],
+    "tail-signature": [
+      4,
+      0,
+      "TAIL SIGNATURE"
+    ],
+    "tail-size": [
+      4,
+      0,
+      "TAIL HEADER"
+    ],
+    "tail-extra": [
+      4,
+      0,
+      "TAIL HEADER"
+    ],
+    "tail-crc": [
+      4,
+      0,
+      "TAIL CRC"
+    ],
+    "tail-guid": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-alt": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-current": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-count": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-first": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-last": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-stride": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-array-crc": [
+      4,
+      0,
+      "TAIL GEOMETRY"
+    ],
+    "tail-offset": [
+      4,
+      0,
+      "TAIL RANGE"
+    ],
+    "tail-high": [
+      4,
+      0,
+      "TAIL RANGE"
+    ],
+    "tail-past": [
+      4,
+      0,
+      "TAIL RANGE"
+    ],
+    "tail-mismatch": [
+      5,
+      0,
+      "TAIL ARRAY"
+    ],
+    "changed-sample": [
+      6,
+      0,
+      "SAMPLE CHANGED"
+    ],
+    "patch-change": [
+      6,
+      0,
+      "FINAL STATE"
+    ],
+    "pio-crc": [
+      6,
+      4,
+      "PIO TRANSFER"
+    ],
+    "pio-r1": [
+      1,
+      6,
+      "PIO TRANSFER"
+    ],
+    "pio-fifo": [
+      2,
+      7,
+      "PIO TRANSFER"
+    ],
+    "pio-auto": [
+      3,
+      6,
+      "PIO TRANSFER"
+    ],
+    "tail-io": [
+      4,
+      4,
+      "PIO TRANSFER"
+    ],
+    "pll-change-after": [
+      6,
+      0,
+      "PLL CHANGED"
+    ],
+    "undo": [
+      6,
+      0,
+      "HOST RESTORE"
+    ],
+    "boot-area": "EXT CSD AREA",
+    "cmdq": "EXT CSD MODE",
+    "bad-array": "GPT ARRAY CRC",
+    "wrong-userdata": "GPT ANCHOR",
+    "sample-seq": "FACTORY SEQ CRC",
+    "verify-last-4k": "DATA 4K",
+    "dma-no-stop": "DMA STOP",
+    "pll-source": "PLL SOURCE",
+    "restore-addr": "DMA RESTORE",
+    "restore-ctrl": "DMA RESTORE",
+    "restore-cfg": "DMA RESTORE",
+    "primary-92": "PRIMARY PROFILE",
+    "header-third": "GPT UNSTABLE 3"
+  },
+  "rejected_before_mmio": [
+    "absent",
+    "sd",
+    "disabled",
+    "moved",
+    "short-reg",
+    "wrong-host",
+    "clock",
+    "no-mmc",
+    "no-screen",
+    "uart-overlap",
+    "reserved-host",
+    "wrong-compatible",
+    "iommus",
+    "iommu-map",
+    "dma-ranges",
+    "dma-coherent",
+    "reserved-pool",
+    "dma-parent",
+    "pll-absent",
+    "pll-disabled",
+    "pll-moved",
+    "pll-size",
+    "pll-cells",
+    "pll-compatible",
+    "pll-handle",
+    "pll-remap",
+    "osc-absent",
+    "osc-disabled",
+    "osc-rate",
+    "osc-compatible",
+    "osc-cells"
+  ],
+  "nominal": {
+    "level": 1,
+    "case": "ok",
+    "result": "read",
+    "ext_csd": 2,
+    "reads": 813,
+    "window_requests": 802,
+    "bytes": 52556288,
+    "clock_path_mask": 511,
+    "pll_reads": 6,
+    "header_bytes": 512,
+    "panel": [
+      "A05P16 OK R6 F0 BACK1 EL1 N128 Z512",
+      "S01020000 E00000000 IA5000004 T00000000",
+      "PA50000B0 A50000B4 A50000B8 B20 M3631 W448 A4E000000",
+      "DMA TO PIO 64K OK GPT BOTH OK READ ONLY"
+    ],
+    "reader_commands": 6,
+    "tuning_reads": 12,
+    "handed": 1,
+    "clock": [
+      35651993,
+      4938,
+      1,
+      1,
+      0,
+      1648
+    ],
+    "config_after": 35651993,
+    "blocks_after": 7,
+    "dma_starts": 417,
+    "dma_stops": 417
+  },
+  "trace_runs": 12,
+  "requested_counter_hz": 13000000,
+  "cache_trace": {
+    "line_bytes": 64,
+    "ranges_ending_in_dsb_sy": 2922,
+    "payload_ranges": 417,
+    "payload_ivac_lines": 540736,
+    "ivac_lines": 544617,
+    "civac_lines": 265255
+  }
+}

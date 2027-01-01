@@ -68,6 +68,33 @@ typedef struct {
 #endif
 } A05_CARD;
 
+#ifdef A05_MSDC_REOPEN
+BOOLEAN
+A05SavePrimary (
+  IN OUT A05_CARD  *Card,
+  IN CONST UINT8   *Header,
+  IN CONST UINT8   *Entries,
+  IN UINT32        Bytes
+  );
+
+BOOLEAN
+A05Reopen (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer,
+  IN CONST UINT8   *Snapshot
+  );
+
+CONST UINT8 *
+A05ReopenReference (
+  VOID
+  );
+
+BOOLEAN
+A05ShowReopen (
+  IN CONST A05_CARD  *Card
+  );
+#endif
+
 #ifdef A05_MSDC_OBSERVE
 BOOLEAN
 A05ObserveClock (

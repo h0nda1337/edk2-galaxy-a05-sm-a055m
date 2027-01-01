@@ -233,7 +233,11 @@ A05ReadGpt (
       }
     }
   }
+#ifdef A05_MSDC_REOPEN
+  return A05SavePrimary (Card, Buffer, Entries, Bytes);
+#else
   return TRUE;
+#endif
 }
 
 BOOLEAN

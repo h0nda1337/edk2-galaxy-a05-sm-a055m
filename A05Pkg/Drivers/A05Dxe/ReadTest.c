@@ -285,7 +285,11 @@ ShowCard (
   )
 {
 #ifdef A05_MSDC_OBSERVE
+#ifdef A05_MSDC_REOPEN
+  A05ShowLink (&Card, Method);
+#else
   A05ShowLink (&Card, Card.Fast ? "X3" : Method);
+#endif
 #else
   CHAR8        Text[64];
   UINT64       Tenths;
@@ -390,7 +394,11 @@ A05RunReadTest (
   ShowCard ("DMA");
 #endif
 #ifdef A05_MSDC_GPT
+#ifdef A05_MSDC_REOPEN
+  if (!A05Reopen (&Card, Buffer, A05ReopenReference ())) {
+#else
   if (!A05MeasureRounds (&Card, &Window, Buffer, Reference)) {
+#endif
     goto Finish;
   }
 #ifdef A05_MSDC_OBSERVE
@@ -415,7 +423,11 @@ A05RunReadTest (
 
 Finish:
   A05CardClose (&Card);
-#ifdef A05_MSDC_GPT
+#ifdef A05_MSDC_REOPEN
+  if (A05ShowReopen (&Card)) {
+    Row = 4;
+  }
+#elif defined (A05_MSDC_GPT)
   if (Row == 4) {
     if ((Card.Failure == NULL) && Card.Restored && !Card.Quarantine) {
       A05ReportRounds ();

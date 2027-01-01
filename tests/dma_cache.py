@@ -8,11 +8,12 @@ PAGE = 4096
 MIB = 1024 * 1024
 
 
-def transfers(buffer, system=False):
+def transfers(buffer, system=False, reopen=False):
     # Independent of the data model. Each pass checks a fixed page before
     # reading the logical 1 MiB, 128 KiB and 4 KiB rows. A05P10 has one
     # untimed pass followed by the three benchmark passes.
-    for sweep in range(4):
+    # P16 hands the buffer to a new PIO owner immediately after check 417.
+    for sweep in range(1 if reopen else 4):
         stage = system and sweep != 0
         yield buffer, PAGE
         for n, size in ((32, MIB // 2), (128, MIB // 8), (256, PAGE)):
@@ -21,14 +22,16 @@ def transfers(buffer, system=False):
                 yield buffer + slot * size, size
 
 
-def expected_spans(arena, system=False, overlap=False, delayed=False):
+def expected_spans(arena, system=False, overlap=False, delayed=False, reopen=False):
+    if reopen and (not system or overlap or delayed):
+        raise ValueError("Reopen expects a single verified pass without overlap")
     if (overlap or delayed) and not system:
         raise ValueError("Paired staging requires 16 MiB")
     capacity = 16 * MIB if system else MIB
     buffer = arena + 2 * PAGE
     # The PIO comparison page must not share a cache line with DMA.
     yield b"C", arena, (capacity + 3 * PAGE) // LINE
-    for index, (target, size) in enumerate(transfers(buffer, system)):
+    for index, (target, size) in enumerate(transfers(buffer, system, reopen)):
         # One whole poisoned row must reach memory before each timed set.
         if system and index >= 417 and index % 417 in (1, 33, 161):
             length = MIB if index % 417 == 161 else 16 * MIB
@@ -56,11 +59,11 @@ def expected_spans(arena, system=False, overlap=False, delayed=False):
     yield b"I", buffer + capacity, PAGE // LINE
 
 
-def verify_cache(trace, arena, system=False, overlap=False, delayed=False):
+def verify_cache(trace, arena, system=False, overlap=False, delayed=False, reopen=False):
     capacity = 16 * MIB if system else MIB
     if arena % PAGE or not 0x6a000000 <= arena <= 0x6e000000 - capacity - 4 * PAGE:
         raise ValueError("Invalid descriptor allocation reported by synthetic MSDC0")
-    expected = list(expected_spans(arena, system, overlap, delayed))
+    expected = list(expected_spans(arena, system, overlap, delayed, reopen))
     spans = []
     for line in trace.splitlines():
         if b"A05-CACHE" not in line:
