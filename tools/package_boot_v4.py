@@ -16,7 +16,7 @@ HEADER_SHA256 = "774543f1e79bad54d2f68201010450b9367e7c5d3dbd4aa410e4c5973c979c9
 BOOT_MAGIC = b"ANDROID!"
 HEADER_SIZE = 1584
 NATIVE_PROFILES = ("minimal", "board", "emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify",
-                   "emmc-crc", "emmc-system", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail")
+                   "emmc-crc", "emmc-system", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail", "emmc-rescan")
 
 
 def check_stock(stock):

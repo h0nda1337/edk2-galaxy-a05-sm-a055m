@@ -1,4 +1,4 @@
-// P16 and P17. Hand an idle, selected card to the read engine also built for the
+// P16 through P18. Hand an idle, selected card to the read engine also built for the
 // Windows ARM64 virtual adapter. Runs in DXE, never loads Windows or StorPort.
 #include "Msdc.h"
 #include <PiDxe.h>
@@ -14,6 +14,9 @@
 #include <Uefi/UefiGpt.h>
 #ifdef A05_MSDC_TAIL
 #include "Tail.h"
+#ifdef A05_MSDC_RESCAN
+#include "Rescan.h"
+#endif
 #define SAMPLE_STEP  4
 #else
 #define SAMPLE_STEP  6
@@ -224,12 +227,37 @@ Receive (
 {
   A05_CARD  *Card;
   BOOLEAN   Allowed;
+#ifdef A05_MSDC_RESCAN
+  UINTN     Offset = 0;
+#endif
 
   Card = Reader->context;
   switch (Step) {
     case 1: Allowed = (Start == 0) && (Count == 1); break; // CMD8, not LBA 0
     case 2: Allowed = (Start == 1) && (Count == 1); break;
     case 3: Allowed = (Start == 2) && (Count == 32); break;
+#ifdef A05_MSDC_RESCAN
+    case 4:
+    case 43: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
+    case 5:
+    case 40: Allowed = (Start == LAST_BLOCK) && (Count == 1); break;
+    case 6:
+    case 7:
+      Allowed = (Start == TAIL_START) && (Count == 32) &&
+                (Start == Report.TailLba) && (Count == Report.TailSpan);
+      Offset = (Step == 7) ? SIZE_16KB : 0;
+      break;
+    case 41: Allowed = (Start == 1) && (Count == 1); break;
+    case 42: Allowed = (Start == 2) && (Count == 32); break;
+    default:
+      Allowed = (Step >= 8) && (Step <= 39) && (Count == 1) &&
+                (Start == TAIL_START + (39 - Step)) &&
+                (Report.TailLba == TAIL_START) && (Report.TailSpan == 32);
+      if (Allowed) {
+        Offset = SIZE_32KB + (39 - Step) * SECTOR_BYTES;
+      }
+      break;
+#else
 #ifdef A05_MSDC_TAIL
     case 4: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
     case 5:
@@ -244,20 +272,120 @@ Receive (
     case 6: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
 #endif
     default: Allowed = FALSE; break;
+#endif
   }
   if (!Allowed || (Step != Report.Stage + 1) || (Count == 0) || (Count > A05_MAX_SECTORS) ||
       (Reader->fault != 0)) {
     return Reject (Card, "PIO RANGE");
   }
+#ifdef A05_MSDC_RESCAN
+  if (Offset > sizeof (Reader->scratch) - Count * SECTOR_BYTES) {
+    return Reject (Card, "PIO RANGE");
+  }
+  Report.Stage = Step;
+  Report.Fault = pull (Reader, Step == 1, Start, Count, Reader->scratch + Offset);
+#else
   Report.Stage = Step;
   Report.Fault = pull (Reader, Step == 1, Start, Count, Reader->scratch);
+#endif
   if (Report.Fault != A05_OK) {
     return Reject (Card, "PIO TRANSFER");
   }
   return TRUE;
 }
 
-#ifdef A05_MSDC_TAIL
+#ifdef A05_MSDC_RESCAN
+STATIC
+VOID
+Poison (
+  OUT UINT8       *Data,
+  IN CONST UINT8  *Expected,
+  IN UINTN        Bytes
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < Bytes; Index++) {
+    Data[Index] = (UINT8)~Expected[Index];
+  }
+}
+
+STATIC
+BOOLEAN
+Rescan (
+  IN OUT A05_CARD        *Card,
+  IN OUT A05_PIO_READER  *Reader,
+  IN CONST UINT8         *Snapshot
+  )
+{
+  CONST UINT8  *First;
+  CONST UINT8  *Last;
+  UINT8        *Data;
+  UINT32       Fields;
+  UINT32       Step;
+
+  First = (CONST UINT8 *)Primary;
+  Data  = Reader->scratch;
+  if (!Receive (Reader, 5, LAST_BLOCK, 1) ||
+      !A05TailHeader (First, Data, &Report.TailLba, &Report.TailSpan, Card)) {
+    return FALSE;
+  }
+  Last = A05TailSaved (&Fields);
+  if ((Last == NULL) || (Report.TailLba != TAIL_START) || (Report.TailSpan != 32) ||
+      !A05RescanBegin (First, Last, Fields)) {
+    return Reject (Card, "SCAN PROFILE");
+  }
+  // These are three scheduled observations. A transport error in ANY
+  // observation is terminal. No command is retried on error.
+  SetMem (Data, SIZE_16KB, 0xA5);
+  if (!Receive (Reader, 6, TAIL_START, 32)) {
+    return FALSE;
+  }
+  Poison (Data + SIZE_16KB, Data, SIZE_16KB);
+  if (!Receive (Reader, 7, TAIL_START, 32)) {
+    return FALSE;
+  }
+  Poison (Data + SIZE_32KB, Data, SIZE_16KB);
+  for (Step = 8; Step <= 39; Step++) {
+    if (!Receive (Reader, Step, TAIL_START + (39 - Step), 1)) {
+      return FALSE;
+    }
+  }
+  if (!A05RescanInspect (First, Last, Data)) {
+    return Reject (Card, "CRC ENGINE");
+  }
+  Poison (Data, Last, SECTOR_BYTES);
+  if (!Receive (Reader, 40, LAST_BLOCK, 1)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, Last, SECTOR_BYTES) != 0) {
+    return Reject (Card, "HEADER CHANGED");
+  }
+  Poison (Data, First, SECTOR_BYTES);
+  if (!Receive (Reader, 41, 1, 1)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, First, SECTOR_BYTES) != 0) {
+    return Reject (Card, "PRIMARY CHANGED");
+  }
+  Poison (Data, First + SECTOR_BYTES, SIZE_16KB);
+  if (!Receive (Reader, 42, 2, 32)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, First + SECTOR_BYTES, SIZE_16KB) != 0) {
+    return Reject (Card, "ARRAY CHANGED");
+  }
+  Poison (Data, Snapshot, A05_MAX_BYTES);
+  if (!Receive (Reader, 43, WINDOW_LBA, A05_MAX_SECTORS)) {
+    return FALSE;
+  }
+  if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
+    return Reject (Card, "SAMPLE CHANGED");
+  }
+  A05RescanConfirmed ();
+  return TRUE;
+}
+#elif defined (A05_MSDC_TAIL)
 STATIC
 BOOLEAN
 AuditTail (
@@ -449,7 +577,11 @@ A05Reopen (
   if (CompareMem (Data, (CONST UINT8 *)Primary + SECTOR_BYTES, Report.Count * 128U) != 0) {
     return Reject (Card, "ARRAY CHANGED");
   }
-#ifndef A05_MSDC_TAIL
+#ifdef A05_MSDC_RESCAN
+  // Preserve all 32 sectors including undeclared padding for the final
+  // stability check. Only Report.Count entries belong to the primary.
+  CopyMem ((UINT8 *)Primary + SECTOR_BYTES, Data, SIZE_16KB);
+#elif !defined (A05_MSDC_TAIL)
   if (!CompareBackup (Card, Reader)) {
     return FALSE;
   }
@@ -466,7 +598,12 @@ A05Reopen (
   if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
     return Reject (Card, "SAMPLE CHANGED");
   }
-#ifdef A05_MSDC_TAIL
+#ifdef A05_MSDC_RESCAN
+  Report.DataMatch = TRUE;
+  if (!Rescan (Card, Reader, Snapshot)) {
+    return FALSE;
+  }
+#elif defined (A05_MSDC_TAIL)
   Report.DataMatch = TRUE;
   if (!AuditTail (Card, Reader)) {
     return FALSE;
@@ -475,7 +612,9 @@ A05Reopen (
   if (!idle (Reader) || !CaptureHost (FALSE) || (MmioRead32 (EVENTS) != 0)) {
     return Reject (Card, "FINAL STATE");
   }
-#ifdef A05_MSDC_TAIL
+#ifdef A05_MSDC_RESCAN
+  return A05RescanResult (Card);
+#elif defined (A05_MSDC_TAIL)
   return A05TailResult (Card);
 #else
   return TRUE;

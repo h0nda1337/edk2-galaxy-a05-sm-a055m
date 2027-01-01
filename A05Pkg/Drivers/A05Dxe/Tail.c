@@ -1,4 +1,4 @@
-// P17. Never infer a replacement GPT or follow any partition from the backup.
+// P17 and P18. Never infer a replacement GPT or follow any partition from the backup.
 #include "Tail.h"
 #include <Library/A05PioReader.h>
 #include <Library/BaseLib.h>
@@ -35,7 +35,11 @@ typedef struct {
 
 STATIC TAIL_STATUS  Status;
 STATIC UINT64       HeaderCopy[SECTOR_BYTES / sizeof (UINT64)];
+#ifdef A05_MSDC_RESCAN
+#include "Rescan.h"
+#else
 STATIC UINT64       ArrayCopy[SIZE_16KB / sizeof (UINT64)];
+#endif
 
 STATIC
 BOOLEAN
@@ -128,6 +132,31 @@ A05TailHeader (
   return TRUE;
 }
 
+#ifdef A05_MSDC_RESCAN
+CONST UINT8 *
+A05TailSaved (
+  OUT UINT32  *Fields
+  )
+{
+  *Fields = Status.Fields;
+  return Status.Header ? (CONST UINT8 *)HeaderCopy : NULL;
+}
+
+VOID
+A05TailShow (
+  IN CONST A05_CARD  *Card,
+  IN CONST UINT8     *Primary,
+  IN UINT32          Stage,
+  IN UINT32          Fault,
+  IN BOOLEAN         DataMatch
+  )
+{
+  (VOID)Primary;
+  A05RescanShow (Card, Stage, Fault, DataMatch, Status.Fields);
+  ZeroMem (HeaderCopy, sizeof (HeaderCopy));
+  ZeroMem (&Status, sizeof (Status));
+}
+#else
 STATIC
 UINT32
 Differences (
@@ -364,3 +393,4 @@ A05TailShow (
   ZeroMem (HeaderCopy, sizeof (HeaderCopy));
   ZeroMem (&Status, sizeof (Status));
 }
+#endif

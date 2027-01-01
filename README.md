@@ -4,6 +4,8 @@ Port experimental AARCH64 de EDK II para el Samsung Galaxy A05 SM-A055M (a05m), 
 
 **EDK II llegó a DXE en un SM-A055M real.** En el [ensayo físico del 30 de diciembre de 2026](docs/hardware.md) el panel mostró una franja de SEC, dos tras activar la MMU y cuatro del controlador `A05Dxe`. Se restauró el `boot` original y ADB confirmó el regreso a Android. El diagnóstico físico usa 64 MiB para DXE y se detiene ahí. [Mediciones de las franjas](docs/results/a05-dxe-bands.json) · [Identidad del código probado](docs/results/a05-dxe-code.json)
 
+**[P18 compara tres lecturas del respaldo GPT](docs/relectura-gpt.md).** Dos transferencias de 16 KiB y 32 lecturas individuales en orden inverso permiten detectar si cambia algún sector. [Pruebas en QEMU](docs/results/qemu-storage-rescan.json). La ejecución física de P18 está pendiente.
+
 **[P17 verificó la GPT primaria y 64 KiB de referencia en el A05](docs/respaldo-gpt.md#resultado-físico-del-1-de-enero-de-2027-utc).** El CRC de la cabecera de respaldo es válido. El de sus 16 KiB de entradas falló en la primera lectura. El diagnóstico se detuvo en R6. Se restauró `boot` y se verificó One UI por ADB. [Registro físico](docs/results/a05-tail-hardware.json) · [Simulación independiente](docs/results/qemu-storage-tail.json)
 
 **[P16 retomó la eMMC física tras cerrar DMA](docs/reapertura-emmc.md).** El segundo lector verificó la GPT primaria y la cabecera de respaldo. La comparación de geometría se detuvo en `R4`. Se restauró el arranque original y ADB confirmó One UI. Este perfil no mide velocidad.
