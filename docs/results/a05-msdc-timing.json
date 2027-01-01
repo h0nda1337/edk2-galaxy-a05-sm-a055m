@@ -1,0 +1,40 @@
+{
+  "hardware_test": false,
+  "build": "A055MUBUGDZB2",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "module_sha256": "6044c26752708898f2455f3306681cfebafbca7a9543bc94f34851fcee4764a9",
+  "clock": {
+    "ckdiv_bits": 12,
+    "ckdiv_shift": 8,
+    "ckmod_shift": 20,
+    "hs400_div2": "0x400000",
+    "field_mask": "0x7fff00",
+    "stable_bit": 7,
+    "output_bit": 1
+  },
+  "hs200_joint_edges": {
+    "iocon": {
+      "offset": "0x4",
+      "mask": "0x2"
+    },
+    "patch0": {
+      "offset": "0xb0",
+      "mask": "0x8"
+    },
+    "patch2": {
+      "offset": "0xb8",
+      "mask": "0x2000000"
+    }
+  },
+  "hs200_top": {
+    "top_cmd": "0xfff",
+    "top_control": "0x3ffc"
+  },
+  "hs400_top": {
+    "top_offset": "0xc",
+    "mask": "0x7c00",
+    "shift": 10,
+    "taps": 32,
+    "sample": "EXT_CSD"
+  }
+}

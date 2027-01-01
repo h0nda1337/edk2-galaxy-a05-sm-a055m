@@ -66,6 +66,8 @@ El formato y el paso de fila se proporcionan expresamente para QEMU. En el arran
 
 ## Ensayar el cambio del enlace eMMC
 
+Después de `map -r`, `fs0:\A05Handoff.efi -timing` ejecuta el [modelo de registros de P15](registros-enlace.md). En RAM comprueba 529 pasos y cinco fallos. La salida satisfactoria incluye `A05 SIM REGS 529 DDR 47999985 FAST 191999939 BACK 1`. Las frecuencias son nominales.
+
 Después de `map -r`, ejecutar `fs0:\A05Handoff.efi -linksim`. El [ensayo de ida y vuelta](cambio-enlace.md) reúne los ajustes simulados de HS200 y HS400 con el control de estado y datos. El resultado esperado incluye `A05 SIM DDR HS200 HS400 DDR STEPS 31 PAGE 4096 BACK 1`. Se usa una página privada en RAM.
 
 ## Verificar las escrituras cortas en RAM

@@ -155,7 +155,7 @@ def replay(fd, edk, exe):
     return dict(groups=totals, cases=len(tests), passed=accepted, rejected=len(tests) - accepted)
 
 
-def run_shell(fd, model, board, shape, directory):
+def run_shell(fd, model, board, shape, directory, *, extra_checks=()):
     prefix, machine, tree = prepare_shell(directory, board, model, shape)
     stride = make_console(tree, "native")
     entry = directory / "entry.bin"
@@ -179,6 +179,7 @@ def run_shell(fd, model, board, shape, directory):
                              b"A05 SIM REJECT BANK TIMEOUT CRC SHORT R1 DATA"]
                     checks = [(app + b" invalid", [], b"0x2") for app in (APP, CMD21, LINK)]
                     checks.extend([(CMD21, cmd21, b"0x0"), (APP, lines, b"0x0"), (LINK, LINK_LINES, b"0x0")] * 2)
+                    checks.extend(extra_checks)
                     for option, expected_lines, status in checks:
                         out = talk(vm, trace, option)
                         got = [s for s in out.splitlines() if s.startswith(b"A05 SIM")]

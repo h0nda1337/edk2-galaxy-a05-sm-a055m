@@ -1,0 +1,294 @@
+[
+  {
+    "hardware_test": false,
+    "environment": "qemu-aarch64 userspace",
+    "build": "DEBUG_GCC",
+    "shell_build_fd_sha256": "0f1bf732721ac97f39bf0948d1d4e8e2f890677c91e88953b414713ae5cd649a",
+    "object_sha256": {
+      "TimingSim.obj": "e3abf1972318f87c2acf691237ff303edfe87f765d515e0a4e9fb477c141c0ae",
+      "LinkSim.obj": "a6830a4a37ef51b39b266adafa3435c44b872e8ef2827a2fb5ff8a8bfe5d86c2",
+      "Hs200.obj": "c4a987bbdb39d2ad36810892f4838c3799d9b4446ada06a99eb089a11144abbe",
+      "A05StrobeLib.obj": "bbc11b3b071035a705d2a2ccbd2829250c1210a1d82dc9de405f957b0b7df0f0"
+    },
+    "fields_sha256": "01f955dc0de5b4a5b924d4d6e3b1a77df9f4c8286b19fa6fcc2e4e8a4b1c84c4",
+    "external_symbols": [
+      "A05PlanHs400",
+      "A05SimulateLink",
+      "CompareMem",
+      "CopyMem",
+      "ZeroMem"
+    ],
+    "frame_count": 529,
+    "trace_sha256": [
+      "9a52932eeea4c69881b03f2d5a61a280428e7e150713b566aebd926aebcc0c5e",
+      "036bff4247b1c488250e7fd2b46c2f8e9c34cfe409e0ae4c39fe14d9322cdcb8",
+      "6c9983997971264238ae5e742a11e1921d90ee2c1608ba6561a0ec2bab95f491",
+      "2b3749f109d5cf967ffdb03d893f4d3d283f4ed9b1ff96c66e8224e4142f3fed",
+      "ff2855a6cee970978e3190d851167f9a9c0196500327ca67a8f65e7df91a613a",
+      "aa0a194d1098910d194b1d1d32862e88d9fcababb26d0983f1b8995d2b8c7f5b"
+    ],
+    "frame_steps": {
+      "9": 1,
+      "4": 10,
+      "5": 4,
+      "6": 3,
+      "2": 2,
+      "1": 8,
+      "3": 4,
+      "7": 392,
+      "8": 104,
+      "10": 1
+    },
+    "simulated_cfg": [
+      "0x0220019b",
+      "0x0200029b",
+      "0x0200029b",
+      "0x0200009b",
+      "0x0200029b",
+      "0x0220019b",
+      "0x0270009b",
+      "0x0230019b",
+      "0x0220019b",
+      "0x02200199"
+    ],
+    "nominal_hz": {
+      "entry": 47999985,
+      "high": 191999939
+    },
+    "measured_hz": null,
+    "checks": {
+      "cases": 158157,
+      "groups": {
+        "margins": 32,
+        "preconditions": 22,
+        "ack": 5290,
+        "unscored_crc": 33,
+        "ext_byte": 2048,
+        "page_byte": 12288,
+        "lost_margin": 16,
+        "training_byte": 5120,
+        "omitted_byte": 14812,
+        "readback_bit": 118496
+      },
+      "verdicts": {
+        "passed": 44,
+        "stopped": 154017,
+        "rejected_after_return": 4096
+      }
+    },
+    "qemu_system": {
+      "boots": [
+        {
+          "shape": "mblocks",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "mblocks",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "ranks",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "ranks",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "contiguous",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "contiguous",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "mblocks",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "mblocks",
+          "tree": "stock",
+          "el": 2
+        },
+        {
+          "shape": "ranks",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "ranks",
+          "tree": "stock",
+          "el": 2
+        },
+        {
+          "shape": "contiguous",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "contiguous",
+          "tree": "stock",
+          "el": 2
+        }
+      ],
+      "disks": 0,
+      "timing_calls_per_boot": 2,
+      "cases_per_call": 6,
+      "invalid_argv_per_boot": 1
+    }
+  },
+  {
+    "hardware_test": false,
+    "environment": "qemu-aarch64 userspace",
+    "build": "RELEASE_GCC",
+    "shell_build_fd_sha256": "918f80b78ee2c22edd0255fdb3766b5c4d7712e949729cc9438f6e13de8fa60f",
+    "object_sha256": {
+      "TimingSim.obj": "ce0914a5d34a18f3fa3ef1826c16f66f4e20f797081bf60ff2470e26e552193d",
+      "LinkSim.obj": "fa221065949cccd1c7c29bef6713ee7920307209fc7025ba99a31909ec602e37",
+      "Hs200.obj": "a339cc8194fb51ff5ad0fbd6662365ca0204b378934c36ab5bdce65f4dbba6eb",
+      "A05StrobeLib.obj": "18ec65408bce059e3645490465564a6a9f70b20144e35f170a384d8c3ac1d766"
+    },
+    "fields_sha256": "01f955dc0de5b4a5b924d4d6e3b1a77df9f4c8286b19fa6fcc2e4e8a4b1c84c4",
+    "external_symbols": [
+      "A05PlanHs400",
+      "A05SimulateLink",
+      "CompareMem",
+      "CopyMem",
+      "ZeroMem"
+    ],
+    "frame_count": 529,
+    "trace_sha256": [
+      "9a52932eeea4c69881b03f2d5a61a280428e7e150713b566aebd926aebcc0c5e",
+      "036bff4247b1c488250e7fd2b46c2f8e9c34cfe409e0ae4c39fe14d9322cdcb8",
+      "6c9983997971264238ae5e742a11e1921d90ee2c1608ba6561a0ec2bab95f491",
+      "2b3749f109d5cf967ffdb03d893f4d3d283f4ed9b1ff96c66e8224e4142f3fed",
+      "ff2855a6cee970978e3190d851167f9a9c0196500327ca67a8f65e7df91a613a",
+      "aa0a194d1098910d194b1d1d32862e88d9fcababb26d0983f1b8995d2b8c7f5b"
+    ],
+    "frame_steps": {
+      "9": 1,
+      "4": 10,
+      "5": 4,
+      "6": 3,
+      "2": 2,
+      "1": 8,
+      "3": 4,
+      "7": 392,
+      "8": 104,
+      "10": 1
+    },
+    "simulated_cfg": [
+      "0x0220019b",
+      "0x0200029b",
+      "0x0200029b",
+      "0x0200009b",
+      "0x0200029b",
+      "0x0220019b",
+      "0x0270009b",
+      "0x0230019b",
+      "0x0220019b",
+      "0x02200199"
+    ],
+    "nominal_hz": {
+      "entry": 47999985,
+      "high": 191999939
+    },
+    "measured_hz": null,
+    "checks": {
+      "cases": 158157,
+      "groups": {
+        "margins": 32,
+        "preconditions": 22,
+        "ack": 5290,
+        "unscored_crc": 33,
+        "ext_byte": 2048,
+        "page_byte": 12288,
+        "lost_margin": 16,
+        "training_byte": 5120,
+        "omitted_byte": 14812,
+        "readback_bit": 118496
+      },
+      "verdicts": {
+        "passed": 44,
+        "stopped": 154017,
+        "rejected_after_return": 4096
+      }
+    },
+    "qemu_system": {
+      "boots": [
+        {
+          "shape": "mblocks",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "mblocks",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "ranks",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "ranks",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "contiguous",
+          "tree": "synthetic",
+          "el": 1
+        },
+        {
+          "shape": "contiguous",
+          "tree": "synthetic",
+          "el": 2
+        },
+        {
+          "shape": "mblocks",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "mblocks",
+          "tree": "stock",
+          "el": 2
+        },
+        {
+          "shape": "ranks",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "ranks",
+          "tree": "stock",
+          "el": 2
+        },
+        {
+          "shape": "contiguous",
+          "tree": "stock",
+          "el": 1
+        },
+        {
+          "shape": "contiguous",
+          "tree": "stock",
+          "el": 2
+        }
+      ],
+      "disks": 0,
+      "timing_calls_per_boot": 2,
+      "cases_per_call": 6,
+      "invalid_argv_per_boot": 1
+    }
+  }
+]

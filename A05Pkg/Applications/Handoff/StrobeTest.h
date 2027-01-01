@@ -18,4 +18,9 @@ A05LinkTest (
   IN EFI_SYSTEM_TABLE  *Table
   );
 
+EFI_STATUS
+A05TimingTest (
+  IN EFI_SYSTEM_TABLE  *Table
+  );
+
 #endif

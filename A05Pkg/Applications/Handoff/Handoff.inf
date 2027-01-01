@@ -13,6 +13,7 @@
   RamWrite.h
   StrobeTest.c
   StrobeTest.h
+  TimingTest.c
 
 [Packages]
   MdePkg/MdePkg.dec

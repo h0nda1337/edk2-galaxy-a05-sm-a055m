@@ -4,6 +4,8 @@ La aplicación `A05Handoff.efi -linksim` de la [Shell de QEMU](consola.md) compr
 
 Este código está limitado a la aplicación de laboratorio. [La interfaz](../A05Pkg/Include/Library/A05LinkSim.h) carece de direcciones físicas, LBA y transporte eMMC. Los seis símbolos externos del [coordinador](../A05Pkg/Library/A05StrobeLib/LinkSim.c) corresponden a funciones de memoria y calibración. Las respuestas provienen del [modelo de la Shell](../A05Pkg/Applications/Handoff/StrobeTest.c) o de un [programa AArch64](../tests/ReplayLink.c) que enlaza los mismos objetos del firmware. El perfil `qemu-shell` queda fuera de los perfiles admitidos por el empaquetador de Android.
 
+Una variante en la misma Shell, [el ensayo de registros](registros-enlace.md), traduce cada paso de P15 a las palabras simuladas del controlador y la tarjeta. El coordinador lógico se mantiene sin acceso a registros físicos.
+
 ## Secuencia
 
 Se modelan dos entradas posibles en HS con ocho líneas, SDR y DDR. La [medición física de P14](hardware-emmc.md#p14-en-el-teléfono) muestra `H01` y `C02200199`, compatibles con DDR52. La pantalla identifica la fuente del reloj sin medir sus Hz ni la tensión. El modelo presupone señal de 1,8 V, fuerza de salida predeterminada y un reloj lento a un cuarto del rápido. Por ejemplo, con una fuente simulada de 400 MHz usa 50 y 200 MHz. Se comprueban la divisibilidad exacta, los [límites del bus](enlace-emmc.md#tiempo-mínimo-de-los-datos) y los datos de la tarjeta antes del primer intercambio.

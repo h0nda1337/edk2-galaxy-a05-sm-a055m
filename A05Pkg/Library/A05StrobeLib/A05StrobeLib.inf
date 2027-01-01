@@ -12,6 +12,7 @@
   Pll.h
   Hs200.c
   LinkSim.c
+  TimingSim.c
 
 [Packages]
   MdePkg/MdePkg.dec

@@ -42,6 +42,8 @@ El [candidato de solo lectura `emmc-observe`](docs/observacion-emmc.md) coteja t
 
 El [análisis del bus y las seis metas a QD1](docs/enlace-emmc.md) muestra por qué las cuatro filas secuenciales requieren HS400. El host observado al entrar en EDK II concuerda con DDR52. La [calibración de HS200 y del estrobo de HS400](docs/enlace-emmc.md#calibración-simulada-de-hs200) se prueba en QEMU con respuestas simuladas. El [ensayo completo de cambio de modo y regreso](docs/cambio-enlace.md) pasó 35 665 casos por compilación y 72 arranques de la Shell con sus controles. El [contador de tiempo de Android y los límites por operación](docs/almacenamiento.md#presupuesto-de-tiempo-por-fila) permiten comprobar la aritmética del panel. La transición a HS400 sigue pendiente en el teléfono.
 
+La [prueba de los registros de MediaTek en la Shell](docs/registros-enlace.md) usa los campos del módulo de Samsung y el reloj calculado con P15. Verifica 529 pasos, incluidas las lecturas de vuelta a DDR52. [Resultados simulados](docs/results/qemu-msdc-timing.json) · [Campos de la placa](docs/results/a05-msdc-timing.json)
+
 En [las trazas de One UI](docs/tiempos-bloque.md), cada operación de 1 MiB produjo dos solicitudes de 512 KiB. El [experimento de caché en QEMU](docs/dma-solapada.md) aprovecha la espera de la segunda mitad para procesar la primera. Con respuesta inmediata redujo entre 12,88 % y 39,87 % la mediana de instrucciones estimadas por llamada. Este perfil solo funciona en el laboratorio. El [temporizador de escritura en RAM](docs/consola.md#contador-de-escrituras-y-vaciado-en-ram) separa el tiempo de cada operación del vaciado y descarta las nueve filas si falla la comprobación final.
 
 ## Resultados en el emulador
