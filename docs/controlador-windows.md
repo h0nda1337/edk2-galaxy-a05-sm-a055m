@@ -39,6 +39,8 @@ En las imágenes cerradas con auditoría se verificaron la base, ambos extremos 
 
 ## Pruebas sin medios de Microsoft
 
+La [prueba de la placa virtual](placa-windows-qemu.md) reconstruye el firmware y ejecuta una aplicación EFI propia en una ESP temporal para comprobar el relevo real en `ExitBootServices` y el paso a las lecturas SCSI.
+
 Desde la raíz, con Python 3.11 o posterior y compilador C17, la prueba nativa cubre las 256 operaciones posibles del primer byte de CDB, límites de acceso, respuestas tardías, errores y peticiones incompatibles. Se ejecutó bajo ASan y UBSan y se repitió en AArch64 emulado. La prueba de trazas valida contadores publicados, errores y casos negativos sin tocar ningún disco físico.
 
 ```bash

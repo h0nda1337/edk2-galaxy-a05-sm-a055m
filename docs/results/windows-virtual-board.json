@@ -1,0 +1,389 @@
+{
+  "hardware_test": false,
+  "firmware_sha256": {
+    "readonly": "c5740a462f6e25878465577a352ee23bd93eac825ec3987bd62eb9599bd5649f",
+    "overlay": "86fa06952247990b5f3554f5f0ae7b31ab5691e03e19f05925055ec34b2cbe4c"
+  },
+  "readonly": {
+    "text_sections": {
+      "A05Sec": {
+        "rva": 1024,
+        "bytes": 43008,
+        "sha256": "83ca38392b43c4ae36991e4416daf61c4e52035398163f20c44178b23ebe42ce"
+      },
+      "DxeCore": {
+        "rva": 4096,
+        "bytes": 86016,
+        "sha256": "7e6efea0cc862cca5bb596bd1a8b86eb841462d1927d0c9a56e22576c133ed92"
+      },
+      "PcdDxe": {
+        "rva": 4096,
+        "bytes": 12288,
+        "sha256": "0f3433218c4556d54f234e9bf8219224ddccd40a5f0ed6d8b3bd32b904e61021"
+      },
+      "DevicePathDxe": {
+        "rva": 4096,
+        "bytes": 40960,
+        "sha256": "e3428d60687a3a53274089c69e5775450150ce2bb468d12658eda5fb9500da61"
+      },
+      "ArmCpuDxe": {
+        "rva": 4096,
+        "bytes": 16384,
+        "sha256": "aa5c47588402e86d9db3f8472c20f73d2e57cbd38f1fc99b881211ec9e7e1557"
+      },
+      "SecurityStubDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "fc83b72e0b8c96efcb0703e384815263f05005a6f4da27b18faec5c023530cbd"
+      },
+      "A05Dxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "531fdf6e5429a34a2f6bfaabaaba3074f438dc562f83475dca5c62c15dbbc2a0"
+      },
+      "RuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "edac866097241202173c6bde028af53ad4af7c0f997427bff8b0254990fdefe1"
+      },
+      "VariableRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "88c882cd0da64511fa6f06b3f5e343328dd7be9430df6892dd7acced5616f39a"
+      },
+      "CapsuleRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "7d139653214ae10a13e8643cf660d31853b81fc6277b1f1898ccbb9253ed44d0"
+      },
+      "MonotonicCounterRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "53c12171243e7e4b850a8b8cd2bdec07653f4c92ec3207f0d685da5b5cca1fba"
+      },
+      "ResetSystemRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "426d69bf1e3ed84710680f63b44bc28276f80134cc13c0294c9c93be690bfd32"
+      },
+      "RealTimeClock": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "6b0ac081ec2696e98348e2c2fd9771d5eced3c49724d880891e48c40defe775f"
+      },
+      "Metronome": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "884db917309201e5afefbcd5347336a37d2f07ea2ab37c9478f8f38545f848f9"
+      },
+      "ArmGicDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "25016b4be69cd3929f83e94f03cf2a2342eb67531bd4d0ceef95af5d789cb824"
+      },
+      "ArmTimerDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "b3624005430456d40b911b3ec236b7a5f9e6808cca53179f6e28816e9bd42127"
+      },
+      "WatchdogTimer": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "06e38f7ce7814d58227520d7e7723f3bac27ff57154619668aedf3d0a1d79a2a"
+      },
+      "A05Bds": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "e2ba487f798dc67baa3d76d3036794b82753375801321bb74fd7c7b055256643"
+      },
+      "A05SelfTest": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "9d73ec227688e29cc5510eb7a307deec1c4a10ac2a7c17de8fc2520f140daab4"
+      },
+      "EnglishDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "ea1100aa607a78cdff7e9254ce80c56549c05d899d4579d9579a82b6de3b614d"
+      },
+      "HiiDatabase": {
+        "rva": 4096,
+        "bytes": 81920,
+        "sha256": "3d0b13c279b299e4ae7be4159bf6f60772aa164a36547cce5d5eb6120aa3b5d4"
+      },
+      "ConSplitterDxe": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "4183c94a0b89a0e283a53a8c14bcf0b5323f9cb083d3d067800a0e3f0f99689c"
+      },
+      "GraphicsConsoleDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "d93ca8fee96d9b4fa29fafc178318a75c9bcc9df73fb4fac752027a08f0c5632"
+      },
+      "SerialDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "69548364708a5415c66e318fdea67a99414a1f4b815d0fa3f36662001cadaf23"
+      },
+      "TerminalDxe": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "3ce80cfff0736bfb03f4df37e86753c1695fb731c14aac03f8fbb8374b51e48d"
+      },
+      "A05Gop": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "dc9b52f442a096e2e7e223f148e56168b31d81c8a73f1d7ba12a2b16899b4ded"
+      },
+      "FdtClientDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "1ea4f87c67017bf2c33e0253ac3cea4e3d4c2ee47fa44609d5df95ade8159397"
+      },
+      "SmbiosDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "89fded2c10f54954748a2eac406153d9083decd1bddc8b6b2fb336a82853124d"
+      },
+      "SmbiosPlatformDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "d8e0f60793e67a32cd3aed28739333590dbbe7178d8c2db9c29e7c5310e86662"
+      },
+      "AcpiTableDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "24d3b27a0bd3f53fdf798e1519ad3a89d0858312a24d09a4251c4ac245df32af"
+      },
+      "DiskIoDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "5a83455ac415dd40fd395f5aea26b8dc1b74e94146fbecd7d7afc2609373f18f"
+      },
+      "PartitionDxe": {
+        "rva": 4096,
+        "bytes": 16384,
+        "sha256": "8eebb73897bf67d0592048b5f3db1081ca4573aae7d62573b97eadd0926bc3b9"
+      },
+      "Fat": {
+        "rva": 4096,
+        "bytes": 24576,
+        "sha256": "d96bee652e706d42ea31a2acf4053cf9a87a44c28e0330f3d5abe6bf67cc542b"
+      }
+    },
+    "acpi": {
+      "DSDT": {
+        "bytes": 363,
+        "revision": 2,
+        "sha256": "4fb1f0759da48f6b073a2c235680e11df69f5b641f2c4e7b2e72e6fd79265608"
+      },
+      "FACP": {
+        "bytes": 276,
+        "revision": 6,
+        "sha256": "c0b1147994ccf2b4ae7a140692a4dca7dad9b1e0e62742c90c47fd55238f9fd3"
+      },
+      "APIC": {
+        "bytes": 724,
+        "revision": 5,
+        "sha256": "98c4ca91999ca56a61a77d47f5ced7cc2ccf604884bea3cb2d92687ebc42aaed"
+      },
+      "GTDT": {
+        "bytes": 104,
+        "revision": 3,
+        "sha256": "7afe198c45b6293dce747f9c1d4365b679327b79a1ea7633ca52ffd2e0084779"
+      }
+    }
+  },
+  "overlay": {
+    "text_sections": {
+      "A05Sec": {
+        "rva": 1024,
+        "bytes": 43008,
+        "sha256": "83ca38392b43c4ae36991e4416daf61c4e52035398163f20c44178b23ebe42ce"
+      },
+      "DxeCore": {
+        "rva": 4096,
+        "bytes": 86016,
+        "sha256": "7e6efea0cc862cca5bb596bd1a8b86eb841462d1927d0c9a56e22576c133ed92"
+      },
+      "PcdDxe": {
+        "rva": 4096,
+        "bytes": 12288,
+        "sha256": "0f3433218c4556d54f234e9bf8219224ddccd40a5f0ed6d8b3bd32b904e61021"
+      },
+      "DevicePathDxe": {
+        "rva": 4096,
+        "bytes": 40960,
+        "sha256": "e3428d60687a3a53274089c69e5775450150ce2bb468d12658eda5fb9500da61"
+      },
+      "ArmCpuDxe": {
+        "rva": 4096,
+        "bytes": 16384,
+        "sha256": "aa5c47588402e86d9db3f8472c20f73d2e57cbd38f1fc99b881211ec9e7e1557"
+      },
+      "SecurityStubDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "fc83b72e0b8c96efcb0703e384815263f05005a6f4da27b18faec5c023530cbd"
+      },
+      "A05Dxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "531fdf6e5429a34a2f6bfaabaaba3074f438dc562f83475dca5c62c15dbbc2a0"
+      },
+      "RuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "edac866097241202173c6bde028af53ad4af7c0f997427bff8b0254990fdefe1"
+      },
+      "VariableRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "88c882cd0da64511fa6f06b3f5e343328dd7be9430df6892dd7acced5616f39a"
+      },
+      "CapsuleRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "7d139653214ae10a13e8643cf660d31853b81fc6277b1f1898ccbb9253ed44d0"
+      },
+      "MonotonicCounterRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "53c12171243e7e4b850a8b8cd2bdec07653f4c92ec3207f0d685da5b5cca1fba"
+      },
+      "ResetSystemRuntimeDxe": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "426d69bf1e3ed84710680f63b44bc28276f80134cc13c0294c9c93be690bfd32"
+      },
+      "RealTimeClock": {
+        "rva": 65536,
+        "bytes": 65536,
+        "sha256": "2cfcdf51e3e966fc7473a5571a31e7cd7b2d1cb410efb3113a5387bfee94b19e"
+      },
+      "Metronome": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "884db917309201e5afefbcd5347336a37d2f07ea2ab37c9478f8f38545f848f9"
+      },
+      "ArmGicDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "25016b4be69cd3929f83e94f03cf2a2342eb67531bd4d0ceef95af5d789cb824"
+      },
+      "ArmTimerDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "b3624005430456d40b911b3ec236b7a5f9e6808cca53179f6e28816e9bd42127"
+      },
+      "WatchdogTimer": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "06e38f7ce7814d58227520d7e7723f3bac27ff57154619668aedf3d0a1d79a2a"
+      },
+      "A05Bds": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "cf08c7eaf8b09b05f81fe27f2b14af327c8eda64f2c944a65ffbfa80f1d09fde"
+      },
+      "A05SelfTest": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "9d73ec227688e29cc5510eb7a307deec1c4a10ac2a7c17de8fc2520f140daab4"
+      },
+      "EnglishDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "ea1100aa607a78cdff7e9254ce80c56549c05d899d4579d9579a82b6de3b614d"
+      },
+      "HiiDatabase": {
+        "rva": 4096,
+        "bytes": 81920,
+        "sha256": "3d0b13c279b299e4ae7be4159bf6f60772aa164a36547cce5d5eb6120aa3b5d4"
+      },
+      "ConSplitterDxe": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "4183c94a0b89a0e283a53a8c14bcf0b5323f9cb083d3d067800a0e3f0f99689c"
+      },
+      "GraphicsConsoleDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "d93ca8fee96d9b4fa29fafc178318a75c9bcc9df73fb4fac752027a08f0c5632"
+      },
+      "SerialDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "69548364708a5415c66e318fdea67a99414a1f4b815d0fa3f36662001cadaf23"
+      },
+      "TerminalDxe": {
+        "rva": 4096,
+        "bytes": 20480,
+        "sha256": "3ce80cfff0736bfb03f4df37e86753c1695fb731c14aac03f8fbb8374b51e48d"
+      },
+      "A05Gop": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "dc9b52f442a096e2e7e223f148e56168b31d81c8a73f1d7ba12a2b16899b4ded"
+      },
+      "FdtClientDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "1ea4f87c67017bf2c33e0253ac3cea4e3d4c2ee47fa44609d5df95ade8159397"
+      },
+      "SmbiosDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "89fded2c10f54954748a2eac406153d9083decd1bddc8b6b2fb336a82853124d"
+      },
+      "SmbiosPlatformDxe": {
+        "rva": 4096,
+        "bytes": 4096,
+        "sha256": "d8e0f60793e67a32cd3aed28739333590dbbe7178d8c2db9c29e7c5310e86662"
+      },
+      "AcpiTableDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "24d3b27a0bd3f53fdf798e1519ad3a89d0858312a24d09a4251c4ac245df32af"
+      },
+      "DiskIoDxe": {
+        "rva": 4096,
+        "bytes": 8192,
+        "sha256": "5a83455ac415dd40fd395f5aea26b8dc1b74e94146fbecd7d7afc2609373f18f"
+      },
+      "PartitionDxe": {
+        "rva": 4096,
+        "bytes": 16384,
+        "sha256": "8eebb73897bf67d0592048b5f3db1081ca4573aae7d62573b97eadd0926bc3b9"
+      },
+      "Fat": {
+        "rva": 4096,
+        "bytes": 24576,
+        "sha256": "d96bee652e706d42ea31a2acf4053cf9a87a44c28e0330f3d5abe6bf67cc542b"
+      }
+    },
+    "acpi": {
+      "DSDT": {
+        "bytes": 363,
+        "revision": 2,
+        "sha256": "8011405741d52aa0d87f8f4899a3d9c13bab0df2ee119b68d10b15f88394c9ad"
+      },
+      "FACP": {
+        "bytes": 276,
+        "revision": 6,
+        "sha256": "c0b1147994ccf2b4ae7a140692a4dca7dad9b1e0e62742c90c47fd55238f9fd3"
+      },
+      "APIC": {
+        "bytes": 724,
+        "revision": 5,
+        "sha256": "98c4ca91999ca56a61a77d47f5ced7cc2ccf604884bea3cb2d92687ebc42aaed"
+      },
+      "GTDT": {
+        "bytes": 104,
+        "revision": 3,
+        "sha256": "7afe198c45b6293dce747f9c1d4365b679327b79a1ea7633ca52ffd2e0084779"
+      }
+    }
+  }
+}
