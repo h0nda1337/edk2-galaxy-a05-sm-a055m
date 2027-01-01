@@ -18,7 +18,7 @@ typedef struct {
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
     bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
-    bool observe_test, pll_test, reopen, tail, rescan, handed;
+    bool observe_test, pll_test, reopen, tail, rescan, cross, handed;
     uint32_t second, tuning_reads;
     uint32_t path_reads, pll_reads;
     uint32_t window, capacity;
@@ -68,12 +68,33 @@ static uint32_t a05_window_word(A05Card *s, uint32_t pos)
     return value ^ (offset == s->flip_at);
 }
 
-/* The second adapter receives a selected PIO card only after all 417
+/* QX1 is separate from the normal P18 workload. The only new DMA
+ * transfers are two independent passes over exactly the 32 backup sectors. Keep the original 802 request counter for the super window. */
+static unsigned a05_extra(const A05Card *s)
+{
+    return s->cross ? 8 : 0;
+}
+
+static bool a05_cross_order(const A05Card *s, uint32_t cmd)
+{
+    static const uint32_t lba[] = {
+        122142687, 122142695, 122142703, 122142711,
+        122142711, 122142695, 122142703, 122142687
+    };
+    unsigned index = s->reads - 808;
+    return s->cross && !s->handed && cmd == 18 && s->count == 8 &&
+           index < ARRAY_SIZE(lba) && s->argument == lba[index] &&
+           s->requests == 802 && s->starts == 417 + index &&
+           s->stops == s->starts && !s->dma_running && !(s->cfg & 8);
+}
+
+/* The second adapter receives a selected PIO card only after all
  * descriptor transfers ended, including register restoration. Its plan
  * is checked separately from the primary workload. */
 static bool a05_retired(const A05Card *s)
 {
-    return s->reopen && s->starts == 417 && s->stops == 417 && s->requests == 802 &&
+    return s->reopen && s->starts == 417 + a05_extra(s) &&
+           s->stops == s->starts && s->requests == 802 &&
            !s->dma_running && s->dma_ctrl == 0x3400 && s->dma_cfg == 0x2000 &&
            s->dma_addr == 0x51234560;
 }
@@ -138,7 +159,7 @@ static bool a05_next_read(A05Card *s, uint32_t cmd)
 {
     uint32_t second = ++s->second;
     uint32_t short_table = a05_case(s, "compact") ? 13 : 32;
-    if (!a05_retired(s) || s->cfg != 0x0220019b || s->reads != 808 + (second > 1 ? second - 2 : 0) ||
+    if (!a05_retired(s) || s->cfg != 0x0220019b || s->reads != 808 + a05_extra(s) + (second > 1 ? second - 2 : 0) ||
         s->ext != (second == 1 ? 1 : 2)) {
         return false;
     }
@@ -189,6 +210,10 @@ static uint32_t a05_card_word(A05Card *s)
             return 0;
         }
         result = ldl_le_p(s->gpt + pos);
+        if (s->cross && s->second >= 6 && s->second <= 39 && pos == 48 * 512 &&
+            (a05_case(s, "x1-pio") || a05_case(s, "x1-all"))) {
+            result ^= 1;
+        }
     } else if (pos < 34 * 512) {
         result = ldl_le_p(s->gpt + pos);
         if (s->observe_test && pos >= 512 && pos < 1024) {
@@ -380,7 +405,8 @@ static void a05_dma_begin(A05Card *s)
 
     /* s->requests includes the present request. Even/odd halves of
      * logical reads must address adjacent halves of the same allocation. */
-    unsigned request = s->gpt_test ? 2 + (s->starts % 417) : s->requests;
+    bool extra = s->cross && s->starts >= 417;
+    unsigned request = extra ? 2 : s->gpt_test ? 2 + (s->starts % 417) : s->requests;
     if (s->system_test && s->starts >= 417 && request >= 3) {
         /* Timed samples must stay in separate, consecutive slots. */
         target += request <= 34 ? (request - 3) * 524288 :
@@ -403,6 +429,8 @@ static void a05_dma_begin(A05Card *s)
     if (a05_case(s, "dma-bd") || a05_case(s, "dma-protect") ||
         a05_case(s, "dma-timeout") || a05_case(s, "dma-crc") ||
         (a05_case(s, "dma-second") && s->starts == 3) ||
+        (extra && ((s->starts == 418 && a05_case(s, "x1-crc1")) ||
+                   (s->starts == 425 && a05_case(s, "x1-crc8")))) ||
         (a05_case(s, "paired-second-crc") && s->starts == 420)) {
         s->irq |= a05_case(s, "dma-timeout") ? 1 << 14 :
                   a05_case(s, "dma-protect") ? 1 << 19 :
@@ -433,11 +461,25 @@ static void a05_dma_begin(A05Card *s)
                   (s->starts == 995 && a05_case(s, "timed-second")) ||
                   (s->starts == 1668 && a05_case(s, "timed-final"));
     }
+    /* Exactly 4096 bytes are copied in a single iteration. A missing
+     * interior line deliberately leaves both sentinels untouched. */
+    if (extra && (s->count != 8 || s->remain != sizeof(buf) ||
+                  s->position < 36 * 512 || s->position > 60 * 512)) {
+        a05_bad(s, 0x98, s->position);
+        return;
+    }
     uint32_t midpoint = s->remain / 2;
     bool first = true;
     while (s->remain) {
         for (i = 0; i < sizeof(buf); i += 4) {
-            uint32_t value = a05_window_word(s, s->position + i);
+            uint32_t value = extra ? ldl_le_p(s->gpt + s->position + i) :
+                                     a05_window_word(s, s->position + i);
+            if (extra && ((s->starts == 418 && !i && a05_case(s, "x1-pass1")) ||
+                          (s->starts == 422 && i == 4092 && a05_case(s, "x1-pass2")) ||
+                          ((s->starts == 419 || s->starts == 423) && i == 2048 &&
+                           (a05_case(s, "x1-dma") || a05_case(s, "x1-all"))))) {
+                value ^= 1;
+            }
             if (corrupt || (middle && s->remain - i == midpoint)) {
                 value ^= 1;
             }
@@ -455,7 +497,12 @@ static void a05_dma_begin(A05Card *s)
             !(s->starts == 420 && s->remain == midpoint && a05_case(s, "paired-second-hole")) &&
             !(s->starts == 420 && s->remain == sizeof(buf) && a05_case(s, "paired-second-tail")) &&
             !(s->starts == 3 && a05_case(s, "dma-missing-half"))) {
-            cpu_physical_memory_write(target, buf, sizeof(buf));
+            if (extra && s->starts == 422 && a05_case(s, "x1-hole")) {
+                cpu_physical_memory_write(target, buf, 1024);
+                cpu_physical_memory_write(target + 1088, buf + 1088, sizeof(buf) - 1088);
+            } else {
+                cpu_physical_memory_write(target, buf, sizeof(buf));
+            }
         }
         first = false;
         s->position += sizeof(buf);
@@ -463,7 +510,8 @@ static void a05_dma_begin(A05Card *s)
         target += sizeof(buf);
         s->words += sizeof(buf) / 4;
     }
-    if (!a05_case(s, "dma-owner") && !(s->starts == 420 && a05_case(s, "paired-owner"))) {
+    if (!a05_case(s, "dma-owner") && !(s->starts == 420 && a05_case(s, "paired-owner")) &&
+        !(extra && s->starts == 420 && a05_case(s, "x1-owner"))) {
         cpu_physical_memory_write(s->dma_addr, &owner, 1);
     }
     if (a05_case(s, "dma-left")) {
@@ -505,12 +553,14 @@ static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
         if (s->hold_completion) {
             a05_bad(s, off, value);
         }
-        if (!a05_case(s, "dma-no-stop") && !(s->starts == 420 && a05_case(s, "paired-stuck"))) {
+        if (!a05_case(s, "dma-no-stop") && !(s->starts == 420 && a05_case(s, "paired-stuck")) &&
+            !(s->cross && s->starts == 421 && a05_case(s, "x1-stuck"))) {
             s->dma_running = false;
             s->active = false;
             s->remain = 0;
         }
-        if (a05_case(s, "dma-late") || (s->starts == 420 && a05_case(s, "paired-late"))) {
+        if (a05_case(s, "dma-late") || (s->starts == 420 && a05_case(s, "paired-late")) ||
+            (s->cross && s->starts == 425 && a05_case(s, "x1-late"))) {
             s->irq |= 1 << 15;
         }
         return;
@@ -523,7 +573,7 @@ static void a05_dma_write(A05Card *s, hwaddr off, uint32_t value)
         a05_bad(s, off, value);
         return;
     }
-    if (s->verify_test && s->stops == (s->reopen ? 417 : 1668) &&
+    if (s->verify_test && s->stops == (s->reopen ? 417 + a05_extra(s) : 1668) &&
         ((off == 0x90 && a05_case(s, "restore-addr")) ||
          (off == 0x98 && a05_case(s, "restore-ctrl")) ||
          (off == 0x9c && a05_case(s, "restore-cfg")))) {
@@ -622,7 +672,7 @@ static uint64_t a05_pll_read(void *opaque, hwaddr off, unsigned size)
     bool after = i == 4 || i == 5;
     if (i >= 6 || s->path_reads != (after ? 511 : before ? 63 : 7) ||
         s->ext != (s->handed ? 2 : 1) || s->active || s->dma_running || s->starts != s->stops ||
-        s->starts != (after ? (s->reopen ? 417 : 1668) : 0) ||
+        s->starts != (after ? (s->reopen ? 417 + a05_extra(s) : 1668) : 0) ||
         s->requests != (after ? (s->reopen ? 802 : 2053) : before ? 385 : 0) ||
         off != ((i & 1) ? 0x320 : 0x340)) {
         a05_bad(s, off, i);
@@ -878,6 +928,12 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
             a05_bad(s, off, v);
             return;
         }
+    } else if (s->cross && s->reads >= 808) {
+        if (!a05_cross_order(s, cmd)) {
+            a05_bad(s, off, v);
+            return;
+        }
+        s->reads++;
     } else {
         uint64_t end = (uint64_t)s->argument + s->count;
         /* Independent expected bounds. Never trust the fixture's header
@@ -915,7 +971,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         return;
     }
     s->opcode = cmd;
-    s->position = a05_in_tail(s) ?
+    s->position = (a05_in_tail(s) || (s->cross && !s->handed && s->reads > 808)) ?
                   (36 + (s->argument - 122142687U)) * 512 : s->argument * 512;
     s->remain = s->count * 512;
     s->active = true;
@@ -971,6 +1027,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     s->reopen = getenv("A05_TEST_REOPEN") != NULL;
     s->tail = s->reopen && getenv("A05_TEST_TAIL") != NULL;
     s->rescan = s->tail && getenv("A05_TEST_RESCAN") != NULL;
+    s->cross = s->rescan && getenv("A05_TEST_CROSSCHECK") != NULL;
     if (!s->fault || !g_file_get_contents(path, (char **)&s->gpt, &len, NULL) ||
         len != (s->reopen ? 69 : 36) * 512) {
         error_report("A05: expected a test case and a synthetic GPT with LP geometry");

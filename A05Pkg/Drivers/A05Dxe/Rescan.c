@@ -1,6 +1,9 @@
 // P18. Diagnostics for the two table sizes observed on this device.
 // A match to a shorter prefix or a padded image is never a pass.
 #include "Rescan.h"
+#ifdef A05_QEMU_CROSSCHECK
+#include "Crosscheck.h"
+#endif
 #include <Library/A05PioReader.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
@@ -39,6 +42,9 @@ typedef struct {
   BOOLEAN  CrossChecked;
   BOOLEAN  Equal;
   BOOLEAN  Confirmed;
+#ifdef A05_QEMU_CROSSCHECK
+  BOOLEAN  DmaValid;
+#endif
 } SCAN_STATUS;
 
 STATIC SCAN_STATUS  Scan;
@@ -158,6 +164,15 @@ A05RescanInspect (
       Scan.Checks |= 1U << I;
     }
   }
+#ifdef A05_QEMU_CROSSCHECK
+  B   = A05CrossEvidence ()->table;
+  Crc = SlowCrc (B, TABLE);
+  if (!A05CrossEvidence ()->compared || (Crc != CalculateCrc32 ((VOID *)B, TABLE))) {
+    Scan.Checks = 0;
+    return FALSE;
+  }
+  Scan.DmaValid = Crc == Target;
+#endif
   Scan.CrossChecked = TRUE;
   Scan.Equal = CompareMem (P, Scratch, TABLE) == 0;
   Scan.Hypotheses = Hypotheses (P, Scratch, Target, Scratch + 3 * TABLE);
@@ -219,10 +234,26 @@ A05RescanResult (
   IN OUT A05_CARD  *Card
   )
 {
+#ifdef A05_QEMU_CROSSCHECK
+  CONST A05_CROSS  *Cross;
+
+  Cross = A05CrossEvidence ();
+  if (!Cross->compared || (Cross->complete != 8) || Cross->failed || Cross->active) {
+    Card->Failure = "CROSS STATE";
+    return FALSE;
+  }
+#endif
   if (!Scan.CrossChecked || !Scan.Confirmed) {
     Card->Failure = "SCAN INCOMPLETE";
   } else if (Scan.Multi || Scan.Single) {
     Card->Failure = "READ VARIES";
+#ifdef A05_QEMU_CROSSCHECK
+  } else if (Cross->changes) {
+    Card->Failure = "DMA VARIES";
+  } else if (Cross->different[0] || Cross->different[1] || Cross->different[2] ||
+             (Scan.DmaValid != (Scan.Checks == 7))) {
+    Card->Failure = "DMA PIO DIFF";
+#endif
   } else if (Scan.Checks != 7) {
     Card->Failure = "STABLE CRC";
   } else if (Scan.Fields || !Scan.Equal) {
@@ -244,10 +275,20 @@ A05RescanShow (
 {
   CHAR8    Line[64];
   BOOLEAN  Passed;
+#ifdef A05_QEMU_CROSSCHECK
+  CONST A05_CROSS  *Cross;
+#endif
 
   Passed = (Stage == 43) && !Fault && DataMatch && Scan.Confirmed &&
            (Card->Failure == NULL) && Card->Restored && !Card->Quarantine;
-#ifdef A05_QEMU_SCSI
+#ifdef A05_QEMU_CROSSCHECK
+  Cross = A05CrossEvidence ();
+  Passed = Passed && Cross->compared && Scan.DmaValid && !Cross->changes &&
+           !Cross->different[0] && !Cross->different[1] && !Cross->different[2];
+  AsciiSPrint (Line, sizeof (Line), "A05QX1 %a R%u F%u BACK%u DATA%u H%03X N%u W%u L%u V%u",
+               Passed ? "OK" : "STOP", Stage, Fault, (UINT32)Card->Restored, (UINT32)DataMatch, Fields,
+               Cross->complete, Cross->changes, Cross->first, (UINT32)Scan.DmaValid);
+#elif defined (A05_QEMU_SCSI)
   Passed = Passed && (A05VerifiedScsiReads () == 2);
   AsciiSPrint (Line, sizeof (Line), "A05QS1 %a R%u F%u BACK%u DATA%u H%03X CDB%u",
                Passed ? "OK" : "STOP", Stage, Fault, (UINT32)Card->Restored, (UINT32)DataMatch, Fields,
@@ -257,9 +298,16 @@ A05RescanShow (
                Passed ? "OK" : "STOP", Stage, Fault, (UINT32)Card->Restored, (UINT32)DataMatch, Fields);
 #endif
   A05Show (0, Line);
+#ifdef A05_QEMU_CROSSCHECK
+  AsciiSPrint (Line, sizeof (Line), "C%u M%u S%u X%u P%u D%u K%u I%u J%u A%u B%u T%u",
+               Scan.Checks, Scan.Multi, Scan.Single, (UINT32)(Stage > 40), (UINT32)(Stage > 42),
+               (UINT32)Scan.Confirmed, (UINT32)Scan.CrossChecked, Scan.FirstMulti, Scan.FirstSingle,
+               Cross->different[0], Cross->different[1], Cross->different[2]);
+#else
   AsciiSPrint (Line, sizeof (Line), "C%u M%u S%u X%u P%u D%u K%u I%u J%u",
                Scan.Checks, Scan.Multi, Scan.Single, (UINT32)(Stage > 40), (UINT32)(Stage > 42),
                (UINT32)Scan.Confirmed, (UINT32)Scan.CrossChecked, Scan.FirstMulti, Scan.FirstSingle);
+#endif
   A05Show (1, Line);
   AsciiSPrint (Line, sizeof (Line), "Z%u V%u N%u B%u T%u U%u E%u R%u A%u O%u Y%02X",
                Scan.Zero, Scan.Erased, Scan.Nonzero, Scan.Begin, Scan.End, Scan.Used, Scan.Exact,

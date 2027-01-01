@@ -206,7 +206,12 @@ A05SelectPool (
     return 0;
   }
 
-#ifdef A05_QEMU_SCSI
+#ifdef A05_QEMU_CROSSCHECK
+  // Synthetic-only marker. Stop before selecting a stack or mapping MSDC.
+  if ((FdtGetProp (Fdt, 0, "a05,qemu-crosscheck-test", &Length) == NULL) || (Length != 0)) {
+    return 0;
+  }
+#elif defined (A05_QEMU_SCSI)
   // This profile is confined to an explicitly marked QEMU test fixture.
   // Reject the ordinary LK tree before building the device memory map.
   if ((FdtGetProp (Fdt, 0, "a05,qemu-scsi-test", &Length) == NULL) || (Length != 0)) {

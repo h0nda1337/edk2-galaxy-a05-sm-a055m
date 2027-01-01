@@ -18,6 +18,7 @@ import observe_fixture as obs
 import reopen_fixture as reopen
 import tail_fixture as tail
 import rescan_fixture as rescan
+import crosscheck_fixture as crosscheck
 from dma_cache import verify_cache
 from check_phone_framebuffer import (BASE, END, FIXTURES, expected_pixels, machine_args,
                                      make_fixture, verify_handoff, write_entry)
@@ -127,6 +128,8 @@ PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 10
 
 
 def matrix(profile):
+    if profile == "qemu-crosscheck":
+        return crosscheck.PASS, crosscheck.STOP | crosscheck.EARLY, DT_ERRORS + DMA_DT_ERRORS + obs.PLL_DT + crosscheck.TAGS
     if profile == "qemu-scsi":
         passed, stopped, rejected = matrix("emmc-rescan")
         return passed, stopped, rejected + ("missing-scsi-tag", "valued-scsi-tag")
@@ -616,11 +619,17 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     audit = getattr(args, "tail", False)
     scan = getattr(args, "rescan", False)
     scsi = getattr(args, "scsi", False)
-    handoff_model = rescan if scan else tail if audit else reopen
+    cross = getattr(args, "crosscheck", False)
+    handoff_model = crosscheck if cross else rescan if scan else tail if audit else reopen
     if handoff:
         table = handoff_model.medium(table, case)
     path_gpt.write_bytes(table)
     env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
+    env.pop("A05_TEST_CROSSCHECK", None)
+    if cross:
+        env["A05_TEST_CROSSCHECK"] = "1"
+        if case in crosscheck.TAGS:
+            env["A05_TEST_CARD"] = "ok"
     env.pop("A05_TEST_RESCAN", None)
     if scan:
         env["A05_TEST_RESCAN"] = "1"
@@ -666,6 +675,9 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
         env["A05_TEST_SAMPLE"] = str(folder / "sample.bin")
     tree = folder / "test.dtb"
     make_fixture(args.dtb or machine, tree)
+    if cross and case != "missing-cross-tag":
+        value = ["1"] if case == "valued-cross-tag" else []
+        subprocess.run(["fdtput", "-t", "x", tree, "/", "a05,qemu-crosscheck-test", *value], check=True)
     if scsi and case != "missing-scsi-tag":
         value = ["1"] if case == "valued-scsi-tag" else []
         subprocess.run(["fdtput", "-t", "x", tree, "/", "a05,qemu-scsi-test", *value], check=True)
@@ -743,7 +755,7 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                     work["panel"] = lines
                 if args.cache_plugin:
                     work["cache_trace"] = verify_cache(trace.read_bytes(), read_word(DEVICE + 0xf6c), args.system,
-                                                     args.overlap, bool(args.pair_delay), handoff)
+                                                     args.overlap, bool(args.pair_delay), handoff, cross)
                 if args.pair_delay:
                     delay, pairs, polls, pending, low, high = [read_word(DEVICE + 0xf70 + 4*i) for i in range(6)]
                     if ((delay, pairs, pending) != (args.pair_delay, 48, 0) or polls < 96 or not 0 < low <= high):
@@ -780,6 +792,7 @@ def main():
                                     tuple(PAIR_STOP) + obs.PASS + tuple(obs.STOP) + reopen.PASS +
                                     tuple(reopen.STOP) + tuple(reopen.EARLY) + tail.PASS + tuple(tail.STOP) +
                                     rescan.PASS + tuple(rescan.STOP) + obs.PLL_DT +
+                                    tuple(crosscheck.DIFF) + tuple(crosscheck.READ_FAULTS) + crosscheck.TAGS +
                                     ("missing-scsi-tag", "valued-scsi-tag")))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
@@ -791,12 +804,12 @@ def main():
     parser.add_argument("--pair-delay", type=int, default=0,
                         help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 18 and qemu-scsi")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 18, qemu-scsi and qemu-crosscheck")
     parser.add_argument("--capture", type=Path)
-    parser.add_argument("--tail-pit", type=Path, help="P17, P18 and qemu-scsi, additional dense-layout matrix from the factory PIT")
+    parser.add_argument("--tail-pit", type=Path, help="P17, P18, qemu-scsi and qemu-crosscheck, additional dense-layout matrix from the factory PIT")
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
     profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system",
-                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail", "emmc-rescan", "qemu-scsi")
+                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail", "emmc-rescan", "qemu-scsi", "qemu-crosscheck")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -813,11 +826,12 @@ def main():
         parser.error("Expected an eMMC diagnostic")
     args.overlap = info.profile == "qemu-overlap"
     args.scsi = info.profile == "qemu-scsi"
-    args.rescan = info.profile == "emmc-rescan" or args.scsi
+    args.crosscheck = info.profile == "qemu-crosscheck"
+    args.rescan = info.profile == "emmc-rescan" or args.scsi or args.crosscheck
     args.tail = info.profile == "emmc-tail" or args.rescan
     args.reopen = info.profile == "emmc-reopen" or args.tail
     if args.tail_pit and (not args.tail or args.case or args.capture or not args.report):
-        parser.error("--tail-pit requires emmc-tail, emmc-rescan or qemu-scsi, --report and no --case or --capture")
+        parser.error("--tail-pit requires emmc-tail, emmc-rescan, qemu-scsi or qemu-crosscheck, --report and no --case or --capture")
     if args.reopen and args.icount:
         parser.error("Handoff profiles have no timed rounds")
     args.pll = info.profile == "emmc-pll" or args.reopen
@@ -826,10 +840,10 @@ def main():
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen/emmc-tail/emmc-rescan/qemu-scsi, except for --case sample-absent")
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen/emmc-tail/emmc-rescan/qemu-scsi/qemu-crosscheck, except for --case sample-absent")
     if args.guest_counter_hz is not None and (
             not args.observe or args.case != "ok" or not 10**6 <= args.guest_counter_hz <= 10**9):
-        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll, emmc-reopen, emmc-tail, emmc-rescan or qemu-scsi, --case ok and 1 MHz..1 GHz")
+        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll, emmc-reopen, emmc-tail, emmc-rescan, qemu-scsi or qemu-crosscheck, --case ok and 1 MHz..1 GHz")
     if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)
@@ -885,7 +899,7 @@ def main():
             from check_pit_layout import factory_rows, dense_table, FACTORY_SHA256
             pit_data = dense_table(factory_rows(args.tail_pit))
             sample["tail_pit_sha256"] = FACTORY_SHA256
-            cases = rescan.DENSE if args.rescan else tail.DENSE
+            cases = crosscheck.DENSE if args.crosscheck else rescan.DENSE if args.rescan else tail.DENSE
             rows = [run(folder, args, machine, entry, case, level, pit_replay=(pit_data, case))
                     for case in cases for level in (1, 2)]
         else:

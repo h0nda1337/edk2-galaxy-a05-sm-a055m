@@ -28,6 +28,8 @@ La geometría admitida en esta prueba es de 122142720 sectores de 512 bytes, ár
 - Y compara el CRC declarado con ocho hipótesis. En hexadecimal, 01/02/04 prueban los primeros 50 grupos, 55 grupos o 14 sectores de R6. 08/10 prueban las primeras 55 entradas de la primaria completadas con 00 o FF hasta 16 KiB. 20 prueba los 32 sectores primarios completos. 40/80 prueban 16 KiB de 00 o FF. Estas coincidencias orientan el diagnóstico. Ninguna sustituye a la comprobación exacta del respaldo.
 - `READ VARIES` indica que los bytes cambiaron. `STABLE CRC` indica tres imágenes idénticas cuyo CRC falla. Incluso entonces, un error sistemático del lector sigue siendo posible. `GPT DIFF` indica tres CRC correctos y desacuerdo con la primaria. Solo `OK` y `READ ONLY` confirman todas las verificaciones de este perfil. No autorizan escrituras ni un arranque de Windows en hardware.
 
+[QX1](comparacion-dma-pio.md) añade dos pasadas por DMA en un perfil exclusivo del emulador para distinguir desacuerdos de transporte. La imagen P18 para el teléfono mantiene las tres lecturas PIO de este documento.
+
 ## Comprobación en QEMU
 
 El [informe simulado](results/qemu-storage-rescan.json) contiene 1392 ejecuciones, 12 trazas adicionales de caché y 26 ensayos con las 50 posiciones numeradas del PIT de fábrica e identificadores sintéticos. La matriz usa 116 casos, EL1 y EL2, dos árboles y tres formatos de entrada. Incluye modificaciones de un único sector, fallos de transferencia al principio, en medio y al final del recorrido inverso, relleno, desplazamiento y errores en las últimas cuatro comprobaciones. El [informe de código](results/emmc-rescan-code.json) permite verificar las secciones ejecutables. Las imágenes y los datos de fábrica permanecen locales.

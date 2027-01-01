@@ -1,0 +1,1195 @@
+{
+  "profile": "qemu-crosscheck",
+  "hardware_test": false,
+  "test": "QEMU synthetic MSDC, two DMA passes over the backup entry array and three PIO rereads. No timings.",
+  "firmware_sha256": {
+    "RELEASE": "b23cd824bb4ffb5d96a48f23f5dda5da948e4ea4620a5358d6ed3f8e72f590de",
+    "DEBUG": "ffdcc0b7cacb9b86db422115376e79bf72a56b341e9577e44cd8d81737e3b7d0"
+  },
+  "fixture_sha256": "8d17801d682f25202863f1a8a09d648a03d7947d7b76677fd214111102a9f3d0",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "factory_snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "levels": [
+    1,
+    2
+  ],
+  "trees": [
+    "a05m-base",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "inputs": [
+    "RELEASE FD",
+    "DEBUG FD"
+  ],
+  "backup": {
+    "lba": 122142687,
+    "blocks": 32,
+    "block_bytes": 512,
+    "dma_page_order": [
+      0,
+      1,
+      2,
+      3,
+      3,
+      1,
+      2,
+      0
+    ],
+    "pio_commands": {
+      "CMD18": 2,
+      "CMD17": 32
+    }
+  },
+  "matrix_runs": 1032,
+  "matrix_outcomes": {
+    "read": 40,
+    "stop": 728,
+    "reject": 264
+  },
+  "matrix_runs_by_phase": {
+    "compared": 344,
+    "before_compare": 280,
+    "preflight": 408
+  },
+  "completed": [
+    "ok",
+    "partial",
+    "spare-256",
+    "spare-0",
+    "spare-shift"
+  ],
+  "stopped": [
+    "irq-again",
+    "io-change",
+    "bus-change",
+    "size-again",
+    "timing-again",
+    "changed-primary",
+    "changed-array",
+    "pio-r1",
+    "pio-fifo",
+    "pio-auto",
+    "changed-sample",
+    "pio-crc",
+    "tail-io",
+    "tail-signature",
+    "tail-size",
+    "tail-extra",
+    "tail-crc",
+    "tail-alt",
+    "tail-current",
+    "tail-count",
+    "tail-last",
+    "tail-stride",
+    "tail-offset",
+    "tail-high",
+    "tail-past",
+    "compact",
+    "tail-first",
+    "s18-b512",
+    "s18-b55",
+    "tail-guid",
+    "s18-pad",
+    "s18-wrong-range",
+    "s18-zero-crc",
+    "tail-mismatch",
+    "tail-array-crc",
+    "s18-stale",
+    "s18-blank",
+    "s18-ff",
+    "s18-mixed",
+    "s18-shift",
+    "s18-50",
+    "s18-55",
+    "s18-14",
+    "s18-padff",
+    "s18-ff-crc",
+    "s18-io6",
+    "s18-io7",
+    "s18-io8",
+    "s18-io23",
+    "s18-io39",
+    "s18-io40",
+    "s18-io41",
+    "s18-io42",
+    "s18-io43",
+    "s18-flip6",
+    "s18-flip7",
+    "s18-flip8",
+    "s18-flip23",
+    "s18-flip39",
+    "s18-late-single",
+    "s18-flip40",
+    "s18-flip41",
+    "s18-flip42",
+    "s18-flip43",
+    "patch-change",
+    "pll-change-after",
+    "undo",
+    "x1-pass1",
+    "x1-pass2",
+    "x1-hole",
+    "x1-dma",
+    "x1-pio",
+    "x1-all",
+    "boot-area",
+    "cmdq",
+    "bad-array",
+    "wrong-userdata",
+    "sample-seq",
+    "verify-last-4k",
+    "dma-no-stop",
+    "pll-source",
+    "restore-addr",
+    "restore-ctrl",
+    "restore-cfg",
+    "primary-92",
+    "header-third",
+    "x1-crc1",
+    "x1-crc8",
+    "x1-owner",
+    "x1-stuck",
+    "x1-late"
+  ],
+  "rejected_before_mmio": [
+    "absent",
+    "sd",
+    "disabled",
+    "moved",
+    "short-reg",
+    "wrong-host",
+    "clock",
+    "no-mmc",
+    "no-screen",
+    "uart-overlap",
+    "reserved-host",
+    "wrong-compatible",
+    "iommus",
+    "iommu-map",
+    "dma-ranges",
+    "dma-coherent",
+    "reserved-pool",
+    "dma-parent",
+    "pll-absent",
+    "pll-disabled",
+    "pll-moved",
+    "pll-size",
+    "pll-cells",
+    "pll-compatible",
+    "pll-handle",
+    "pll-remap",
+    "osc-absent",
+    "osc-disabled",
+    "osc-rate",
+    "osc-compatible",
+    "osc-cells",
+    "missing-cross-tag",
+    "valued-cross-tag"
+  ],
+  "nominal": {
+    "level": 1,
+    "case": "ok",
+    "result": "read",
+    "ext_csd": 2,
+    "reads": 858,
+    "window_requests": 802,
+    "bytes": 52704768,
+    "clock_path_mask": 511,
+    "pll_reads": 6,
+    "header_bytes": 512,
+    "panel": [
+      "A05QX1 OK R43 F0 BACK1 DATA1 H000 N8 W0 L0 V1",
+      "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+      "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+      "READ ONLY"
+    ],
+    "reader_commands": 43,
+    "tuning_reads": 12,
+    "handed": 1,
+    "model_magic": 2689925121,
+    "bad_mmio": 0,
+    "dma_state": [
+      13312,
+      8192,
+      1361266016,
+      0
+    ],
+    "clock": [
+      35651993,
+      5150,
+      1,
+      1,
+      0,
+      1775
+    ],
+    "config_after": 35651993,
+    "blocks_after": 7,
+    "dma_starts": 425,
+    "dma_stops": 425
+  },
+  "faults": {
+    "missing-cross-tag": {
+      "level": 1,
+      "case": "missing-cross-tag",
+      "result": "reject",
+      "ext_csd": 0,
+      "reads": 0,
+      "window_requests": 0,
+      "bytes": 0,
+      "clock_path_mask": 0,
+      "pll_reads": 0,
+      "panel": [],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 0,
+      "dma_stops": 0
+    },
+    "valued-cross-tag": {
+      "level": 1,
+      "case": "valued-cross-tag",
+      "result": "reject",
+      "ext_csd": 0,
+      "reads": 0,
+      "window_requests": 0,
+      "bytes": 0,
+      "clock_path_mask": 0,
+      "pll_reads": 0,
+      "panel": [],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 0,
+      "dma_stops": 0
+    },
+    "x1-pass1": {
+      "level": 1,
+      "case": "x1-pass1",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L1 V0",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-pass2": {
+      "level": 1,
+      "case": "x1-pass2",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L32 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-hole": {
+      "level": 1,
+      "case": "x1-hole",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L27 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-dma": {
+      "level": 1,
+      "case": "x1-dma",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V0",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "DMA PIO DIFF"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-pio": {
+      "level": 1,
+      "case": "x1-pio",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V1",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z29 V0 N4 B35 T50 U3 E3 R3 A7 O0 Y28",
+        "DMA PIO DIFF"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-all": {
+      "level": 1,
+      "case": "x1-all",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z29 V0 N4 B35 T50 U3 E3 R3 A7 O0 Y28",
+        "STABLE CRC"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-crc1": {
+      "level": 1,
+      "case": "x1-crc1",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 809,
+      "window_requests": 802,
+      "bytes": 52456448,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA ERROR",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00008108 R1 00000900 SET 1 BACK 1"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        4920,
+        1,
+        1,
+        0,
+        1629
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 418,
+      "dma_stops": 418
+    },
+    "x1-crc8": {
+      "level": 1,
+      "case": "x1-crc8",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 816,
+      "window_requests": 802,
+      "bytes": 52485120,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA ERROR",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00008108 R1 00000900 SET 1 BACK 1"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        4976,
+        1,
+        1,
+        0,
+        1643
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "x1-owner": {
+      "level": 1,
+      "case": "x1-owner",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 811,
+      "window_requests": 802,
+      "bytes": 52468736,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA OWNER",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00003148 R1 00000900 SET 1 BACK 1"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        4937,
+        1,
+        1,
+        0,
+        1633
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 420,
+      "dma_stops": 420
+    },
+    "x1-stuck": {
+      "level": 1,
+      "case": "x1-stuck",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 812,
+      "window_requests": 802,
+      "bytes": 52472832,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA STOP",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00003148 R1 00000900 SET 1 BACK 0"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        24832,
+        8194,
+        1824505856,
+        1
+      ],
+      "clock": [
+        35651993,
+        4939,
+        1,
+        0,
+        0,
+        1633
+      ],
+      "config_after": 35651987,
+      "blocks_after": 8,
+      "dma_starts": 421,
+      "dma_stops": 421
+    },
+    "x1-late": {
+      "level": 1,
+      "case": "x1-late",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 816,
+      "window_requests": 802,
+      "bytes": 52489216,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA LATE",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00003148 R1 00000900 SET 1 BACK 1"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        4976,
+        1,
+        1,
+        0,
+        1643
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "s18-flip6": {
+      "level": 1,
+      "case": "s18-flip6",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52695552,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C6 M1 S1 X1 P1 D1 K1 I32 J32 A1 B0 T0",
+        "Z28 V0 N4 B35 T128 U3 E3 R3 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "s18-flip7": {
+      "level": 1,
+      "case": "s18-flip7",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52695552,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C5 M1 S0 X1 P1 D1 K1 I32 J0 A0 B1 T0",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "s18-flip8": {
+      "level": 1,
+      "case": "s18-flip8",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52695552,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C3 M0 S1 X1 P1 D1 K1 I0 J32 A0 B0 T1",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "s18-stale": {
+      "level": 1,
+      "case": "s18-stale",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52695552,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z29 V0 N3 B35 T50 U3 E2 R3 A7 O0 Y28",
+        "STABLE CRC"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "s18-io39": {
+      "level": 1,
+      "case": "s18-io39",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 854,
+      "window_requests": 802,
+      "bytes": 52612096,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 STOP R39 F4 BACK0 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X0 P0 D0 K0 I0 J0 A0 B0 T0",
+        "Z0 V0 N0 B0 T0 U0 E0 R0 A0 O0 Y00",
+        "PIO TRANSFER"
+      ],
+      "reader_commands": 39,
+      "tuning_reads": 8,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5131,
+        1,
+        0,
+        0,
+        1759
+      ],
+      "config_after": 35651995,
+      "blocks_after": 1,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "restore-addr": {
+      "level": 1,
+      "case": "restore-addr",
+      "result": "stop",
+      "ext_csd": 1,
+      "reads": 816,
+      "window_requests": 802,
+      "bytes": 52489216,
+      "clock_path_mask": 63,
+      "pll_reads": 4,
+      "panel": [
+        "A05QX1 122142720 H01 T57 R8 L0A C02200199 P0101 G0 V1 DMA",
+        "STOP  DMA RESTORE",
+        "CFG 02200199  MODE 1 CKPDN 0 RST 0 CKSTB 1",
+        "CMD18 EVT 00003148 R1 00000900 SET 1 BACK 0"
+      ],
+      "reader_commands": 0,
+      "tuning_reads": 0,
+      "handed": 0,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1824505856,
+        0
+      ],
+      "clock": [
+        35651993,
+        4975,
+        1,
+        0,
+        0,
+        1641
+      ],
+      "config_after": 35651987,
+      "blocks_after": 8,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "undo": {
+      "level": 1,
+      "case": "undo",
+      "result": "stop",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 511,
+      "pll_reads": 6,
+      "panel": [
+        "A05QX1 STOP R43 F0 BACK0 DATA1 H000 N8 W0 L0 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z29 V0 N3 B35 T50 U3 E3 R3 A7 O1 Y28",
+        "HOST RESTORE"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651995,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    }
+  },
+  "trace_runs": 8,
+  "requested_counter_hz": 13000000,
+  "cache_trace": {
+    "line_bytes": 64,
+    "ranges_ending_in_dsb_sy": 2986,
+    "payload_ranges": 425,
+    "payload_ivac_lines": 541248,
+    "ivac_lines": 545201,
+    "civac_lines": 265823
+  },
+  "dense": {
+    "factory_pit_sha256": "b7ffa3038a02617ddee6f26ea36f23e5076978ef57d2fb90d28927827d6e3fa0",
+    "identifiers": "synthetic",
+    "runs": 38,
+    "nominal": {
+      "level": 1,
+      "case": "ok",
+      "result": "read",
+      "ext_csd": 2,
+      "reads": 858,
+      "window_requests": 802,
+      "bytes": 52704768,
+      "clock_path_mask": 511,
+      "pll_reads": 6,
+      "header_bytes": 512,
+      "panel": [
+        "A05QX1 OK R43 F0 BACK1 DATA1 H000 N8 W0 L0 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "READ ONLY"
+      ],
+      "reader_commands": 43,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        5150,
+        1,
+        1,
+        0,
+        1775
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 425,
+      "dma_stops": 425
+    },
+    "panels": {
+      "ok": [
+        "A05QX1 OK R43 F0 BACK1 DATA1 H000 N8 W0 L0 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "READ ONLY"
+      ],
+      "s18-pad": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "GPT DIFF"
+      ],
+      "s18-stale": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E49 R50 A7 O0 Y28",
+        "STABLE CRC"
+      ],
+      "s18-blank": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z32 V0 N0 B0 T0 U50 E0 R0 A0 O0 Y28",
+        "STABLE CRC"
+      ],
+      "s18-ff": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z0 V32 N128 B1 T128 U50 E0 R0 A0 O0 Y28",
+        "STABLE CRC"
+      ],
+      "s18-mixed": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V5 N50 B1 T50 U50 E29 R29 A4 O0 Y28",
+        "STABLE CRC"
+      ],
+      "s18-shift": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B73 T122 U50 E0 R0 A0 O19 Y28",
+        "STABLE CRC"
+      ],
+      "s18-55": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H030 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y02",
+        "STABLE CRC"
+      ],
+      "s18-wrong-range": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E49 R49 A3 O0 Y00",
+        "GPT DIFF"
+      ],
+      "s18-flip6": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C6 M1 S1 X1 P1 D1 K1 I32 J32 A1 B0 T0",
+        "Z18 V0 N51 B1 T128 U50 E50 R50 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "s18-flip23": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C3 M0 S1 X1 P1 D1 K1 I0 J17 A0 B0 T1",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "s18-flip39": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H0B0 N8 W0 L0 V1",
+        "C3 M0 S1 X1 P1 D1 K1 I0 J1 A0 B0 T1",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "READ VARIES"
+      ],
+      "s18-io39": [
+        "A05QX1 STOP R39 F4 BACK0 DATA1 H0B0 N8 W0 L0 V0",
+        "C0 M0 S0 X0 P0 D0 K0 I0 J0 A0 B0 T0",
+        "Z0 V0 N0 B0 T0 U0 E0 R0 A0 O0 Y00",
+        "PIO TRANSFER"
+      ],
+      "x1-pass1": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L1 V0",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "x1-pass2": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L32 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "x1-hole": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W1 L27 V1",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "DMA VARIES"
+      ],
+      "x1-dma": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V0",
+        "C7 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z19 V0 N50 B1 T50 U50 E50 R50 A7 O1 Y28",
+        "DMA PIO DIFF"
+      ],
+      "x1-pio": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V1",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A1 B1 T1",
+        "Z19 V0 N50 B1 T50 U50 E49 R50 A7 O0 Y28",
+        "DMA PIO DIFF"
+      ],
+      "x1-all": [
+        "A05QX1 STOP R43 F0 BACK1 DATA1 H000 N8 W0 L0 V0",
+        "C0 M0 S0 X1 P1 D1 K1 I0 J0 A0 B0 T0",
+        "Z19 V0 N50 B1 T50 U50 E49 R50 A7 O0 Y28",
+        "STABLE CRC"
+      ]
+    }
+  },
+  "total_runs": 1078
+}

@@ -8,7 +8,7 @@ PAGE = 4096
 MIB = 1024 * 1024
 
 
-def transfers(buffer, system=False, reopen=False):
+def transfers(buffer, system=False, reopen=False, cross=False):
     # Independent of the data model. Each pass checks a fixed page before
     # reading the logical 1 MiB, 128 KiB and 4 KiB rows. A05P10 has one
     # untimed pass followed by the three benchmark passes.
@@ -20,9 +20,14 @@ def transfers(buffer, system=False, reopen=False):
             for i in range(n):
                 slot = i if stage else (i % 2 if size == MIB // 2 else 0)
                 yield buffer + slot * size, size
+    if cross:
+        for _ in range(8):
+            yield buffer, PAGE
 
 
-def expected_spans(arena, system=False, overlap=False, delayed=False, reopen=False):
+def expected_spans(arena, system=False, overlap=False, delayed=False, reopen=False, cross=False):
+    if cross and not reopen:
+        raise ValueError("The backup DMA crosscheck requires the PIO handoff")
     if reopen and (not system or overlap or delayed):
         raise ValueError("Reopen expects a single verified pass without overlap")
     if (overlap or delayed) and not system:
@@ -31,9 +36,11 @@ def expected_spans(arena, system=False, overlap=False, delayed=False, reopen=Fal
     buffer = arena + 2 * PAGE
     # The PIO comparison page must not share a cache line with DMA.
     yield b"C", arena, (capacity + 3 * PAGE) // LINE
-    for index, (target, size) in enumerate(transfers(buffer, system, reopen)):
+    for index, (target, size) in enumerate(transfers(buffer, system, reopen, cross)):
         # One whole poisoned row must reach memory before each timed set.
-        if system and index >= 417 and index % 417 in (1, 33, 161):
+        if cross and index >= 417:
+            yield b"C", buffer, PAGE // LINE
+        elif system and index >= 417 and index % 417 in (1, 33, 161):
             length = MIB if index % 417 == 161 else 16 * MIB
             yield b"C", buffer, length // LINE
         yield b"C", arena, 5
@@ -59,11 +66,11 @@ def expected_spans(arena, system=False, overlap=False, delayed=False, reopen=Fal
     yield b"I", buffer + capacity, PAGE // LINE
 
 
-def verify_cache(trace, arena, system=False, overlap=False, delayed=False, reopen=False):
+def verify_cache(trace, arena, system=False, overlap=False, delayed=False, reopen=False, cross=False):
     capacity = 16 * MIB if system else MIB
     if arena % PAGE or not 0x6a000000 <= arena <= 0x6e000000 - capacity - 4 * PAGE:
         raise ValueError("Invalid descriptor allocation reported by synthetic MSDC0")
-    expected = list(expected_spans(arena, system, overlap, delayed, reopen))
+    expected = list(expected_spans(arena, system, overlap, delayed, reopen, cross))
     spans = []
     for line in trace.splitlines():
         if b"A05-CACHE" not in line:

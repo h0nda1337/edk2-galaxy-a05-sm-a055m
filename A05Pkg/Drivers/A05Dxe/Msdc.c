@@ -2,6 +2,10 @@
 // Register references and the distinction between card and host writes
 // are documented in docs/emmc.md.
 #include "Msdc.h"
+#ifdef A05_QEMU_CROSSCHECK
+#include "Crosscheck.h"
+#include <Library/CacheMaintenanceLib.h>
+#endif
 #include <IndustryStandard/Emmc.h>
 #include <Library/BaseLib.h>
 #include <Library/IoLib.h>
@@ -292,6 +296,33 @@ A05CardOpen (
 
   return TRUE;
 }
+
+#ifdef A05_QEMU_CROSSCHECK
+// Separate entry point. A05ReadSectors and its block protocol keep the
+// original allowlist even in this fixture. The 32-sector extent is fixed.
+int
+A05CrossReadPage (
+  void     *Context,
+  A05_U32  Part,
+  A05_U8   *Page
+  )
+{
+  A05_CARD  *Card;
+
+  Card = (A05_CARD *)Context;
+  if ((Card == NULL) || (Page == NULL) || (Part >= 4) || (((UINTN)Page & (SIZE_4KB - 1)) != 0)) {
+    return 0;
+  }
+  if (!Card->Open || !Card->Fast || Card->Quarantine || !Card->GptVerified ||
+      !Card->Verified || (Card->Failure != NULL) || (Card->SectorCount != A05_SECTORS) ||
+      (Card->LayoutVariant != 1) || (Card->HeaderBytes != SECTOR_BYTES)) {
+    return 0;
+  }
+  // This is always the first page in the private verified DMA allocation.
+  WriteBackInvalidateDataCacheRange (Page, A05_CROSS_PAGE);
+  return Fetch (Card, A05_CROSS_LBA + Part * 8U, 8U, Page, FALSE);
+}
+#endif
 
 BOOLEAN
 A05ReadSectors (

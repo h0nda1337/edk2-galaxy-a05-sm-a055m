@@ -16,6 +16,9 @@
 #include "Tail.h"
 #ifdef A05_MSDC_RESCAN
 #include "Rescan.h"
+#ifdef A05_QEMU_CROSSCHECK
+#include "Crosscheck.h"
+#endif
 #ifdef A05_QEMU_SCSI
 #include "ScsiWindow.h"
 #endif
@@ -75,6 +78,41 @@ Reject (
   Card->Failure = Reason;
   return FALSE;
 }
+
+#ifdef A05_QEMU_CROSSCHECK
+STATIC A05_CROSS  Cross;
+
+const A05_CROSS *
+A05CrossEvidence (
+  VOID
+  )
+{
+  return &Cross;
+}
+
+STATIC
+BOOLEAN
+CrossCapture (
+  IN OUT A05_CARD  *Card,
+  IN OUT UINT8     *Buffer
+  )
+{
+  CONST EFI_PARTITION_TABLE_HEADER  *Header;
+
+  Header = (CONST EFI_PARTITION_TABLE_HEADER *)Primary;
+  if ((Header->AlternateLBA != A05_SECTORS - 1U) ||
+      (Header->LastUsableLBA != A05_CROSS_LBA - 1U) ||
+      (Header->FirstUsableLBA != 34) || (Header->PartitionEntryLBA != 2) ||
+      (Header->SizeOfPartitionEntry != 128) ||
+      (Header->NumberOfPartitionEntries != Report.Count)) {
+    return Reject (Card, "CROSS PROFILE");
+  }
+  if (!A05CrossCapture (&Cross, Card, Buffer, A05CrossReadPage)) {
+    return (Card->Failure != NULL) ? FALSE : Reject (Card, "CROSS READ");
+  }
+  return TRUE;
+}
+#endif
 
 BOOLEAN
 A05SavePrimary (
@@ -398,6 +436,11 @@ Rescan (
       return FALSE;
     }
   }
+#ifdef A05_QEMU_CROSSCHECK
+  if (!A05CrossCompare (&Cross, Data, 3U * SIZE_16KB)) {
+    return Reject (Card, "CROSS STATE");
+  }
+#endif
   if (!A05RescanInspect (First, Last, Data)) {
     return Reject (Card, "CRC ENGINE");
   }
@@ -572,6 +615,11 @@ A05Reopen (
       (Report.Count < 50) || (Report.Count > 128)) {
     return Reject (Card, "REOPEN STATE");
   }
+#ifdef A05_QEMU_CROSSCHECK
+  if (!CrossCapture (Card, Buffer)) {
+    return FALSE;
+  }
+#endif
   A05Show (1, "CHECK HANDOFF");
   A05DmaClose (Card);
   if (Card->Fast || Card->Quarantine || (Card->Failure != NULL)) {
@@ -687,6 +735,9 @@ A05ShowReopen (
   }
 #ifdef A05_QEMU_SCSI
   ZeroMem (&Probe, sizeof (Probe));
+#endif
+#ifdef A05_QEMU_CROSSCHECK
+  ZeroMem (&Cross, sizeof (Cross));
 #endif
   ZeroMem (Primary, sizeof (Primary));
   return Report.Level != 0;

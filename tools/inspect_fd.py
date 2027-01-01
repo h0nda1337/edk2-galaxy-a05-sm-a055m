@@ -44,6 +44,8 @@ EMMC_PLL = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_PLL["A05EmmcPllDxe"] = "1f50c38b-866d-4b30-a3d1-d17a9b27cdf1"
 EMMC_TAIL = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 EMMC_TAIL["A05EmmcTailDxe"] = "9b58c88d-4b55-4489-964f-3c68a5a5feb3"
+QEMU_CROSSCHECK = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
+QEMU_CROSSCHECK["A05CrosscheckDxe"] = "79e1f071-3a42-458c-a991-5e7d241d6a21"
 QEMU_SCSI = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
 QEMU_SCSI["A05ScsiProbeDxe"] = "cdb92f69-d601-4fde-adbb-73294ab1fe8d"
 EMMC_RESCAN = {key: value for key, value in MINIMAL.items() if key != "A05Dxe"}
@@ -215,7 +217,7 @@ def inspect_fd(image):
     require(image[:64] == start, "Invalid Linux arm64 entry or header")
     require(image[64:69] == b"A05P\x01", "Missing A05 profile identifier")
     services, level, uart = image[69:72]
-    require((services in range(19) or services == 0x40) and uart in (0, 1) and level <= 2 and
+    require((services in range(19) or services in (0x40, 0x41)) and uart in (0, 1) and level <= 2 and
             (not level or (services == 1 and not uart)) and not (services >= 2 and uart),
             "Invalid profile combination")
     require(image[72:FV_OFFSET] == b"\xff" * (FV_OFFSET - 72), "Unexpected code before FV")
@@ -225,7 +227,7 @@ def inspect_fd(image):
                    6: "emmc-read", 7: "emmc-dma", 8: "emmc-clock", 9: "emmc-gpt",
                    10: "emmc-verify", 11: "emmc-crc", 12: "emmc-system", 13: "qemu-overlap",
                    14: "emmc-observe", 15: "emmc-pll", 16: "emmc-reopen", 17: "emmc-tail",
-                   18: "emmc-rescan", 0x40: "qemu-scsi"}[services]
+                   18: "emmc-rescan", 0x40: "qemu-scsi", 0x41: "qemu-crosscheck"}[services]
     if uart:
         profile += "-uart"
     volume = image[FV_OFFSET:]
@@ -262,6 +264,8 @@ def inspect_fd(image):
         expected = EMMC_RESCAN
     elif services == 0x40:
         expected = QEMU_SCSI
+    elif services == 0x41:
+        expected = QEMU_CROSSCHECK
     if services in (3, 4, 5):
         expected = expected | CONSOLE | (SHELL if services == 3 else LINUX)
         if services == 5:
