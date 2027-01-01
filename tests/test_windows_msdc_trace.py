@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from capture_msdc_idle import sample
 from summarize_windows_msdc import (check_launch, collect, snapshot_counters, validate)
 
 BASE = Path(__file__).resolve().parents[1]
@@ -139,6 +140,68 @@ class WindowsTrace(unittest.TestCase):
             with self.assertRaises(ValueError):
                 snapshot_counters({**raw, **change}, last)
 
+    def test_dma_pause(self):
+        runs = json.loads(REPORT.read_bytes())["traces"]
+        report = deepcopy(runs["dma_restart"])
+        idle, regs = report.pop("idle"), report.pop("dma_idle")
+        report.pop("audit")
+        memory = {0xf8: 0x41305744, 0xe0: 83710, 0: 0x0220019b, 0x0c: 0, 0x14: 0,
+                  0x90: 0, 0x98: 0, 0x9c: 0, 0xe4: 2835, 0xe8: 66165,
+                  0xec: 1717970944, 0xf0: 0, 0xf4: 3354097, 0xfc: 68867}
+        seen = []
+
+        def take(change=None, status=("paused",) * 3, drift=None):
+            states = iter(status)
+            seen.clear()
+
+            def command(op):
+                self.assertEqual(op, "query-status")
+                return {"status": next(states)}
+
+            def word(address):
+                offset = address - 0x0ba00000
+                self.assertIn(offset, memory)
+                seen.append(offset)
+                actual = (change or {}).get(offset, memory[offset])
+                return actual + int(offset == drift and seen.count(offset) == 2)
+
+            return sample(command, word, report)
+
+        raw, frame = take()
+        self.assertEqual(frame, regs)
+        self.assertEqual(snapshot_counters(raw, report["last_logged"]), idle)
+        self.assertEqual(sorted(seen), sorted(list(memory) * 2))
+        for i in range(3):
+            with self.subTest(status=i), self.assertRaises(ValueError):
+                take(status=["running" if k == i else "paused" for k in range(3)])
+            if i == 0:
+                self.assertEqual(seen, [])
+        with self.assertRaises(ValueError):
+            take(change={0xf8: 0x41305743})
+        self.assertEqual(seen, [0xf8])
+        for offset in memory:
+            with self.subTest(drift=offset), self.assertRaises(ValueError):
+                take(drift=offset)
+        for offset in (0, 0x0c, 0x14, 0x90, 0x98, 0x9c, 0xf0):
+            with self.subTest(bad=offset), self.assertRaises(ValueError):
+                take(change={offset: 1})
+
+    def test_dma_pause_pairing(self):
+        runs = json.loads(REPORT.read_bytes())["traces"]
+        restart = runs["dma_restart"]
+        for name in ("winpe_crc", "winpe_read", "timed_restart", "dma_setup"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                validate(dict(runs[name], dma_idle=restart["dma_idle"]))
+        for field in ("idle", "read_dma", "dma_idle"):
+            bad = deepcopy(restart)
+            del bad[field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate(bad)
+        regs = restart["dma_idle"]
+        for change in ({"desc": False}, {"commands": regs["commands"] - 1}, {"address": 0}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(dict(restart, dma_idle={**regs, **change}))
+
     def test_recorded_transfers(self):
         report = json.loads(REPORT.read_bytes())
         self.assertIs(report["hardware_test"], False)
@@ -174,6 +237,22 @@ class WindowsTrace(unittest.TestCase):
             self.assertEqual(step["open_error"], 0)
             self.assertEqual(step["last_logged"]["errors"], 0)
             self.assertEqual(step["audit"]["ntfs_bytes"], ntfs)
+            self.assertEqual(step["audit"]["other_bytes"], 0)
+        dma = runs["dma_setup"], runs["dma_restart"]
+        self.assertRegex(report["unsigned_arm64_sha256"]["overlay_dma"], r"^[a-f0-9]{64}$")
+        self.assertEqual([row["bcd_bytes"] for row in dma], [16384, 24576])
+        self.assertEqual(dma[0]["last_logged"]["commands"], 238160)
+        self.assertEqual(dma[0]["last_logged"]["flushes"], 4)
+        self.assertEqual(dma[1]["idle"]["commands"], 83710)
+        self.assertEqual(dma[1]["idle"]["writes"], 14709)
+        self.assertEqual(dma[1]["idle"]["read_bytes"], 1717970944)
+        for step, starts, dual, size in ((dma[0], 84914, 33197, 2490527744),
+                                         (dma[1], 68927, 16902, 1716618240)):
+            self.assertNotIn("timer_stop", step)
+            self.assertEqual(step["open_error"], 0)
+            self.assertEqual(step["last_logged"]["errors"], 0)
+            self.assertEqual(step["last_logged"]["read_bytes"], size + 34304)
+            self.assertEqual(step["read_dma"], dict(starts=starts, dual=dual, bytes=size, phase=0))
             self.assertEqual(step["audit"]["other_bytes"], 0)
         for name, run in runs.items():
             validate(run)

@@ -6,7 +6,8 @@
     "readonly": "2538671597f824b959683b7d480bb5bbdb06a51305f39513bc78c97fc5741728",
     "overlay": "5e5ce85cbc76627b5c3a548491ef1bcc850fef40201e1fbb4733ac6137342c2a",
     "probe": "1d5890555ed7a6eb4ec4130511ff2620443ef71bdaa54cb8552647a41c936442",
-    "overlay_timer": "93e6bfa7b954d476ecbf717c62dc83063a54df2f19c845bff4cb338164478a22"
+    "overlay_timer": "93e6bfa7b954d476ecbf717c62dc83063a54df2f19c845bff4cb338164478a22",
+    "overlay_dma": "0faeee073c34a10559ef1f9b590a3f5305d46145d311b832906e443296597df5"
   },
   "traces": {
     "winpe_read": {
@@ -405,6 +406,117 @@
         "gap_mib": 34786,
         "esp_bytes": 393216,
         "ntfs_bytes": 982253568,
+        "other_bytes": 0
+      }
+    },
+    "dma_setup": {
+      "model": "LABM0002",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 1249,
+        "single_reads": 184,
+        "multi_reads": 1064,
+        "read_bytes": 52669952,
+        "errors": 0,
+        "ntfs_sectors": 91119
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 238160,
+        "read_bytes": 2490562048,
+        "writes": 153240,
+        "write_bytes": 1721369600,
+        "flushes": 4,
+        "ntfs_sectors": 4862722,
+        "errors": 0
+      },
+      "read_dma": {
+        "starts": 84914,
+        "dual": 33197,
+        "bytes": 2490527744,
+        "phase": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 874053632,
+        "other_bytes": 0
+      }
+    },
+    "dma_restart": {
+      "model": "LABM0002",
+      "bcd_bytes": 24576,
+      "uefi": {
+        "commands": 1123,
+        "single_reads": 146,
+        "multi_reads": 976,
+        "read_bytes": 48453120,
+        "errors": 0,
+        "ntfs_sectors": 82755
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 83269,
+        "read_bytes": 1716652544,
+        "writes": 14336,
+        "write_bytes": 208923136,
+        "flushes": 1,
+        "ntfs_sectors": 3351522,
+        "errors": 0
+      },
+      "read_dma": {
+        "starts": 68927,
+        "dual": 16902,
+        "bytes": 1716618240,
+        "phase": 0
+      },
+      "idle": {
+        "commands": 83710,
+        "single_reads": 2835,
+        "multi_reads": 66165,
+        "read_bytes": 1717970944,
+        "errors": 0,
+        "writes": 14709,
+        "ntfs_sectors": 3354097,
+        "ntfs_requests": 68867,
+        "irq": 0
+      },
+      "dma_idle": {
+        "tag": 1093687108,
+        "commands": 83710,
+        "cfg": 35651995,
+        "irq": 0,
+        "fifo": 0,
+        "desc": 0,
+        "control": 0,
+        "status": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 970915840,
         "other_bytes": 0
       }
     }

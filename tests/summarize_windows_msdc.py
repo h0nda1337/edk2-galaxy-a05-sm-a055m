@@ -118,8 +118,16 @@ def dma_summary(trace, events):
     return prev
 
 
+def verify_dma_idle(registers, idle):
+    """Require the same paused frame and the cleared read engine, with no guest addresses."""
+    expected = dict(tag=0x41305744, commands=idle["commands"], cfg=0x0220019B,
+                    irq=0, fifo=0, desc=0, control=0, status=0)
+    require(isinstance(registers, dict) and registers == expected
+            and all(type(x) is int for x in registers.values()), "Invalid DMA idle snapshot")
+
+
 def validate(report):
-    allowed = {"model", "open_error", "open", "last_logged", "bcd_bytes", "uefi", "idle", "timer_stop", "audit", "read_dma"}
+    allowed = {"model", "open_error", "open", "last_logged", "bcd_bytes", "uefi", "idle", "timer_stop", "audit", "read_dma", "dma_idle"}
     require(set(report) <= allowed and type(report["open_error"]) is int, "Unexpected fields")
     cow = report["model"] == "LABM0002"
     require(cow or report["model"] == "LABM0001", "Unknown ACPI device")
@@ -134,7 +142,7 @@ def validate(report):
     valid_counters(init, fields)
     valid_counters(last, fields)
     require(all(last[k] >= init[k] for k in fields), "Final counters went backwards")
-    require(not ({"timer_stop", "idle", "audit", "read_dma"} & set(report)) or cow, "Unexpected overlay details")
+    require(not ({"timer_stop", "idle", "audit", "read_dma", "dma_idle"} & set(report)) or cow, "Unexpected overlay details")
     if report["open_error"]:
         # The failing CMD17 is counted on issue but never transferred a sector.
         require(not cow and report["open_error"] == 4 and
@@ -182,6 +190,10 @@ def validate(report):
         delta = idle["commands"] - last["commands"] - idle["writes"] + last["writes"]
         require(delta*512 <= idle["read_bytes"] - last["read_bytes"] <= delta*65536 < 2**32,
                 "Inconsistent read delta")
+    require(("dma_idle" in report) == ("read_dma" in report and "idle" in report),
+            "Missing matching DMA or idle counters")
+    if "dma_idle" in report:
+        verify_dma_idle(report["dma_idle"], report["idle"])
     if "audit" in report:
         a = report["audit"]
         keys = {"esp_bytes", "ntfs_bytes", "other_bytes"}
@@ -305,6 +317,9 @@ def collect(folder, *, expect_timeout=False, expect_dma=False):
     elif cow and (folder / "counters.json").exists():
         raw = json.loads((folder / "counters.json").read_text())
         report["idle"] = snapshot_counters(raw, report["last_logged"])
+    idle_path = folder / "dma-idle.json"
+    if idle_path.exists():
+        report["dma_idle"] = json.loads(idle_path.read_text())
     if cow and (folder / "audit.json").exists():
         a = json.loads((folder / "audit.json").read_text())
         report["audit"] = summarize_audit(a)

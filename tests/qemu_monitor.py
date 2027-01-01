@@ -15,7 +15,7 @@ def monitor(qemu, endpoint, deadline, events=None):
                 client.connect(str(endpoint))
                 break
             except (FileNotFoundError, ConnectionRefusedError):
-                if qemu.poll() is not None or time.monotonic() >= deadline:
+                if qemu is None or qemu.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError("QEMU did not open its monitor") from None
                 time.sleep(0.05)
         client.settimeout(2)
@@ -41,7 +41,7 @@ def monitor(qemu, endpoint, deadline, events=None):
                 info = command("human-monitor-command", {"command-line": f"xp /1wx {address:#x}"})
                 word = re.search(r":\s*(0x[0-9a-f]+)", info, re.I)
                 if word is None:
-                    raise RuntimeError(f"QEMU could not read framebuffer memory: {info}")
+                    raise RuntimeError(f"QEMU could not read virtual memory: {info}")
                 return int(word[1], 16)
 
             command("qmp_capabilities")

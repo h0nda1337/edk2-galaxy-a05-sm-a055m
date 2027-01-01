@@ -7,7 +7,7 @@ El resultado se limita a QEMU. No se completó la configuración de usuario ni s
 ## Qué cambia al salir de UEFI
 
 1. EDK II lee la eMMC simulada en PIO, comprueba el medio y carga el gestor de arranque ARM64. Un evento de salida registra los contadores de firmware. El modelo cambia su identificación y reinicia los contadores de E/S al entregar el host.
-2. Windows descubre un [miniport virtual Storport](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/initialization-of-storage-virtual-miniport-drivers) de una sola unidad. El adaptador exige un recurso de 4 KiB en `0x0BA00000` y la etiqueta específica del modelo. La cola admite una operación en curso y transferencias de hasta 64 KiB. El controlador sirve peticiones SCSI mediante PIO síncrono. No programa DMA ni interrupciones.
+2. Windows descubre un [miniport virtual Storport](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/initialization-of-storage-virtual-miniport-drivers) de una sola unidad. El adaptador exige un recurso de 4 KiB en `0x0BA00000` y la etiqueta específica del modelo. La cola admite una operación en curso y transferencias de hasta 64 KiB. La ruta inicial atiende las peticiones SCSI por PIO síncrono. La variante 0.2.2.0 usa DMA para las lecturas posteriores a la apertura y conserva las escrituras PIO. Ambas consultan el estado por sondeo.
 3. [A05Open](../Windows/A05Msdc/Msdc.c) valida EXT_CSD, el MBR protector, las dos cabeceras GPT y ambos juegos de 128 entradas. Exige la plantilla de disco de prueba. [El lector compartido](../A05Pkg/Include/Library/A05PioRead.h) espera la terminación completa antes de entregar los datos. El código de Windows no acepta la GPT física observada en P17.
 4. [Scsi.c](../Windows/A05Msdc/Scsi.c) traduce capacidad, identificación, estado, lecturas y errores. La variante predeterminada `LABM0001` es de solo lectura. `LABM0002` requiere otro binario, otra identificación y una [capa desechable](../Windows/A05Msdc/Cow/Overlay.inc) en el emulador. El modelo vuelve a comprobar los límites, relee cada escritura y atiende el vaciado explícito. El token de laboratorio y el registro de vaciado son interfaces sintéticas.
 
@@ -34,6 +34,8 @@ Cada comando de escritura debe quedar enteramente dentro de una sola región per
 | `clean_restart` | 48 448 512 | 1 723 564 032 | 208 899 584 | Selección de país después del primer reinicio |
 | `timed_setup` | 52 665 856 | 2 483 429 376 | 1 709 737 984 | 0.2.1.0, reinicio solicitado y cuatro vaciados |
 | `timed_restart` | 48 449 024 | 1 712 116 224 | 206 501 888 | Selección de país con diagnóstico del temporizador |
+| `dma_setup` | 52 669 952 | 2 490 562 048 | 1 721 369 600 | 0.2.2.0, reinicio solicitado y cuatro vaciados |
+| `dma_restart` | 48 453 120 | 1 716 652 544 | 208 923 136 | Selección de país con lecturas DMA y escrituras PIO |
 
 Las columnas de Windows son los últimos contadores registrados por eventos. Pueden quedar operaciones posteriores. Se pausó la VM con la interfaz inactiva en la pantalla de región. En `resume_to_oobe` se observaron 85 515 comandos, 1 712 246 272 bytes leídos y 14 970 órdenes de escritura. En `clean_restart` se observaron 83 550 comandos, 1 725 215 232 bytes leídos y 14 427 órdenes de escritura. Las cifras no miden rendimiento físico. Los registros de E/S no demuestran por sí mismos qué se veía en pantalla. Esa observación se hizo localmente.
 
@@ -74,6 +76,8 @@ Se verificaron 8 casos de lectura y 11 de la capa temporal. El caso positivo de 
 ## Lectura por DMA en el modelo virtual
 
 La variante [0.2.2.0](dma-windows.md) conserva los seis comandos de apertura en PIO y utiliza descriptores MSDC para las lecturas posteriores. Requiere otro modelo de QEMU con una identidad propia. La prueba incluye una comparación directa con el constructor de listas de EDK II, un relevo real de UEFI con un invitado sintético y cinco paradas por fallos inyectados.
+
+En una instalación limpia de Windows 11 ARM64 con esta variante se registraron 84 914 lecturas DMA en la primera fase y 68 927 hasta el último evento del reinicio. En la pantalla de región, el motor quedó inactivo y se confirmaron 83 710 comandos sin errores. [Resultados y validación de registros](dma-windows.md#arranque-de-windows-11-arm64-con-la-versión-0220).
 
 ## Compilación del miniport ARM64
 

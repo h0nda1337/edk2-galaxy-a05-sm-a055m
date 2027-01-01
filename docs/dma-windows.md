@@ -32,6 +32,19 @@ Se arrancó seis veces la misma imagen de EDK II con ocho núcleos virtuales y u
 
 En los cinco casos negativos se conservaron los 65 536 bytes originales del búfer SCSI. No se emitió otro comando a la tarjeta y el disco coincidió con la base. Cada caso empieza con una imagen nueva.
 
+## Arranque de Windows 11 ARM64 con la versión 0.2.2.0
+
+Una instalación limpia en la placa virtual de ocho núcleos solicitó el reinicio. Al volver a arrancar desde la misma capa de disco, apareció la pantalla de selección de país. Se pausó el invitado sin continuar la configuración. El único disco de arranque usó MSDC antes y después de la entrega del controlador.
+
+| Último evento de Windows | Lecturas DMA | Con dos BD | Bytes por DMA | Escrituras PIO | Vaciados | Errores |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Primera fase | 84 914 | 33 197 | 2 490 527 744 | 153 240 | 4 | 0 |
+| Reinicio | 68 927 | 16 902 | 1 716 618 240 | 14 336 | 1 | 0 |
+
+Los [contadores publicados](results/qemu-windows-msdc.json) incluyen además los 34 304 bytes PIO de apertura de cada fase. Las filas corresponden al último evento registrado, que puede ser anterior a la pausa. En la pantalla de región se leyeron 83 710 comandos acumulados, 1 717 970 944 bytes recibidos y 14 709 solicitudes de escritura. El registro de configuración había vuelto a PIO. Dos muestras coincidieron en el contador y en los registros de estado, control, descriptor, interrupciones y FIFO, todos estos últimos a cero. Se comprobó el cierre de cada capa con la [auditoría de disco](auditoria-disco-virtual.md).
+
+Las cifras describen volúmenes de datos de una ejecución. El emulador no reproduce los tiempos de la eMMC del A05. La prueba tampoco establece la causa de los [fallos observados en versiones previas](controlador-windows.md#evidencia-del-invitado).
+
 ## Repetición
 
 Usar las herramientas y el firmware `overlay` de la [placa virtual](placa-windows-qemu.md#reproducir-sin-una-iso). La compilación de QEMU requiere un directorio de trabajo nuevo. El programa de ensayo construye sus propios discos dispersos en un directorio temporal.
@@ -53,3 +66,14 @@ Con las [dependencias del WDK y el SDK](controlador-windows.md#compilación-del-
 ```
 
 El SHA-256 del binario ARM64 sin firmar fue `0faeee073c34a10559ef1f9b590a3f5305d46145d311b832906e443296597df5`. En las trazas del invitado, `python3 tests/summarize_windows_msdc.py --expect-read-dma "$EJECUCION"` exige que coincidan todos los pares de eventos de DMA y del modelo de almacenamiento. Se validan las cantidades de lecturas de uno y dos descriptores y las cotas de bytes de cada intervalo. Las mediciones de rendimiento y la GPT del A05 físico se tratan por separado en [P15](reloj-emmc.md) y [P18](relectura-gpt.md).
+
+### Comprobar el final del reinicio
+
+El [lector de contadores](../tests/capture_msdc_idle.py) espera el invitado ya pausado en QEMU, con un socket QMP local y los tres registros privados de la [ejecución](controlador-windows.md#compilación-del-miniport-arm64). Comprueba la ruta del socket en los argumentos del emulador y la identidad del dispositivo antes de leer los demás registros. Evita el puerto que extrae datos de la FIFO. No pausa ni reanuda la VM.
+
+```sh
+python3 tests/capture_msdc_idle.py "$EJECUCION" --qmp "$SOCKET_QMP"
+python3 tests/summarize_windows_msdc.py "$EJECUCION" --expect-read-dma
+```
+
+Se crean `counters.json` y `dma-idle.json` sin sobrescribir archivos. En el ensayo documentado se tomaron los contadores y los registros DMA en dos pasos durante la misma pausa. La herramienta repite ahora ambas lecturas juntas. El resumidor rechaza una muestra de contadores DMA en reposo que carezca de la comprobación del motor o use otro número de comandos. La primera fase terminó al solicitar reinicio y carece de una muestra de registros en reposo.
