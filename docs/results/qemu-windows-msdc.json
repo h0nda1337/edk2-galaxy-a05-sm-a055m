@@ -5,7 +5,8 @@
   "unsigned_arm64_sha256": {
     "readonly": "2538671597f824b959683b7d480bb5bbdb06a51305f39513bc78c97fc5741728",
     "overlay": "5e5ce85cbc76627b5c3a548491ef1bcc850fef40201e1fbb4733ac6137342c2a",
-    "probe": "1d5890555ed7a6eb4ec4130511ff2620443ef71bdaa54cb8552647a41c936442"
+    "probe": "1d5890555ed7a6eb4ec4130511ff2620443ef71bdaa54cb8552647a41c936442",
+    "overlay_timer": "93e6bfa7b954d476ecbf717c62dc83063a54df2f19c845bff4cb338164478a22"
   },
   "traces": {
     "winpe_read": {
@@ -315,6 +316,95 @@
         "gap_mib": 34786,
         "esp_bytes": 393216,
         "ntfs_bytes": 1017315328,
+        "other_bytes": 0
+      }
+    },
+    "timed_setup": {
+      "model": "LABM0002",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 1249,
+        "single_reads": 184,
+        "multi_reads": 1064,
+        "read_bytes": 52665856,
+        "errors": 0,
+        "ntfs_sectors": 91111
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 234667,
+        "read_bytes": 2483429376,
+        "writes": 149975,
+        "write_bytes": 1709737984,
+        "flushes": 4,
+        "ntfs_sectors": 4848691,
+        "errors": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 878706688,
+        "other_bytes": 0
+      }
+    },
+    "timed_restart": {
+      "model": "LABM0002",
+      "bcd_bytes": 24576,
+      "uefi": {
+        "commands": 1123,
+        "single_reads": 146,
+        "multi_reads": 976,
+        "read_bytes": 48449024,
+        "errors": 0,
+        "ntfs_sectors": 82747
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 82891,
+        "read_bytes": 1712116224,
+        "writes": 14359,
+        "write_bytes": 206501888,
+        "flushes": 1,
+        "ntfs_sectors": 3342584,
+        "errors": 0
+      },
+      "idle": {
+        "commands": 83844,
+        "single_reads": 2813,
+        "multi_reads": 66234,
+        "read_bytes": 1722670592,
+        "errors": 0,
+        "writes": 14796,
+        "ntfs_sectors": 3363198,
+        "ntfs_requests": 68920,
+        "irq": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 982253568,
         "other_bytes": 0
       }
     }

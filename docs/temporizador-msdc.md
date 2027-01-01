@@ -4,6 +4,10 @@ En una [instalación anterior de Windows en QEMU](controlador-windows.md#evidenc
 
 La variante opcional **0.2.1.0** añade tres registros al buzón virtual de `LABM0002` cuando falla el temporizador. Conserva el plazo de un segundo y el máximo de 131 072 consultas. No reintenta la operación. La decisión queda registrada antes de comprobar que siguen presentes la identidad del adaptador y la marca de la capa temporal. Sin esas dos marcas, el controlador omite la telemetría.
 
+## Prueba con Windows 11 ARM64 en QEMU
+
+En las ejecuciones [`timed_setup` y `timed_restart`](controlador-windows.md#evidencia-del-invitado) se cargó la versión 0.2.1.0 desde el único disco de laboratorio. Windows solicitó el primer reinicio y llegó a la pantalla de configuración regional. No se observaron eventos de parada del temporizador en esas dos trazas. El adaptador todavía opera en PIO en ambas direcciones. Esta prueba positiva es independiente de la inyección de fallos.
+
 ## Qué pasa con los datos
 
 Los [24 ensayos AArch64](results/qemu-msdc-timer.json) inyectan el mismo grupo de 12 secuencias en lectura y escritura. El invitado de prueba arranca sin Windows. Tras el relevo de UEFI simulado, valida la GPT virtual y llama a las mismas funciones de transporte y SCSI del miniport. QEMU recibe una imagen QCOW2 temporal con una base sintética y aislada. Se compara el disco lógico completo con una segunda imagen construida de forma independiente y se comprueba el hash de la base tras cada cierre.

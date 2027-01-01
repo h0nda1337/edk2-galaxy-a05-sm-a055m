@@ -160,6 +160,21 @@ class WindowsTrace(unittest.TestCase):
             self.assertNotIn("timer_stop", row)
             self.assertEqual(row["open_error"], 0)
             self.assertEqual(row["model"], "LABM0002")
+        timed = runs["timed_setup"], runs["timed_restart"]
+        self.assertRegex(report["unsigned_arm64_sha256"]["overlay_timer"], r"^[a-f0-9]{64}$")
+        self.assertEqual([row["bcd_bytes"] for row in timed], [16384, 24576])
+        self.assertEqual(timed[0]["last_logged"]["commands"], 234667)
+        self.assertEqual(timed[0]["last_logged"]["flushes"], 4)
+        self.assertEqual(timed[1]["idle"]["commands"], 83844)
+        self.assertEqual(timed[1]["idle"]["writes"], 14796)
+        self.assertEqual(timed[1]["idle"]["read_bytes"], 1722670592)
+        for step, ntfs in zip(timed, (878706688, 982253568), strict=True):
+            self.assertNotIn("timer_stop", step)
+            self.assertNotIn("read_dma", step)
+            self.assertEqual(step["open_error"], 0)
+            self.assertEqual(step["last_logged"]["errors"], 0)
+            self.assertEqual(step["audit"]["ntfs_bytes"], ntfs)
+            self.assertEqual(step["audit"]["other_bytes"], 0)
         for name, run in runs.items():
             validate(run)
             self.assertNotIn("folder", run)
