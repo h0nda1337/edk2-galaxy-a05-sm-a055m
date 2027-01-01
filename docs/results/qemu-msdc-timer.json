@@ -1,0 +1,582 @@
+{
+  "profile": "LABM0002",
+  "hardware_test": false,
+  "windows_guest": false,
+  "test": "Freestanding ARM64 guest with injected counter values and disposable QCOW2",
+  "runs": 24,
+  "timer_stops": 22,
+  "cases": {
+    "read_start": {
+      "words": [
+        "d1101000",
+        "d2000000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "start_query",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": null,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "read_sample": {
+      "words": [
+        "d1261000",
+        "d2000000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "sample_query",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_backwards": {
+      "words": [
+        "d1361000",
+        "d2000000",
+        "d3000064"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "before_start",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": 100,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_one_second": {
+      "words": [
+        "d1461000",
+        "d2000000",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "deadline",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_frozen": {
+      "words": [
+        "d1501000",
+        "d2020000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "poll_limit",
+        "poll": 131072,
+        "remaining": 4096,
+        "observed_events": null,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_final_sample": {
+      "words": [
+        "d12e0000",
+        "d2000020",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "sample_query",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_final_backwards": {
+      "words": [
+        "d13e0000",
+        "d2000020",
+        "d3000064"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "before_start",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 100,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_final_second": {
+      "words": [
+        "d14e0000",
+        "d2000020",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "deadline",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_large_gap": {
+      "words": [
+        "d14e0000",
+        "d2000020",
+        "d3ffffff"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "deadline",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 16777215,
+        "saturated": true
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_one_tick_early": {
+      "success": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "read_partial": {
+      "words": [
+        "d146e000",
+        "d2000040",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "deadline",
+        "poll": 64,
+        "remaining": 57344,
+        "observed_events": 264,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 42496,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 128,
+        "errors": 0
+      }
+    },
+    "read_final_one_tick_back": {
+      "words": [
+        "d13e0000",
+        "d2000020",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "read",
+        "cause": "before_start",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 0,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 38400,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 8,
+        "errors": 0
+      }
+    },
+    "write_start": {
+      "words": [
+        "d1901000",
+        "d2000000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "start_query",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": null,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_sample": {
+      "words": [
+        "d1a61000",
+        "d2000000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "sample_query",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_backwards": {
+      "words": [
+        "d1b61000",
+        "d2000000",
+        "d3000064"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "before_start",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": 100,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_one_second": {
+      "words": [
+        "d1c61000",
+        "d2000000",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "deadline",
+        "poll": 0,
+        "remaining": 4096,
+        "observed_events": 264,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_frozen": {
+      "words": [
+        "d1d01000",
+        "d2020000",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "poll_limit",
+        "poll": 131072,
+        "remaining": 4096,
+        "observed_events": null,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_final_sample": {
+      "words": [
+        "d1ae0000",
+        "d2000020",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "sample_query",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": null,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_final_backwards": {
+      "words": [
+        "d1be0000",
+        "d2000020",
+        "d3000064"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "before_start",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 100,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_final_second": {
+      "words": [
+        "d1ce0000",
+        "d2000020",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "deadline",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_large_gap": {
+      "words": [
+        "d1ce0000",
+        "d2000020",
+        "d3ffffff"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "deadline",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 16777215,
+        "saturated": true
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_one_tick_early": {
+      "success": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 1,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_partial": {
+      "words": [
+        "d1c6e000",
+        "d2000040",
+        "d30f4240"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "deadline",
+        "poll": 64,
+        "remaining": 57344,
+        "observed_events": 264,
+        "absolute_delta_us": 1000000,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    },
+    "write_final_one_tick_back": {
+      "words": [
+        "d1be0000",
+        "d2000020",
+        "d3000000"
+      ],
+      "timer": {
+        "direction": "write",
+        "cause": "before_start",
+        "poll": 32,
+        "remaining": 0,
+        "observed_events": 4360,
+        "absolute_delta_us": 0,
+        "saturated": false
+      },
+      "at_stop": {
+        "commands": 7,
+        "read_bytes": 34304,
+        "writes": 1,
+        "write_bytes": 4096,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      }
+    }
+  }
+}

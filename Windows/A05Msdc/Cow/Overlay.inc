@@ -57,7 +57,8 @@ enum A05_ERROR A05WriteOverlay(A05_CARD *c, A05_U64 lba, A05_U32 blocks,
     A05_U64 start, now;
     A05_U32 wanted = CommandOk | DataOk | (blocks > 1 ? AutoOk : 0);
     if (c->read(ctx, Events)) return stop(c, A05_EVENT);
-    if (!c->time(ctx, &start)) return stop(c, A05_TIMER);
+    if (!c->time(ctx, &start))
+        return A05_PIO_TIMER_FAILURE(c, 1, ClockStart, 0, bytes, 0, 0);
     c->write(ctx, Blocks, blocks);
     c->write(ctx, Argument, (A05_U32)lba);
     c->write(ctx, Command, blocks == 1 ? 0x02002898U : 0x22003099U);
@@ -65,7 +66,11 @@ enum A05_ERROR A05WriteOverlay(A05_CARD *c, A05_U64 lba, A05_U32 blocks,
         A05_U32 event = c->read(ctx, Events);
         if ((event & ~wanted) || (bytes && (event & DataOk))) return stop(c, A05_EVENT);
         if ((poll & 63U) == 0 || !bytes) {
-            if (!c->time(ctx, &now) || now - start >= c->frequency) return stop(c, A05_TIMER);
+            if (!c->time(ctx, &now))
+                return A05_PIO_TIMER_FAILURE(c, 1, ClockSample, poll, bytes, event, 0);
+            if (now - start >= c->frequency)
+                return A05_PIO_TIMER_FAILURE(c, 1, now < start ? ClockBackwards : ClockDeadline,
+                                             poll, bytes, event, now < start ? start - now : now - start);
         }
         if ((event & (wanted ^ DataOk)) != (wanted ^ DataOk)) continue;
         if (!response(c->read(ctx, Response)) ||
@@ -84,5 +89,5 @@ enum A05_ERROR A05WriteOverlay(A05_CARD *c, A05_U64 lba, A05_U32 blocks,
             return A05_OK;
         }
     }
-    return stop(c, A05_TIMER);
+    return A05_PIO_TIMER_FAILURE(c, 1, ClockPollLimit, PollLimit, bytes, 0, 0);
 }

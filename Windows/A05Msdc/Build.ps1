@@ -5,11 +5,15 @@ param(
     [Parameter(Mandatory)][string]$SdkRoot,
     [string]$KitVersion = '10.0.26100.0',
     [ValidateSet('ReadOnly','Overlay')][string]$Fixture = 'ReadOnly',
+    [switch]$TraceTimer,
     [string]$OutDir
 )
 
 $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
+if ($TraceTimer -and $Fixture -ne 'Overlay') {
+    throw 'Timer tracing is only available on the virtual Overlay fixture'
+}
 if (!$OutDir) {
     $OutDir = Join-Path $Src "..\..\build\windows\$Fixture"
 }
@@ -49,6 +53,7 @@ $LdFlags = @(
 $Inf = "$Src\A05Lab.inf"
 if ($Fixture -eq 'Overlay') {
     $Flags += '/DA05_LAB_COW=1'
+    if ($TraceTimer) { $Flags += '/DA05_LAB_TIMING=1' }
     $Inf = "$Src\Cow\A05Lab.inf"
 }
 
@@ -67,7 +72,13 @@ try {
     }
     & lld-link @LdFlags @Objects "/out:$Pkg\A05Lab.sys"
     if ($LASTEXITCODE) { throw 'Driver link failed' }
-    [IO.File]::WriteAllLines("$Pkg\A05Lab.inf", [IO.File]::ReadAllLines($Inf), [Text.Encoding]::ASCII)
+    $InfLines = [IO.File]::ReadAllLines($Inf)
+    if ($TraceTimer) {
+        $Index = [Array]::IndexOf($InfLines,'DriverVer=01/01/2026,0.2.0.0')
+        if ($Index -lt 0) { throw 'Unexpected base INF' }
+        $InfLines[$Index] = 'DriverVer=01/01/2026,0.2.1.0'
+    }
+    [IO.File]::WriteAllLines("$Pkg\A05Lab.inf", $InfLines, [Text.Encoding]::ASCII)
     Get-FileHash -LiteralPath "$Pkg\A05Lab.sys" -Algorithm SHA256
     if ($Fixture -eq 'ReadOnly') {
         $UserFlags = $Common + @(

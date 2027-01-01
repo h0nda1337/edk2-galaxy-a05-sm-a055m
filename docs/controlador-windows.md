@@ -39,6 +39,8 @@ En `clean_setup` y `clean_restart` se alojó la capa temporal de cambios del anf
 
 El fallo 0x3B se observó durante una asignación de memoria en el núcleo. No se ha determinado su causa. En el ensayo `write_timeout`, el controlador indicó `A05_TIMER` en WRITE(10) de ocho sectores. En la captura posterior, la FIFO estaba vacía y el registro de eventos marcaba `0x1108`. Las siguientes solicitudes devolvieron error sin incrementar los contadores de tarjeta. El registro tardío no establece qué condición vio el controlador al vencer el plazo. Hay que distinguir un fallo de la [consulta del contador](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/storport/nf-storport-storportqueryperformancecounter), una lectura regresiva, el vencimiento del plazo de un segundo y el agotamiento del bucle de sondeo. La ejecución fallida se conserva como evidencia negativa.
 
+[La compilación opcional 0.2.1.0](temporizador-msdc.md) registra la causa exacta y el progreso al detenerse. Las pruebas con reloj simulado comprobaron que la imagen temporal puede contener la escritura completa aunque la solicitud termine con error. [24 casos verificados en QEMU](results/qemu-msdc-timer.json).
+
 En las imágenes cerradas con auditoría se verificaron la base, ambos extremos de la tabla GPT, MSR, copia del sector de arranque NTFS y dos marcas que delimitan 34 786 MiB libres dentro del modelo. Los únicos cambios de la capa activa se localizaron en ESP y NTFS. La primera fase y el reinicio emplean el mismo disco. No hay auditoría independiente de la capa entre esas dos fases.
 
 ## Pruebas sin medios de Microsoft

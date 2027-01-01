@@ -71,6 +71,10 @@ static int pattern(A05_U32 n, A05_U8 value)
 
 #define REQUIRE(x) do { if (!(x)) return __LINE__; } while (0)
 
+#ifdef A05_TIMER_GUEST
+#include "WindowsTimerGuest.inc"
+#endif
+
 static unsigned test(unsigned expected)
 {
     card.read = rd;
@@ -99,6 +103,10 @@ static unsigned test(unsigned expected)
         return 0;
     }
     REQUIRE(card.ready && rd(0, 0xe0) == 6 && rd(0, 0xec) == 67 * 512);
+#ifdef A05_TIMER_GUEST
+    unsigned timer = *(volatile A05_U32 *)0x46000004UL;
+    if (timer) return timedIo(timer);
+#endif
     REQUIRE(io(0, 567296, 2).bytes == 1024 && pattern(2, 0x3c));
     REQUIRE(io(0, 128, 128).bytes == 65536 && pattern(128, 0xa5));
     REQUIRE(io(0, 90000000, 8).bytes == 4096 && pattern(8, 0));

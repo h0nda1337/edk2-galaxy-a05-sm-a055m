@@ -75,12 +75,14 @@ def fixture(case="good", overlay=False):
 
 
 class WindowsMsdc(unittest.TestCase):
-    def replay(self, overlay):
+    def replay(self, overlay, timing=False):
         flags = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(SRC)]
         cc = shlex.split(os.getenv("A05_CC", "cc"))
         run = shlex.split(os.getenv("A05_RUNNER", ""))
         if not shutil.which(cc[0]) and "A05_CC" not in os.environ:
             self.skipTest("Install a C17 compiler or set A05_CC")
+        if timing:
+            flags.append("-DA05_LAB_TIMING=1")
         cases = {"guid": 10, "high": 10, "reserved": 10, "offset": 10,
                  "array-crc": 11, "extent": 12, "extra": 12, "type": 12, "empty-id": 12}
         if overlay:
@@ -102,6 +104,9 @@ class WindowsMsdc(unittest.TestCase):
 
     def test_overlay(self):
         self.replay(True)
+
+    def test_timed_overlay(self):
+        self.replay(True, timing=True)
 
 
 if __name__ == "__main__":

@@ -28,9 +28,13 @@ def run(folder, *cmd):
     subprocess.run(cmd, cwd=folder, check=True, stdout=subprocess.DEVNULL)
 
 
-def build(folder, cow):
+def build(folder, cow, *, timing=False):
     out = folder / ("overlay.elf" if cow else "readonly.elf")
     flags = ["-DA05_LAB_COW=1"] if cow else []
+    if timing:
+        check(cow, "Timing diagnostics require the overlay model")
+        flags += ["-DA05_LAB_TIMING=1", "-DA05_TIMER_GUEST=1"]
+        out = folder / "timer.elf"
     run(folder, "aarch64-linux-gnu-gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
         "-ffreestanding", "-nostdlib", "-static", "-no-pie", "-mcpu=cortex-a55",
         "-mstrict-align", "-mgeneral-regs-only", "-fno-stack-protector", "-I", SRC, *flags,
@@ -85,7 +89,7 @@ def check_overlay(folder, good):
         "test-cow.qcow2", "expected.qcow2")
 
 
-def execute(folder, emulator, elf, base, cow, case, expected):
+def execute(folder, emulator, elf, base, cow, case, expected, *, timer=0):
     env = {k: v for k, v in os.environ.items() if not k.startswith("A05_")}
     extra = []
     if cow:
@@ -94,7 +98,8 @@ def execute(folder, emulator, elf, base, cow, case, expected):
         extra = ["-drive", "id=labcard,if=none,format=qcow2,file=test-cow.qcow2"]
     else:
         env["A05_VIRTUAL_PIO"] = "postcrc" if case == "crc" else "read"
-    (folder / "expect").write_bytes(struct.pack("<I", expected))
+    check(not timer or (cow and case == "good" and not expected), "Only inject after a valid handoff")
+    (folder / "expect").write_bytes(struct.pack("<II", expected, timer))
     (folder / "guest.elf").write_bytes(elf.read_bytes())
     cmd = [emulator, "-machine", "virt,gic-version=3,its=off", "-accel", "tcg",
            "-cpu", "cortex-a55,cntfrq=13000000", "-smp", "1", "-m", "128", "-nodefaults",
@@ -124,6 +129,9 @@ def execute(folder, emulator, elf, base, cow, case, expected):
     check("Virtual card rejected" not in log and f"event={0x03000000 | expected:08x}" in log, log)
     if cow:
         check("event=45425331 cmd=3 rd=1536 writes=0 wr=0 flush=0 ntfs=2 errors=0" in log, log)
+        if timer:
+            check("event=03000000 cmd=6 rd=34304 writes=0 wr=0 flush=0 ntfs=0 errors=0" in log, log)
+            return log
         final = "event=54455354 cmd=17 rd=237056 writes=4 wr=132096 flush=5 ntfs=131 errors=0"
         if expected:
             check("writes=0 wr=0 flush=0" in log.splitlines()[-1], log)

@@ -33,6 +33,9 @@ typedef struct {
     unsigned arg, count, opcode, events, remaining, position, commands, writes, polls;
     unsigned programs, flushes;
     A05_U64 clock;
+#ifdef A05_LAB_TIMING
+    unsigned diagnostics, words[3];
+#endif
 } Host;
 
 static A05_U8 fixture[67 * 512];
@@ -118,6 +121,13 @@ static void writeHost(void *ctx, A05_U32 reg, A05_U32 value)
         if (h->fault != Stuck) h->events = 0;
         break;
 #ifdef A05_LAB_COW
+#ifdef A05_LAB_TIMING
+    case 0xd8:
+        CHECK(!card.ready && card.fault == A05_TIMER && h->diagnostics < 3);
+        CHECK((value >> 24) == 0xd1U + h->diagnostics);
+        h->words[h->diagnostics++] = value;
+        return;
+#endif
     case 0x18:
         CHECK((h->opcode == 24 || h->opcode == 25) && h->remaining >= 4);
         for (unsigned k = 0; k < 4; ++k)
@@ -257,6 +267,10 @@ static void testScsi(void)
 #include "ReplayWindowsCow.inc"
 #endif
 
+#ifdef A05_LAB_TIMING
+#include "ReplayMsdcTimer.inc"
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -301,6 +315,9 @@ int main(int argc, char **argv)
     }
 #ifdef A05_LAB_COW
     testOverlay();
+#ifdef A05_LAB_TIMING
+    testTimer();
+#endif
 #endif
     printf("OK %s, %u checks, %u init faults, 256 SCSI opcodes\n", PRODUCT, checks, Total - 1);
     return 0;

@@ -23,6 +23,13 @@ static enum A05_ERROR stop(A05_PIO_READER *c, enum A05_ERROR error)
     return error;
 }
 
+// A virtual adapter can record why the existing deadline failed. The
+// default engine simply latches the original error, without any I/O.
+enum { ClockStart = 1, ClockSample, ClockBackwards, ClockDeadline, ClockPollLimit };
+#ifndef A05_PIO_TIMER_FAILURE
+#define A05_PIO_TIMER_FAILURE(c, tx, why, poll, left, seen, delta) stop((c), A05_TIMER)
+#endif
+
 static int response(A05_U32 r1)
 {
     return (r1 & 0xffffa080U) == 0 && (r1 & 0x1f00U) == 0x900U;
@@ -41,7 +48,8 @@ static enum A05_ERROR pull(A05_PIO_READER *c, int identify, A05_U32 lba,
     // This reader owns the host only after a clean handoff.
     // Unexpected sticky status is an error, even if it looks like success.
     if (c->read(ctx, Events)) return stop(c, A05_EVENT);
-    if (!c->time(ctx, &start)) return stop(c, A05_TIMER);
+    if (!c->time(ctx, &start))
+        return A05_PIO_TIMER_FAILURE(c, 0, ClockStart, 0, left, 0, 0);
     c->write(ctx, Blocks, blocks);
     c->write(ctx, Argument, lba);
     // CMD8, CMD17 or CMD18 with AutoCMD23. Bit 13 (write) is always clear.
@@ -56,8 +64,11 @@ static enum A05_ERROR pull(A05_PIO_READER *c, int identify, A05_U32 lba,
             return stop(c, A05_RESPONSE);
         seen |= event;
         if ((poll & 63U) == 0 || (seen == wanted && !left)) {
-            if (!c->time(ctx, &now) || now - start >= c->frequency)
-                return stop(c, A05_TIMER);
+            if (!c->time(ctx, &now))
+                return A05_PIO_TIMER_FAILURE(c, 0, ClockSample, poll, left, seen, 0);
+            if (now - start >= c->frequency)
+                return A05_PIO_TIMER_FAILURE(c, 0, now < start ? ClockBackwards : ClockDeadline,
+                                             poll, left, seen, now < start ? start - now : now - start);
         }
         if (left && (seen & CommandOk)) {
             A05_U32 state = c->read(ctx, Fifo);
@@ -81,7 +92,7 @@ static enum A05_ERROR pull(A05_PIO_READER *c, int identify, A05_U32 lba,
             return A05_OK;
         }
     }
-    return stop(c, A05_TIMER);
+    return A05_PIO_TIMER_FAILURE(c, 0, ClockPollLimit, PollLimit, left, 0, 0);
 }
 
 #endif

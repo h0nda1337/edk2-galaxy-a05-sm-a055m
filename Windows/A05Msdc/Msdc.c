@@ -3,6 +3,14 @@
 // Compare A05Pkg/Drivers/A05Dxe/Msdc.{h,c} and docs/emmc.md.
 #include "Msdc.h"
 
+#ifdef A05_LAB_TIMING
+#ifndef A05_LAB_COW
+#error Timing diagnostics require the disposable COW fixture
+#endif
+static enum A05_ERROR reportTimer(A05_CARD *, A05_U32, A05_U32, A05_U32,
+                                  A05_U32, A05_U32, A05_U64);
+#define A05_PIO_TIMER_FAILURE reportTimer
+#endif
 #include "../../A05Pkg/Include/Library/A05PioRead.h"
 
 static int attached(A05_CARD *c)
@@ -73,6 +81,9 @@ static int headerOk(const A05_U8 *h, int backup)
 
 #ifdef A05_LAB_COW
 #include "Cow/Overlay.inc"
+#ifdef A05_LAB_TIMING
+#include "Cow/Timer.inc"
+#endif
 #else
 static int layoutOk(const A05_U8 *p)
 {
