@@ -1,4 +1,4 @@
-// P16. Hand an idle, selected card to the read engine also built for the
+// P16 and P17. Hand an idle, selected card to the read engine also built for the
 // Windows ARM64 virtual adapter. Runs in DXE, never loads Windows or StorPort.
 #include "Msdc.h"
 #include <PiDxe.h>
@@ -12,9 +12,15 @@
 #include <Library/PrintLib.h>
 #include <Library/TimerLib.h>
 #include <Uefi/UefiGpt.h>
+#ifdef A05_MSDC_TAIL
+#include "Tail.h"
+#define SAMPLE_STEP  4
+#else
+#define SAMPLE_STEP  6
+#endif
 
 #if !defined (A05_MSDC_REOPEN) || !defined (A05_MSDC_PLL) || defined (A05_LAB_COW)
-#error Only the P16 read-only profile may build this adapter.
+#error Only read-only handoff profiles may build this adapter.
 #endif
 
 #define LAST_BLOCK    (A05_SECTORS - 1U)
@@ -34,7 +40,12 @@ typedef struct {
   UINT32 Stage;
   UINT32 Fault;
   UINT32 Count;
+#ifdef A05_MSDC_TAIL
+  UINT32  TailLba;
+  BOOLEAN DataMatch;
+#else
   UINT32 TailSize;
+#endif
   UINT32 TailSpan;
   UINT32 Spare;
   UINT32 Base;
@@ -219,10 +230,19 @@ Receive (
     case 1: Allowed = (Start == 0) && (Count == 1); break; // CMD8, not LBA 0
     case 2: Allowed = (Start == 1) && (Count == 1); break;
     case 3: Allowed = (Start == 2) && (Count == 32); break;
+#ifdef A05_MSDC_TAIL
+    case 4: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
+    case 5:
+    case 8: Allowed = (Start == LAST_BLOCK) && (Count == 1); break;
+    case 6:
+    case 7: Allowed = (Start >= TAIL_START) && (Start < LAST_BLOCK) && (Start == Report.TailLba) &&
+                      (Count == Report.TailSpan) && (Count <= LAST_BLOCK - Start); break;
+#else
     case 4: Allowed = (Start == LAST_BLOCK) && (Count == 1); break;
     case 5: Allowed = (Start >= TAIL_START) && (Start < LAST_BLOCK) &&
                       (Count == Report.TailSpan) && (Count <= LAST_BLOCK - Start); break;
     case 6: Allowed = (Start == WINDOW_LBA) && (Count == A05_MAX_SECTORS); break;
+#endif
     default: Allowed = FALSE; break;
   }
   if (!Allowed || (Step != Report.Stage + 1) || (Count == 0) || (Count > A05_MAX_SECTORS) ||
@@ -237,6 +257,36 @@ Receive (
   return TRUE;
 }
 
+#ifdef A05_MSDC_TAIL
+STATIC
+BOOLEAN
+AuditTail (
+  IN OUT A05_CARD        *Card,
+  IN OUT A05_PIO_READER  *Reader
+  )
+{
+  CONST UINT8  *First;
+  UINT8        *Data;
+
+  First = (CONST UINT8 *)Primary;
+  Data  = Reader->scratch;
+  if (!Receive (Reader, 5, LAST_BLOCK, 1) ||
+      !A05TailHeader (First, Data, &Report.TailLba, &Report.TailSpan, Card) ||
+      !Receive (Reader, 6, Report.TailLba, Report.TailSpan) ||
+      !A05TailEntries (First, Data, Card)) {
+    return FALSE;
+  }
+  // Repeat the table and header in reverse order, including sector padding.
+  // Start with different scratch contents to make an incomplete read visible.
+  SetMem (Data, Report.TailSpan * SECTOR_BYTES, 0xA5);
+  if (!Receive (Reader, 7, Report.TailLba, Report.TailSpan) ||
+      !A05TailRepeat (Data, FALSE, Card)) {
+    return FALSE;
+  }
+  SetMem (Data, SECTOR_BYTES, 0x5A);
+  return Receive (Reader, 8, LAST_BLOCK, 1) && A05TailRepeat (Data, TRUE, Card);
+}
+#else
 STATIC
 BOOLEAN
 CompareBackup (
@@ -297,6 +347,8 @@ CompareBackup (
   }
   return TRUE;
 }
+
+#endif
 
 STATIC
 BOOLEAN
@@ -397,25 +449,37 @@ A05Reopen (
   if (CompareMem (Data, (CONST UINT8 *)Primary + SECTOR_BYTES, Report.Count * 128U) != 0) {
     return Reject (Card, "ARRAY CHANGED");
   }
+#ifndef A05_MSDC_TAIL
   if (!CompareBackup (Card, Reader)) {
     return FALSE;
   }
+#endif
 
-  // Poison every byte before the final 64 KiB transfer. Any short read
+  // Poison every byte before the 64 KiB transfer. Any short read
   // or mismatch keeps the profile from reporting a successful handoff.
   for (Index = 0; Index < A05_MAX_BYTES; Index++) {
     Data[Index] = (UINT8)~Snapshot[Index];
   }
-  if (!Receive (Reader, 6, WINDOW_LBA, A05_MAX_SECTORS)) {
+  if (!Receive (Reader, SAMPLE_STEP, WINDOW_LBA, A05_MAX_SECTORS)) {
     return FALSE;
   }
   if (CompareMem (Data, Snapshot, A05_MAX_BYTES) != 0) {
     return Reject (Card, "SAMPLE CHANGED");
   }
+#ifdef A05_MSDC_TAIL
+  Report.DataMatch = TRUE;
+  if (!AuditTail (Card, Reader)) {
+    return FALSE;
+  }
+#endif
   if (!idle (Reader) || !CaptureHost (FALSE) || (MmioRead32 (EVENTS) != 0)) {
     return Reject (Card, "FINAL STATE");
   }
+#ifdef A05_MSDC_TAIL
+  return A05TailResult (Card);
+#else
   return TRUE;
+#endif
 }
 
 BOOLEAN
@@ -423,6 +487,13 @@ A05ShowReopen (
   IN CONST A05_CARD  *Card
   )
 {
+#ifdef A05_MSDC_TAIL
+  if (Report.Level != 0) {
+    A05TailShow (Card, (CONST UINT8 *)Primary, Report.Stage, Report.Fault, Report.DataMatch);
+  }
+  ZeroMem (Primary, sizeof (Primary));
+  return Report.Level != 0;
+#else
   CHAR8    Line[64];
   BOOLEAN  Passed;
 
@@ -446,4 +517,5 @@ A05ShowReopen (
   A05Show (3, Passed ? "DMA TO PIO 64K OK GPT BOTH OK READ ONLY" :
            ((Card->Failure != NULL) ? Card->Failure : "RESTORE INCOMPLETE"));
   return TRUE;
+#endif
 }

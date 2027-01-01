@@ -23,7 +23,10 @@
   DEFINE A05_EMMC_OBSERVE = FALSE
   DEFINE A05_EMMC_PLL     = FALSE
   DEFINE A05_EMMC_REOPEN  = FALSE
-!if $(A05_EMMC_REOPEN) == TRUE
+  DEFINE A05_EMMC_TAIL    = FALSE
+!if $(A05_EMMC_TAIL) == TRUE
+  OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcTail
+!elseif $(A05_EMMC_REOPEN) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcReopen
 !elseif $(A05_EMMC_PLL) == TRUE
   OUTPUT_DIRECTORY        = Build/GalaxyA05-EmmcPll
@@ -157,7 +160,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdCpuStackGuard|TRUE
 
 [Components]
-!if $(A05_EMMC_REOPEN) == TRUE
+!if $(A05_EMMC_REOPEN) == TRUE || $(A05_EMMC_TAIL) == TRUE
   A05Pkg/Sec/A05Sec.inf {
     <BuildOptions>
       GCC:*_*_AARCH64_CC_FLAGS = -DA05_CLOCK_STATUS -DA05_MSDC_PLL -DA05_MSDC_REOPEN
@@ -186,7 +189,9 @@
   }
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
-!if $(A05_EMMC_REOPEN) == TRUE
+!if $(A05_EMMC_TAIL) == TRUE
+  A05Pkg/Drivers/A05Dxe/A05EmmcTailDxe.inf
+!elseif $(A05_EMMC_REOPEN) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcReopenDxe.inf
 !elseif $(A05_EMMC_PLL) == TRUE
   A05Pkg/Drivers/A05Dxe/A05EmmcPllDxe.inf

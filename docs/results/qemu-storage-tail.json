@@ -1,0 +1,552 @@
+{
+  "profile": "emmc-tail",
+  "hardware_test": false,
+  "test": "QEMU synthetic card with local reference bytes, no throughput or latency",
+  "firmware_sha256": {
+    "RELEASE": "fcce9498aef9bf3574240c6c79cb5f27dc5e7fc72a6c9bd97263f1d9f3bbd9cd",
+    "DEBUG": "685b2d59ab415550536f07d09ecf81c3499ae9dcecdd31459a30cfe999abb3a4"
+  },
+  "fixture_sha256": "c08c5016394c573c170c874b389bdb1de0c8ee813618432a670c2fc691554739",
+  "dtb_sha256": "1d516a1d2e887fa6a72bf44f1fab9fa4d317964cc8b67287fd431f628bc3885e",
+  "diagnostic_boot_sha256": "65d27d45dfe767d3520984922e870b3c995e5ff4c5fdf2b283550cea3e8b04d4",
+  "diagnostic_tar_sha256": "c3dff5e1f37c4a40a780f289b2798f1a485d2087d59edef95b04e531282bd825",
+  "rollback_boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+  "rollback_tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
+  "factory_snapshot_sha256": "d2e7b09ece842996479b974f735e91a0926d918c26b0d7c770e7ed80663ccc6a",
+  "levels": [
+    1,
+    2
+  ],
+  "trees": [
+    "a05m-base",
+    "A055MUBUGDZB2 + DTBO 0"
+  ],
+  "inputs": [
+    "RELEASE FD",
+    "DEBUG FD",
+    "RELEASE from boot-only TAR"
+  ],
+  "cases_per_input_per_tree": 228,
+  "runs_verified": 1368,
+  "outcomes": {
+    "read": 96,
+    "stop": 900,
+    "reject": 372
+  },
+  "completed": [
+    "ok",
+    "compact",
+    "tail-92",
+    "t17-packed",
+    "t17-padding",
+    "spare-256",
+    "spare-0",
+    "spare-shift"
+  ],
+  "stopped": {
+    "irq-again": [
+      0,
+      0,
+      "HANDOFF STATE"
+    ],
+    "io-change": [
+      0,
+      0,
+      "HANDOFF PIO"
+    ],
+    "bus-change": [
+      0,
+      0,
+      "HANDOFF PIO"
+    ],
+    "size-again": [
+      1,
+      0,
+      "CARD CHANGED"
+    ],
+    "timing-again": [
+      1,
+      0,
+      "CARD CHANGED"
+    ],
+    "changed-primary": [
+      2,
+      0,
+      "PRIMARY CHANGED"
+    ],
+    "changed-array": [
+      3,
+      0,
+      "ARRAY CHANGED"
+    ],
+    "pio-r1": [
+      1,
+      6,
+      "PIO TRANSFER"
+    ],
+    "pio-fifo": [
+      2,
+      7,
+      "PIO TRANSFER"
+    ],
+    "pio-auto": [
+      3,
+      6,
+      "PIO TRANSFER"
+    ],
+    "changed-sample": [
+      4,
+      0,
+      "SAMPLE CHANGED"
+    ],
+    "pio-crc": [
+      4,
+      4,
+      "PIO TRANSFER"
+    ],
+    "tail-io": [
+      5,
+      4,
+      "PIO TRANSFER"
+    ],
+    "tail-signature": [
+      5,
+      0,
+      "TAIL SIGNATURE"
+    ],
+    "tail-size": [
+      5,
+      0,
+      "TAIL HEADER"
+    ],
+    "tail-extra": [
+      5,
+      0,
+      "TAIL HEADER"
+    ],
+    "t17-reserved": [
+      5,
+      0,
+      "TAIL HEADER"
+    ],
+    "t17-revision": [
+      5,
+      0,
+      "TAIL HEADER"
+    ],
+    "tail-crc": [
+      5,
+      0,
+      "TAIL CRC"
+    ],
+    "tail-alt": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-current": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-count": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-last": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-stride": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-offset": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-high": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-past": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-last-low": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-first-low": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-first-high": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-past": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-overflow": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-clamped": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "t17-few": [
+      5,
+      0,
+      "TAIL UNSAFE"
+    ],
+    "tail-mismatch": [
+      6,
+      0,
+      "TAIL ARRAY CRC"
+    ],
+    "tail-array-crc": [
+      6,
+      0,
+      "TAIL ARRAY CRC"
+    ],
+    "t17-array-io": [
+      6,
+      4,
+      "PIO TRANSFER"
+    ],
+    "t17-repeat-io": [
+      7,
+      4,
+      "PIO TRANSFER"
+    ],
+    "t17-last-io": [
+      8,
+      4,
+      "PIO TRANSFER"
+    ],
+    "t17-retry-table": [
+      7,
+      0,
+      "TABLE CHANGED"
+    ],
+    "t17-retry-header": [
+      8,
+      0,
+      "HEADER CHANGED"
+    ],
+    "tail-guid": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "tail-first": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-last": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-add": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-unused": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-mixed": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-type": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-key": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-start": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-end": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-flags": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-name": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-range": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-overlap": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-missing": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-name-unused": [
+      8,
+      0,
+      "DIFF"
+    ],
+    "t17-short": [
+      8,
+      0,
+      "PAD"
+    ],
+    "t17-pad": [
+      8,
+      0,
+      "PAD"
+    ],
+    "patch-change": [
+      8,
+      0,
+      "FINAL STATE"
+    ],
+    "pll-change-after": [
+      8,
+      0,
+      "PLL CHANGED"
+    ],
+    "undo": [
+      8,
+      0,
+      "HOST RESTORE"
+    ],
+    "boot-area": "EXT CSD AREA",
+    "cmdq": "EXT CSD MODE",
+    "bad-array": "GPT ARRAY CRC",
+    "wrong-userdata": "GPT ANCHOR",
+    "sample-seq": "FACTORY SEQ CRC",
+    "verify-last-4k": "DATA 4K",
+    "dma-no-stop": "DMA STOP",
+    "pll-source": "PLL SOURCE",
+    "restore-addr": "DMA RESTORE",
+    "restore-ctrl": "DMA RESTORE",
+    "restore-cfg": "DMA RESTORE",
+    "primary-92": "PRIMARY PROFILE",
+    "header-third": "GPT UNSTABLE 3"
+  },
+  "rejected_before_mmio": [
+    "absent",
+    "sd",
+    "disabled",
+    "moved",
+    "short-reg",
+    "wrong-host",
+    "clock",
+    "no-mmc",
+    "no-screen",
+    "uart-overlap",
+    "reserved-host",
+    "wrong-compatible",
+    "iommus",
+    "iommu-map",
+    "dma-ranges",
+    "dma-coherent",
+    "reserved-pool",
+    "dma-parent",
+    "pll-absent",
+    "pll-disabled",
+    "pll-moved",
+    "pll-size",
+    "pll-cells",
+    "pll-compatible",
+    "pll-handle",
+    "pll-remap",
+    "osc-absent",
+    "osc-disabled",
+    "osc-rate",
+    "osc-compatible",
+    "osc-cells"
+  ],
+  "nominal": {
+    "level": 1,
+    "case": "ok",
+    "result": "read",
+    "ext_csd": 2,
+    "reads": 815,
+    "window_requests": 802,
+    "bytes": 52545536,
+    "clock_path_mask": 511,
+    "pll_reads": 6,
+    "header_bytes": 512,
+    "panel": [
+      "A05P17 OK R8 F0 BACK1 DATA1 H000 E00",
+      "P Z512 N55 S128 A2 F34 L122142686 U3",
+      "B Z92 N55 S128 A122142687 F34 L122142686 U3",
+      "C1 X1 I0 D0 G0 A0 Q0 READ ONLY"
+    ],
+    "reader_commands": 8,
+    "tuning_reads": 12,
+    "handed": 1,
+    "model_magic": 2689925121,
+    "bad_mmio": 0,
+    "dma_state": [
+      13312,
+      8192,
+      1361266016,
+      0
+    ],
+    "clock": [
+      35651993,
+      4946,
+      1,
+      1,
+      0,
+      1654
+    ],
+    "config_after": 35651993,
+    "blocks_after": 7,
+    "dma_starts": 417,
+    "dma_stops": 417
+  },
+  "trace_runs": 12,
+  "requested_counter_hz": 13000000,
+  "cache_trace": {
+    "line_bytes": 64,
+    "ranges_ending_in_dsb_sy": 2922,
+    "payload_ranges": 417,
+    "payload_ivac_lines": 540736,
+    "ivac_lines": 544617,
+    "civac_lines": 265255
+  },
+  "dense": {
+    "factory_pit_sha256": "b7ffa3038a02617ddee6f26ea36f23e5076978ef57d2fb90d28927827d6e3fa0",
+    "runs": 16,
+    "numbered_partitions": 50,
+    "identifiers": "synthetic",
+    "nominal": {
+      "level": 1,
+      "case": "ok",
+      "result": "read",
+      "ext_csd": 2,
+      "reads": 815,
+      "window_requests": 802,
+      "bytes": 52545536,
+      "clock_path_mask": 511,
+      "pll_reads": 6,
+      "header_bytes": 512,
+      "panel": [
+        "A05P17 OK R8 F0 BACK1 DATA1 H000 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 READ ONLY"
+      ],
+      "reader_commands": 8,
+      "tuning_reads": 12,
+      "handed": 1,
+      "model_magic": 2689925121,
+      "bad_mmio": 0,
+      "dma_state": [
+        13312,
+        8192,
+        1361266016,
+        0
+      ],
+      "clock": [
+        35651993,
+        4946,
+        1,
+        1,
+        0,
+        1654
+      ],
+      "config_after": 35651993,
+      "blocks_after": 7,
+      "dma_starts": 417,
+      "dma_stops": 417
+    },
+    "panels": {
+      "ok": [
+        "A05P17 OK R8 F0 BACK1 DATA1 H000 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 READ ONLY"
+      ],
+      "t17-packed": [
+        "A05P17 OK R8 F0 BACK1 DATA1 H000 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142705 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 READ ONLY"
+      ],
+      "t17-pad": [
+        "A05P17 PAD R8 F0 BACK1 DATA1 H0A0 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N128 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 PAD"
+      ],
+      "t17-short": [
+        "A05P17 PAD R8 F0 BACK1 DATA1 H0A0 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N50 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 PAD"
+      ],
+      "tail-guid": [
+        "A05P17 DIFF R8 F0 BACK1 DATA1 H010 E00",
+        "P Z512 N128 S128 A2 F34 L122142686 U50",
+        "B Z512 N128 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I0 D0 G0 A0 Q0 DIFF"
+      ],
+      "t17-missing": [
+        "A05P17 DIFF R8 F0 BACK1 DATA1 H080 E5F",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142687 F34 L122142686 U49",
+        "C1 X1 I35 D1 G35 A1 Q0 DIFF"
+      ],
+      "t17-name": [
+        "A05P17 DIFF R8 F0 BACK1 DATA1 H080 E40",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142687 F34 L122142686 U50",
+        "C1 X1 I35 D1 G0 A1 Q0 DIFF"
+      ],
+      "t17-retry-header": [
+        "A05P17 STOP R8 F0 BACK1 DATA1 H000 E00",
+        "P Z512 N55 S128 A2 F34 L122142686 U50",
+        "B Z92 N55 S128 A122142687 F34 L122142686 U50",
+        "C1 X0 I0 D0 G0 A0 Q0 HEADER CHANGED"
+      ]
+    }
+  }
+}

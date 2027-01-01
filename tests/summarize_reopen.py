@@ -54,30 +54,30 @@ def check(row):
                 result["secondary_header_bytes"] == (92 if case == "tail-92" else 512), "Wrong test geometry")
 
 
-def summarize(args):
+def summarize_handoff(args, profile, validate_row):
     tar, rollback = args.diagnostic.read_bytes(), args.restore.read_bytes()
     stock, fd = args.stock_boot.read_bytes(), args.release.read_bytes()
-    info = verify_pair(stock, fd, tar, rollback, PROFILE)
+    info = verify_pair(stock, fd, tar, rollback, profile)
     debug = inspect_fd(args.debug.read_bytes())
-    require(debug.profile == PROFILE, "Wrong DEBUG profile")
+    require(debug.profile == profile, "Wrong DEBUG profile")
     hashes = {"RELEASE": info.sha256, "DEBUG": debug.sha256}
     dtb = json.loads((RESULTS / "a05-hs400-board.json").read_bytes())["dtb_sha256"]
     inputs = expected_inputs(hashes, digest(tar), dtb)
     model = digest(FIXTURE.read_bytes())
     totals, unique = Counter(), {}
-    for row in checked_rows(args.matrix, inputs, model, False, PROFILE):
-        check(row)
+    for row in checked_rows(args.matrix, inputs, model, False, profile):
+        validate_row(row)
         key = (row["level"], row["case"])
         require(unique.setdefault(key, row) == row, "State differs between images or trees")
         totals[row["result"]] += 1
-    traces = list(checked_rows(args.cache, inputs, model, True, PROFILE))
+    traces = list(checked_rows(args.cache, inputs, model, True, profile))
     for row in traces:
         require(row.pop("cache_trace") == TRACE and row.pop("requested_counter_hz") == 13000000,
                 "Different cache profile")
         require(unique[row["level"], "ok"] == row, "Cache run changed the handoff")
-    passed, stopped, rejected = lab.matrix(PROFILE)
+    passed, stopped, rejected = lab.matrix(profile)
     nominal = unique[1, "ok"]
-    return dict(profile=PROFILE, hardware_test=False,
+    return dict(profile=profile, hardware_test=False,
                 test="QEMU synthetic card with local reference bytes, no throughput or latency",
                 firmware_sha256=hashes, fixture_sha256=model, dtb_sha256=dtb,
                 diagnostic_boot_sha256=digest(lab.read_boot_only(tar)), diagnostic_tar_sha256=digest(tar),
@@ -90,14 +90,20 @@ def summarize(args):
                 nominal=nominal, trace_runs=len(traces), requested_counter_hz=13000000, cache_trace=TRACE)
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
+def summarize(args):
+    return summarize_handoff(args, PROFILE, check)
+
+
+def main(report=summarize, description=__doc__, *, dense=False):
+    cli = argparse.ArgumentParser(description=description)
     for name in ("release", "debug", "diagnostic", "restore", "stock-boot"):
         cli.add_argument("--" + name, type=Path, required=True)
+    if dense:
+        cli.add_argument("--dense", type=Path, required=True)
     for name in ("matrix", "cache"):
         cli.add_argument("--" + name, type=Path, nargs=6, required=True)
     try:
-        print(json.dumps(summarize(cli.parse_args()), indent=2))
+        print(json.dumps(report(cli.parse_args()), indent=2))
     except (ValueError, OSError, KeyError, TypeError, IndexError) as error:
         cli.error(str(error))
 

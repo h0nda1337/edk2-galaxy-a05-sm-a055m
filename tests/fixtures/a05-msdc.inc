@@ -18,7 +18,7 @@ typedef struct {
     uint32_t opcode, remain, position, reads, requests, ext, bad, words, page;
     bool active, dma_test, dma_running;
     bool clock_test, gated, gpt_test, verify_test, system_test, pit_test;
-    bool observe_test, pll_test, reopen, handed;
+    bool observe_test, pll_test, reopen, tail, handed;
     uint32_t second, tuning_reads;
     uint32_t path_reads, pll_reads;
     uint32_t window, capacity;
@@ -78,6 +78,44 @@ static bool a05_retired(const A05Card *s)
            s->dma_addr == 0x51234560;
 }
 
+/* Expected geometry comes from the case, never from the guest's GPT. */
+static uint32_t a05_initial_sectors(A05Card *s)
+{
+    if (a05_case(s, "compact")) {
+        return 13;
+    }
+    if (s->tail && (a05_case(s, "ok") || g_str_has_prefix(s->fault, "t17-"))) {
+        return 14; /* 55 entries */
+    }
+    return 32;
+}
+
+static bool a05_in_tail(A05Card *s)
+{
+    return s->tail ? s->second >= 5 && s->second <= 8 :
+                     s->second == 4 || s->second == 5;
+}
+
+static bool a05_tail_order(A05Card *s, uint32_t cmd)
+{
+    uint32_t sectors = a05_initial_sectors(s);
+    uint32_t lba = 122142687;
+    if (a05_case(s, "t17-packed")) {
+        lba = 122142705;
+    } else if (a05_case(s, "t17-pad") || a05_case(s, "t17-add") ||
+               a05_case(s, "t17-unused") || a05_case(s, "t17-mixed")) {
+        sectors = 32;
+    } else if (a05_case(s, "t17-short")) {
+        sectors = 13;
+    }
+    switch (s->second) {
+    case 4: return cmd == 18 && s->count == 128 && s->argument == 7563264;
+    case 5: case 8: return cmd == 17 && s->count == 1 && s->argument == 122142719;
+    case 6: case 7: return cmd == 18 && s->count == sectors && s->argument == lba;
+    default: return false;
+    }
+}
+
 static bool a05_next_read(A05Card *s, uint32_t cmd)
 {
     uint32_t second = ++s->second;
@@ -91,6 +129,9 @@ static bool a05_next_read(A05Card *s, uint32_t cmd)
         return cmd == 8 && s->count == 1 && s->argument == 0;
     }
     s->reads++;
+    if (s->tail && second >= 4) {
+        return a05_tail_order(s, cmd);
+    }
     switch (second) {
     case 2: return cmd == 17 && s->count == 1 && s->argument == 1;
     case 3: return cmd == 18 && s->count == 32 && s->argument == 2;
@@ -123,7 +164,7 @@ static uint32_t a05_card_word(A05Card *s)
                            a05_case(s, "large") ? 244277248 : 122142720; break;
         default: break;
         }
-    } else if (s->second == 4 || s->second == 5) {
+    } else if (a05_in_tail(s)) {
         /* Above 4 GiB, use the relocated fixture offset, never a byte LBA. */
         if (pos < 36 * 512 || pos >= 69 * 512) {
             a05_bad(s, 0x1c, pos);
@@ -163,7 +204,9 @@ static uint32_t a05_card_word(A05Card *s)
          (s->second == 1 && pos == 184 && a05_case(s, "timing-again")) ||
          (s->second == 2 && pos == 552 && a05_case(s, "changed-primary")) ||
          (s->second == 3 && pos == 1112 && a05_case(s, "changed-array")) ||
-         (s->second == 6 && s->remain == 4 && a05_case(s, "changed-sample")))) {
+         (s->second == 7 && s->remain == 4 && a05_case(s, "t17-retry-table")) ||
+         (s->second == 8 && s->remain == 4 && a05_case(s, "t17-retry-header")) ||
+         (s->second == (s->tail ? 4 : 6) && s->remain == 4 && a05_case(s, "changed-sample")))) {
         result ^= s->second == 1 && pos == 184 ? 0x100 : 1;
     }
     s->words++;
@@ -177,7 +220,7 @@ static uint32_t a05_card_word(A05Card *s)
         if (s->opcode == 18 && !a05_case(s, "missing-auto")) {
             s->irq |= 1 << 3;
         }
-        if (a05_case(s, "late-crc") || (s->second == 6 && a05_case(s, "pio-crc"))) {
+        if (a05_case(s, "late-crc") || (s->second == (s->tail ? 4 : 6) && a05_case(s, "pio-crc"))) {
             s->irq |= 1 << 15;
         }
     }
@@ -501,7 +544,7 @@ static uint64_t a05_clock_read(void *opaque, hwaddr off, unsigned size)
                 raw ^= 4;
             }
         } else if ((s->requests == 2053 && s->starts == 1668) ||
-                   (s->second == 6 && a05_retired(s))) {
+                   (s->second == (s->tail ? 8 : 6) && a05_retired(s))) {
             bit = flag << 6;
             if (off == 0x10c8 && a05_case(s, "gate-after-dma")) {
                 raw ^= 0x200;
@@ -629,7 +672,7 @@ static uint64_t a05_msdc_read(void *opaque, hwaddr off, unsigned size)
             a05_bad(s, off, 0);
         }
         ++s->tuning_reads;
-        return (0xa5000000U | off) ^ ((s->second == 6 && a05_case(s, "patch-change")) ||
+        return (0xa5000000U | off) ^ ((s->second == (s->tail ? 8 : 6) && a05_case(s, "patch-change")) ||
                 (s->handed && a05_case(s, "io-change")));
     case 0x08: return a05_case(s, "dat0-low") ? 0x01fe0000 : 0x01ff0000;
     case 0x0c:
@@ -809,8 +852,8 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         /* Independent expected bounds. Never trust the fixture's header
          * to define the allowed command range. */
         uint32_t array = s->gpt_test && a05_case(s, "shifted") ? 3 : 2;
-        uint32_t span = (s->gpt_test || s->pit_test) && a05_case(s, "compact") ? 13 :
-                        s->gpt_test && a05_case(s, "shifted") ? 25 : 32;
+        uint32_t span = s->gpt_test && a05_case(s, "shifted") ? 25 :
+                        (s->gpt_test || s->pit_test) ? a05_initial_sectors(s) : 32;
         uint32_t headers = s->observe_test ? 3 : 1;
         bool table = (s->reads < headers && s->argument == 1 && s->count == 1) ||
                      (s->reads == headers && s->argument == array && s->count == span);
@@ -841,7 +884,7 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         return;
     }
     s->opcode = cmd;
-    s->position = (s->second == 4 || s->second == 5) ?
+    s->position = a05_in_tail(s) ?
                   (36 + (s->argument - 122142687U)) * 512 : s->argument * 512;
     s->remain = s->count * 512;
     s->active = true;
@@ -851,7 +894,10 @@ static void a05_msdc_write(void *opaque, hwaddr off, uint64_t val, unsigned size
             s->irq |= 1 << 12;
         }
     }
-    if (a05_case(s, "data-crc") || (s->second == 4 && a05_case(s, "tail-io"))) {
+    if (a05_case(s, "data-crc") || (s->second == (s->tail ? 5 : 4) && a05_case(s, "tail-io")) ||
+        (s->second == 6 && a05_case(s, "t17-array-io")) ||
+        (s->second == 7 && a05_case(s, "t17-repeat-io")) ||
+        (s->second == 8 && a05_case(s, "t17-last-io"))) {
         s->irq |= 1 << 15;
     }
     if (a05_case(s, "data-timeout")) {
@@ -883,6 +929,7 @@ static void a05_msdc_init(MemoryRegion *mem)
     s = g_new0(A05Card, 1);
     s->fault = getenv("A05_TEST_CARD");
     s->reopen = getenv("A05_TEST_REOPEN") != NULL;
+    s->tail = s->reopen && getenv("A05_TEST_TAIL") != NULL;
     if (!s->fault || !g_file_get_contents(path, (char **)&s->gpt, &len, NULL) ||
         len != (s->reopen ? 69 : 36) * 512) {
         error_report("A05: expected a test case and a synthetic GPT with LP geometry");

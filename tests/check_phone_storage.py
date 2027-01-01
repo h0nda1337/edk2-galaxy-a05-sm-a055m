@@ -16,6 +16,7 @@ import zlib
 import gpt_fixture as gpt
 import observe_fixture as obs
 import reopen_fixture as reopen
+import tail_fixture as tail
 from dma_cache import verify_cache
 from check_phone_framebuffer import (BASE, END, FIXTURES, expected_pixels, machine_args,
                                      make_fixture, verify_handoff, write_entry)
@@ -125,6 +126,8 @@ PAIR_QUARANTINE = {"paired-stuck": 1024, "paired-left": 1024, "paired-right": 10
 
 
 def matrix(profile):
+    if profile == "emmc-tail":
+        return tail.PASS, tail.STOP | tail.EARLY, DT_ERRORS + DMA_DT_ERRORS + obs.PLL_DT
     if profile == "emmc-reopen":
         return reopen.PASS, reopen.STOP | reopen.EARLY, DT_ERRORS + DMA_DT_ERRORS + obs.PLL_DT
     if profile == "emmc-pll":
@@ -604,10 +607,15 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
     else:
         table, expected_case = pit_replay
     handoff = getattr(args, "reopen", False)
+    audit = getattr(args, "tail", False)
+    handoff_model = tail if audit else reopen
     if handoff:
-        table = reopen.medium(table, case)
+        table = handoff_model.medium(table, case)
     path_gpt.write_bytes(table)
     env = dict(os.environ, A05_TEST_GPT=str(path_gpt), A05_TEST_CARD=case)
+    env.pop("A05_TEST_TAIL", None)
+    if audit:
+        env["A05_TEST_TAIL"] = "1"
     env.pop("A05_TEST_REOPEN", None)
     if handoff:
         env["A05_TEST_REOPEN"] = "1"
@@ -683,8 +691,9 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                 pll_reads = read_word(DEVICE + 0xf8c) if pll else None
                 if handoff:
                     side = [read_word(DEVICE + 0xf90 + 4*i) for i in range(3)]
-                    reopen.check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads,
-                                 case in args.rejected)
+                    extra = {"dense": True} if audit and pit_replay is not None else {}
+                    handoff_model.check(case, level, lines, counters, dma, clock, side, path_mask, pll_reads,
+                                        case in args.rejected, **extra)
                 else:
                     check_case(expected_case, lines, counters, dma, clock, args.gpt9, args.verify, args.crc, args.system,
                                args.overlap, table if pit_replay is not None else None, path_mask, pll_reads)
@@ -704,6 +713,8 @@ def run(folder, args, machine, entry, case, level, *, pit_replay=None):
                         work["header_bytes"] = struct.unpack_from("<I", table, 512 + 12)[0]
                 if handoff:
                     work.update(panel=lines, reader_commands=side[0], tuning_reads=side[1], handed=side[2])
+                    if audit:
+                        work.update(model_magic=counters[0], bad_mmio=counters[1], dma_state=dma[2:])
                     if override is not None:
                         work["requested_counter_hz"] = override
                 elif observe and outcome == "read":
@@ -749,7 +760,7 @@ def main():
                                     CLOCK_PASS + tuple(CLOCK_STOP) + CLOCK_DT_ERRORS + gpt.PASS + tuple(gpt.STOP) +
                                     tuple(VERIFY_STOP) + RESTORE_STOP + tuple(SAMPLE_STOP) + tuple(TIMED_STOP) +
                                     tuple(PAIR_STOP) + obs.PASS + tuple(obs.STOP) + reopen.PASS +
-                                    tuple(reopen.STOP) + tuple(reopen.EARLY) + obs.PLL_DT))
+                                    tuple(reopen.STOP) + tuple(reopen.EARLY) + tail.PASS + tuple(tail.STOP) + obs.PLL_DT))
     parser.add_argument("--case", choices=all_cases)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--super-image", type=Path, help="A055MUBUGDZB2 sparse super (ZIP also allowed for emmc-crc)")
@@ -760,11 +771,12 @@ def main():
     parser.add_argument("--pair-delay", type=int, default=0,
                         help="Delay second-half completion by virtual ticks under TCG icount")
     parser.add_argument("--cache-plugin", type=Path,
-                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 15")
+                        help="Check executed AArch64 cache ranges with a05-ivac.so on profiles 10 through 17")
     parser.add_argument("--capture", type=Path)
+    parser.add_argument("--tail-pit", type=Path, help="P17 only, additional dense-layout matrix from the factory PIT")
     parser.add_argument("--from-boot-tar", action="store_true", help="extract one boot.img and verify its FD")
     profiles = ("emmc-read", "emmc-dma", "emmc-clock", "emmc-gpt", "emmc-verify", "emmc-crc", "emmc-system",
-                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen")
+                "qemu-overlap", "emmc-observe", "emmc-pll", "emmc-reopen", "emmc-tail")
     parser.add_argument("--profile", choices=profiles,
                         help="verify a specific profile, default emmc-read for TAR input")
     args = parser.parse_args()
@@ -780,19 +792,22 @@ def main():
     if info.profile not in profiles:
         parser.error("Expected an eMMC diagnostic")
     args.overlap = info.profile == "qemu-overlap"
-    args.reopen = info.profile == "emmc-reopen"
+    args.tail = info.profile == "emmc-tail"
+    args.reopen = info.profile == "emmc-reopen" or args.tail
+    if args.tail_pit and (not args.tail or args.case or args.capture or not args.report):
+        parser.error("--tail-pit requires emmc-tail, --report and no --case or --capture")
     if args.reopen and args.icount:
-        parser.error("P16 has no timed rounds")
+        parser.error("Handoff profiles have no timed rounds")
     args.pll = info.profile == "emmc-pll" or args.reopen
     args.observe = info.profile == "emmc-observe" or args.pll
     args.system = info.profile == "emmc-system" or args.overlap or args.observe
     args.crc = info.profile == "emmc-crc" or args.system
     args.verify = info.profile == "emmc-verify" or args.crc
     if bool(args.super_image) != (args.crc and args.case != "sample-absent"):
-        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen, except for --case sample-absent")
+        parser.error("Provide --super-image only for emmc-crc/emmc-system/qemu-overlap/emmc-observe/emmc-pll/emmc-reopen/emmc-tail, except for --case sample-absent")
     if args.guest_counter_hz is not None and (
             not args.observe or args.case != "ok" or not 10**6 <= args.guest_counter_hz <= 10**9):
-        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll or emmc-reopen, --case ok and 1 MHz..1 GHz")
+        parser.error("--guest-counter-hz requires emmc-observe, emmc-pll, emmc-reopen or emmc-tail, --case ok and 1 MHz..1 GHz")
     if args.pair_delay and (not args.system or args.observe or not args.icount or not 256 <= args.pair_delay <= 2_000_000):
         parser.error("--pair-delay needs emmc-system or qemu-overlap, --icount and 256..2000000 ticks")
     if args.cache_plugin and (not args.verify or args.case != "ok" or (args.icount and not args.pair_delay)
@@ -840,7 +855,17 @@ def main():
                         FIXTURES / "a05m-base.dts"], check=True)
         write_entry(entry)
         cases = (args.case,) if args.case else supported
-        rows = [run(folder, args, machine, entry, case, level) for case in cases for level in (1, 2)]
+        if args.tail_pit:
+            # The normal fixture has three anchors only. This optional
+            # additional run uses 50 numbered entries and synthetic GUIDs.
+            from check_pit_layout import factory_rows, dense_table, FACTORY_SHA256
+            pit_data = dense_table(factory_rows(args.tail_pit))
+            sample["tail_pit_sha256"] = FACTORY_SHA256
+            cases = tail.DENSE
+            rows = [run(folder, args, machine, entry, case, level, pit_replay=(pit_data, case))
+                    for case in cases for level in (1, 2)]
+        else:
+            rows = [run(folder, args, machine, entry, case, level) for case in cases for level in (1, 2)]
     if args.report:
         with args.report.open("x", encoding="utf-8") as f:
             json.dump({"hardware_test": False, "firmware_sha256": info.sha256, "profile": info.profile,

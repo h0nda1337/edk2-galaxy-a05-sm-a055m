@@ -48,7 +48,9 @@ ObservePll (
   return TRUE;
 }
 
-#ifdef A05_MSDC_REOPEN
+#ifdef A05_MSDC_TAIL
+#define OBSERVE_TAG  "A05P17"
+#elif defined (A05_MSDC_REOPEN)
 #define OBSERVE_TAG  "A05P16"
 #else
 #define OBSERVE_TAG  "A05P15"
