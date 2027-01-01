@@ -110,6 +110,26 @@ class Tail(unittest.TestCase):
             with self.subTest(case=case, old=old), self.assertRaises(ValueError):
                 parse(changed)
 
+    def test_hardware_r6_is_one_failed_array_without_a_comparison(self):
+        obs = report("a05-tail-hardware")
+        photo = report("a05-tail-panel")
+        self.assertEqual(obs["panel"], photo["lines"])
+        self.assertEqual(photo["optical_check"]["glyphs"], sum(map(len, obs["panel"])))
+        self.assertEqual(obs["firmware_sha256"], report("emmc-tail-code")["fd_sha256"])
+        row = parse(obs["panel"])
+        self.assertEqual(row, obs["observed"])
+        self.assertEqual(row["last_step"], 6)
+        self.assertEqual(row["detail"], "TAIL ARRAY CRC")
+        self.assertTrue(row["primary_rechecked"] and row["sample_64k_verified"])
+        self.assertTrue(row["secondary_header_crc_ok"] and row["host_fields_restored"])
+        self.assertFalse(row["secondary_array_crc_ok"] or row["full_handoff"])
+        self.assertEqual(row["header_differences"], ["disk_guid", "entry_count", "array_crc_field"])
+        self.assertIsNone(row["secondary"]["used"])
+        self.assertIsNone(row["different_slots"])
+        self.assertFalse(obs["derived_from_control_flow"]["backup_array_second_read_attempted"])
+        self.assertEqual(obs["android_after_restore"]["bootimage_incremental"], obs["build"])
+        self.assertEqual(obs["restore"]["boot_sha256"], report("a05-reopen-hardware")["restore"]["boot_sha256"])
+
     def test_hardware_independence(self):
         q = report("qemu-storage-tail")
         self.assertFalse(q["hardware_test"])

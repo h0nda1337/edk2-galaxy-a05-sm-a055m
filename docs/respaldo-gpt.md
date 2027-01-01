@@ -2,6 +2,39 @@
 
 El perfil de diagnóstico `emmc-tail` de EDK II para el SM-A055M separa las comprobaciones que [P16](reapertura-emmc.md) agrupaba en `TAIL GEOMETRY`. Su objetivo es saber si la diferencia afecta a las posiciones, el contenido de las entradas o la identidad de las tablas. Un error de transporte y un desacuerdo entre lecturas válidas requieren diagnósticos distintos.
 
+## Resultado físico del 1 de enero de 2027 UTC
+
+En el [SM-A055M con A055MUBUGDZB2](results/a05-tail-hardware.json), P17 se detuvo en R6 al calcular el CRC de las entradas del respaldo. La [transcripción](results/a05-tail-panel.json) se contrastó con 5390 puntos de la foto a tres umbrales de brillo. Los 154 caracteres coincidieron en los tres controles.
+
+```text
+A05P17 STOP R6 F0 BACK1 DATA1 H0B0 E00
+P Z512 N55 S128 A2 F34 L122142686 U50
+B Z92 N128 S128 A122142687 F34 L122142686 U0
+C0 X0 I0 D0 G0 A0 Q0 TAIL ARRAY CRC
+```
+
+| Campo | Primaria | Respaldo |
+| --- | ---: | ---: |
+| Longitud de cabecera con CRC válido | 512 B | 92 B |
+| Sectores utilizables | 34 a 122 142 686 | 34 a 122 142 686 |
+| Primer LBA de entradas | 2 | 122 142 687 |
+| Posiciones declaradas | 55 | 128 |
+| Longitud cubierta por el CRC de entradas | 7040 B | 16 384 B |
+| Resultado del CRC de entradas | Coincide | Difiere |
+| Posiciones en uso verificadas | 50 | Sin determinar |
+
+`H0B0` agrupa diferencias en el identificador del disco, la cantidad de posiciones y el CRC de entradas declarado. Cada copia puede tener un CRC distinto por cubrir longitudes distintas. El fallo de R6 es más específico. El CRC calculado sobre los 32 sectores del respaldo difiere del valor que declara **su propia cabecera**. Esta observación procede de una sola lectura.
+
+El lector PIO volvió a verificar la primaria y los 64 KiB de referencia de `super`. `F0` indica que no notificó un fallo de transporte y `BACK1` que se recuperaron los campos del host. En `C0`, los ceros de `U` del respaldo, `E`, `I`, `D`, `G`, `A` y `Q` son iniciales. No se compararon las entradas ni se llegó a R7 o R8. Sigue pendiente distinguir una discrepancia estable de lecturas variables. Se mantiene el rechazo de la tabla secundaria como origen de particiones.
+
+Samloader 2.2.0 VCOM confirmó las dos transferencias a `boot`, 114 688 bytes para P17 y 33 554 432 para restaurar el original. ADB confirmó la misma identidad, el arranque completo y la compilación `A055MUBUGDZB2`. No se releyó la partición tras restaurarla. El diagnóstico no escribió en la eMMC y no midió velocidad.
+
+```sh
+python3 tools/check_emmc_tail.py docs/results/a05-tail-panel.json
+# La comprobación óptica requiere la foto original en una ruta local.
+python3 tools/check_emmc_tail.py docs/results/a05-tail-panel.json --photo "$PHOTO"
+```
+
 ## Qué comprueba el firmware
 
 [Reopen.c](../A05Pkg/Drivers/A05Dxe/Reopen.c) mantiene el modo y reloj heredados. Primero se comprueban la GPT primaria, las dos geometrías de `super`, el bloque inicial, la referencia de fábrica de 17 MiB por PIO y la muestra de 33 MiB por DMA. Después de 417 transferencias DMA se recupera el búfer y se entrega a otro lector en DXE. Usa el [bucle de lectura PIO](../A05Pkg/Include/Library/A05PioRead.h) que también compila el miniport virtual de Windows.

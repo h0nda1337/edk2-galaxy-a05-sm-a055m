@@ -1,0 +1,124 @@
+{
+  "date_utc": "2027-01-01",
+  "model": "SM-A055M",
+  "sales_code": "TCE",
+  "build": "A055MUBUGDZB2",
+  "profile": "emmc-tail",
+  "physical_runs": 1,
+  "firmware_sha256": "fcce9498aef9bf3574240c6c79cb5f27dc5e7fc72a6c9bd97263f1d9f3bbd9cd",
+  "transport": "Samloader 2.2.0 VCOM, boot.img only",
+  "diagnostic": {
+    "utc": "02:59:49",
+    "bytes": 114688,
+    "tar_sha256": "c3dff5e1f37c4a40a780f289b2798f1a485d2087d59edef95b04e531282bd825",
+    "exit_code": 0
+  },
+  "panel_observation": "a05-tail-panel.json",
+  "panel_source": "One manually transcribed phone photograph, cross-checked against a calibrated 5x7 font grid",
+  "panel": [
+    "A05P17 STOP R6 F0 BACK1 DATA1 H0B0 E00",
+    "P Z512 N55 S128 A2 F34 L122142686 U50",
+    "B Z92 N128 S128 A122142687 F34 L122142686 U0",
+    "C0 X0 I0 D0 G0 A0 Q0 TAIL ARRAY CRC"
+  ],
+  "observed": {
+    "profile": "emmc-tail",
+    "verdict": "STOP",
+    "detail": "TAIL ARRAY CRC",
+    "last_step": 6,
+    "reader_fault": 0,
+    "host_fields_restored": true,
+    "primary": {
+      "header_bytes": 512,
+      "slots": 55,
+      "stride": 128,
+      "entry_lba": 2,
+      "first": 34,
+      "last": 122142686,
+      "used": 50
+    },
+    "secondary": {
+      "header_bytes": 92,
+      "slots": 128,
+      "stride": 128,
+      "entry_lba": 122142687,
+      "first": 34,
+      "last": 122142686,
+      "used": null
+    },
+    "primary_rechecked": true,
+    "sample_64k_verified": true,
+    "secondary_header_crc_ok": true,
+    "secondary_array_attempted": true,
+    "secondary_array_crc_ok": false,
+    "secondary_repeated_identically": false,
+    "header_differences": [
+      "disk_guid",
+      "entry_count",
+      "array_crc_field"
+    ],
+    "entry_differences": [],
+    "different_slots": null,
+    "first_difference": null,
+    "first_range_difference": null,
+    "affected_anchors": [],
+    "secondary_defects": [],
+    "full_handoff": false,
+    "card_write_commands": 0,
+    "measured_read_metrics": null
+  },
+  "derived_from_control_flow": {
+    "sector_count": 122142720,
+    "sector_size_bytes": 512,
+    "primary_header_bytes": 512,
+    "primary_entry_bytes": 128,
+    "primary_array_crc_length": 7040,
+    "first_pio_reference_bytes": 17825792,
+    "dma_replay_bytes": 34603008,
+    "dma_retired": true,
+    "reader_steps": [
+      "CMD8 EXT_CSD",
+      "CMD17 LBA 1",
+      "CMD18 LBA 2 x 32",
+      "CMD18 LBA 7563264 x 128",
+      "CMD17 LBA 122142719",
+      "CMD18 LBA 122142687 x 32"
+    ],
+    "primary_rechecked": true,
+    "backup_header_crc_ok": true,
+    "backup_array_attempted": true,
+    "matched_gpt_pair": false,
+    "final_64k_attempted": true,
+    "card_write_commands": 0,
+    "backup_array_crc_length": 16384,
+    "backup_array_crc_ok": false,
+    "backup_array_second_read_attempted": false,
+    "compared_entries": false
+  },
+  "mismatched_fields": [
+    "disk_guid",
+    "entry_count",
+    "array_crc_field"
+  ],
+  "measured_read_metrics": null,
+  "measured_write_metrics": null,
+  "windows_boot_on_device": false,
+  "restore": {
+    "utc": "03:01:21",
+    "bytes": 33554432,
+    "tar_sha256": "3a61ef915de0b8d4ecc67be4d9240f7c3b512ef3111347ff9b834e88395fcd0f",
+    "boot_sha256": "40b8e6d688dcaaf1414ff9777e89cbfb2f19241d79be56970cd4246ad9be84d4",
+    "exit_code": 0,
+    "partition_readback": false
+  },
+  "android_after_restore": {
+    "verified_at_utc": "03:03:02",
+    "same_device": true,
+    "sys_boot_completed": 1,
+    "ro_build_pda": "A055MUBUGDZB2",
+    "bootimage_incremental": "A055MUBUGDZB2",
+    "boot_animation": "stopped",
+    "device_provisioned": 1,
+    "user_setup_complete": 1
+  }
+}
