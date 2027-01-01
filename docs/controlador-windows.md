@@ -41,7 +41,7 @@ El fallo 0x3B se observó durante una asignación de memoria en el núcleo. No s
 
 [La compilación opcional 0.2.1.0](temporizador-msdc.md) registra la causa exacta y el progreso al detenerse. Las pruebas con reloj simulado comprobaron que la imagen temporal puede contener la escritura completa aunque la solicitud termine con error. [24 casos verificados en QEMU](results/qemu-msdc-timer.json).
 
-En las imágenes cerradas con auditoría se verificaron la base, ambos extremos de la tabla GPT, MSR, copia del sector de arranque NTFS y dos marcas que delimitan 34 786 MiB libres dentro del modelo. Los únicos cambios de la capa activa se localizaron en ESP y NTFS. La primera fase y el reinicio emplean el mismo disco. No hay auditoría independiente de la capa entre esas dos fases.
+La [auditoría de los discos virtuales cerrados](auditoria-disco-virtual.md) comprueba la base, ambos extremos de la GPT, la MSR, la copia del sector de arranque NTFS y dos marcas que delimitan 34 786 MiB libres dentro del modelo. Las capas solo aportaron clústeres en ESP y NTFS. En los ensayos originales con el controlador sin traza de temporizador, la primera fase y el reinicio usaron el mismo disco sin conservar una copia cerrada intermedia.
 
 ## Pruebas sin medios de Microsoft
 

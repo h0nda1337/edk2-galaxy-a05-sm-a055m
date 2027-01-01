@@ -76,6 +76,44 @@ class WindowsTrace(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     collect(folder)
 
+    def test_audit_private_to_public(self):
+        coverage = dict(esp_bytes=65536, ntfs_bytes=131072, other_bytes=0)
+        gap = dict(offset=50898944*512, bytes=34786*2**20, mib=34786, boundary_clusters=2,
+                   guaranteed_zero_between_clusters=34786*2**20-131072)
+        equal = dict(primary_mib="a"*64, secondary_mib="b"*64, msr="c"*64)
+        legacy = dict(gpt_primary_and_backup=True, ntfs_backup=True, cluster_integrity=True,
+                      sentinel_offsets=[gap["offset"], 122142720*512-2**20-4096],
+                      virtual_bytes=122142720*512, sentinel_bytes_each=4096, gap=gap,
+                      equal_to_base=equal, sourced_from_active_overlay=coverage,
+                      prep_sha256="d"*64, cow_sha256="e"*64)
+        current = dict(legacy, sourced_from_preparation=coverage, base_sha256="f"*64)
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            synthetic(folder)
+            def read(record):
+                (folder / "audit.json").write_text(json.dumps(record))
+                return collect(folder)["audit"]
+            for record in (legacy, current):
+                self.assertEqual(read(record), dict(coverage, unchanged_gpt_msr=True,
+                                                    ntfs_backup=True, gap_mib=34786))
+            for diff in (dict(gap=dict(gap, boundary_clusters=1)), dict(base_sha256="z"*64),
+                         dict(ntfs_backup=1), dict(equal_to_base=dict(equal, msr="")),
+                         dict(sourced_from_preparation=dict(coverage, other_bytes=65536)),
+                         dict(sourced_from_active_overlay=dict(coverage, ntfs_bytes=512)),
+                         dict(sourced_from_active_overlay=dict(coverage, other_bytes=False)),
+                         dict(sentinel_offsets=[0, 1]), dict(sentinel_bytes_each=1024)):
+                with self.subTest(diff=diff), self.assertRaises(ValueError):
+                    read(dict(current, **diff))
+            with self.assertRaises(ValueError):
+                read(dict(legacy, sourced_from_preparation=coverage))
+
+    def test_public_audit_schema(self):
+        valid = json.loads(REPORT.read_bytes())["traces"]["clean_restart"]
+        for key, value in (("ntfs_bytes", 123), ("esp_bytes", 0), ("other_bytes", False),
+                           ("gap_mib", 34786.0), ("path", "private"), ("ntfs_backup", 1)):
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                validate(dict(valid, audit={**valid["audit"], key: value}))
+
     def test_stop_must_remain_latched(self):
         with tempfile.TemporaryDirectory() as td:
             folder = Path(td)

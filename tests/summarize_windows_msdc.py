@@ -46,6 +46,41 @@ def count_reads(row, limit=128):
             "Read totals disagree with CMD8/17/18")
 
 
+def owned_clusters(row):
+    require(isinstance(row, dict) and set(row) == {"esp_bytes", "ntfs_bytes", "other_bytes"} and
+            all(type(n) is int and n % 65536 == 0 for n in row.values()) and
+            row["other_bytes"] == 0 and 0 < row["ntfs_bytes"] <= 24 * 2**30 and
+            0 < row["esp_bytes"] <= 260 * 2**20, "Unexpected QCOW2 cluster coverage")
+    return row
+
+
+def summarize_audit(a):
+    """Preserve the counter-only schema, including for earlier closed-disk reports."""
+    required = {"virtual_bytes", "gpt_primary_and_backup", "ntfs_backup", "sentinel_offsets",
+                "sentinel_bytes_each", "gap", "cluster_integrity", "sourced_from_active_overlay",
+                "equal_to_base", "cow_sha256", "prep_sha256"}
+    extra = {"base_sha256", "sourced_from_preparation"}
+    require(isinstance(a, dict) and set(a) in (required, required | extra), "Unknown audit format")
+    expected = dict(offset=50898944*512, bytes=34786*2**20, mib=34786, boundary_clusters=2,
+                    guaranteed_zero_between_clusters=34786*2**20 - 131072)
+    require(type(a["virtual_bytes"]) is int and a["virtual_bytes"] == SIZE and
+            a["cluster_integrity"] is True and a["gpt_primary_and_backup"] is True and
+            a["ntfs_backup"] is True and a["gap"] == expected and
+            all(type(v) is int for v in a["gap"].values()) and
+            type(a["sentinel_bytes_each"]) is int and a["sentinel_bytes_each"] == 4096 and
+            a["sentinel_offsets"] == [50898944*512, SIZE-2**20-4096] and
+            all(type(v) is int for v in a["sentinel_offsets"]), "Invalid disk guards")
+    equal = a["equal_to_base"]
+    require(isinstance(equal, dict) and set(equal) == {"primary_mib", "secondary_mib", "msr"} and
+            all(isinstance(s, str) and re.fullmatch("[0-9a-f]{64}", s)
+                for s in [*equal.values(), *[a[k] for k in a if k.endswith("_sha256")]]),
+            "Invalid SHA-256 field")
+    if "sourced_from_preparation" in a:
+        owned_clusters(a["sourced_from_preparation"])
+    return dict(unchanged_gpt_msr=True, ntfs_backup=True, gap_mib=expected["mib"],
+                **owned_clusters(a["sourced_from_active_overlay"]))
+
+
 def validate(report):
     allowed = {"model", "open_error", "open", "last_logged", "bcd_bytes", "uefi", "idle", "timer_stop", "audit"}
     require(set(report) <= allowed and type(report["open_error"]) is int, "Unexpected fields")
@@ -108,10 +143,11 @@ def validate(report):
                 "Inconsistent read delta")
     if "audit" in report:
         a = report["audit"]
-        require(a["unchanged_gpt_msr"] is True and a["ntfs_backup"] is True and
-                a["gap_mib"] == 34786 and a["other_bytes"] == 0 and
-                0 < a["ntfs_bytes"] <= 24 * 2**30 and 0 < a["esp_bytes"] <= 260 * 2**20,
-                "Overlay audit mismatch")
+        keys = {"esp_bytes", "ntfs_bytes", "other_bytes"}
+        require(isinstance(a, dict) and set(a) == keys | {"unchanged_gpt_msr", "ntfs_backup", "gap_mib"}
+                and a["unchanged_gpt_msr"] is True and a["ntfs_backup"] is True and
+                type(a["gap_mib"]) is int and a["gap_mib"] == 34786, "Overlay audit mismatch")
+        owned_clusters({key: a[key] for key in keys})
 
 
 def check_launch(argv, cow):
@@ -223,16 +259,7 @@ def collect(folder, *, expect_timeout=False):
         report["idle"] = snapshot_counters(raw, report["last_logged"])
     if cow and (folder / "audit.json").exists():
         a = json.loads((folder / "audit.json").read_text())
-        require(a["virtual_bytes"] == SIZE and a["cluster_integrity"] is True and
-                a["gap"]["bytes"] == 34786 * 2**20 and a["sentinel_bytes_each"] == 4096 and
-                a["sentinel_offsets"] == [50898944*512, SIZE-2**20-4096] and
-                a["gap"]["offset"] == 50898944*512 and
-                a["gap"]["guaranteed_zero_between_clusters"] == (34786*2**20 - 131072) and
-                set(a["equal_to_base"]) == {"primary_mib", "secondary_mib", "msr"}, "Invalid audit")
-        r = a["sourced_from_active_overlay"]
-        report["audit"] = dict(unchanged_gpt_msr=a["gpt_primary_and_backup"], ntfs_backup=a["ntfs_backup"],
-                               gap_mib=a["gap"]["mib"], esp_bytes=r["esp_bytes"],
-                               ntfs_bytes=r["ntfs_bytes"], other_bytes=r["other_bytes"])
+        report["audit"] = summarize_audit(a)
     validate(report)
     return report
 
