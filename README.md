@@ -46,7 +46,7 @@ En [las trazas de One UI](docs/tiempos-bloque.md), cada operación de 1 MiB prod
 
 ## Resultados en el emulador
 
-**[Windows 11 ARM64 llegó a la selección de país solo con MSDC en QEMU](docs/controlador-windows.md).** El miniport de laboratorio continuó usando el volumen NTFS de 24 GiB después de UEFI. Hubo una pantalla azul al reiniciar y el siguiente intento llegó a la pantalla de región. Otro ensayo se detuvo por tiempo de espera. [Contadores](docs/results/qemu-windows-msdc.json) · [Control anterior por USB](docs/windows-arm64.md). El arranque en el A05 físico sigue pendiente.
+**[Windows 11 ARM64 llegó a la selección de país desde una instalación limpia en QEMU](docs/controlador-windows.md).** El miniport continuó usando NTFS después de UEFI y superó el primer reinicio con MSDC como único almacenamiento. En intentos anteriores hubo una pantalla azul y una parada por temporizador. [Contadores](docs/results/qemu-windows-msdc.json) · [Prueba sin Windows](docs/placa-windows-qemu.md) · [Control por USB](docs/windows-arm64.md). El arranque físico en el A05 sigue pendiente.
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
 

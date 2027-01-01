@@ -236,6 +236,87 @@
         "ntfs_bytes": 684523520,
         "other_bytes": 0
       }
+    },
+    "clean_setup": {
+      "model": "LABM0002",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 1249,
+        "single_reads": 184,
+        "multi_reads": 1064,
+        "read_bytes": 52665344,
+        "errors": 0,
+        "ntfs_sectors": 91110
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 239790,
+        "read_bytes": 2485423104,
+        "writes": 154540,
+        "write_bytes": 1763684352,
+        "flushes": 4,
+        "ntfs_sectors": 4852594,
+        "errors": 0
+      }
+    },
+    "clean_restart": {
+      "model": "LABM0002",
+      "bcd_bytes": 24576,
+      "uefi": {
+        "commands": 1123,
+        "single_reads": 146,
+        "multi_reads": 976,
+        "read_bytes": 48448512,
+        "errors": 0,
+        "ntfs_sectors": 82746
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 83374,
+        "read_bytes": 1723564032,
+        "writes": 14336,
+        "write_bytes": 208899584,
+        "flushes": 1,
+        "ntfs_sectors": 3364934,
+        "errors": 0
+      },
+      "idle": {
+        "commands": 83550,
+        "single_reads": 2822,
+        "multi_reads": 66300,
+        "read_bytes": 1725215232,
+        "errors": 0,
+        "writes": 14427,
+        "ntfs_sectors": 3368159,
+        "ntfs_requests": 68989,
+        "irq": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 1017315328,
+        "other_bytes": 0
+      }
     }
   }
 }

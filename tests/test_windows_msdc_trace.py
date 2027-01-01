@@ -110,6 +110,18 @@ class WindowsTrace(unittest.TestCase):
         self.assertIn("timer_stop", runs["write_timeout"])
         self.assertIn("idle", runs["resume_to_oobe"])
         self.assertIn("audit", runs["resume_to_oobe"])
+        setup, restart = runs["clean_setup"], runs["clean_restart"]
+        self.assertEqual((setup["bcd_bytes"], restart["bcd_bytes"]), (16384, 24576))
+        self.assertEqual(setup["last_logged"]["flushes"], 4)
+        self.assertEqual(setup["last_logged"]["commands"], 239790)
+        self.assertEqual(restart["idle"]["commands"], 83550)
+        self.assertEqual(restart["idle"]["writes"], 14427)
+        self.assertEqual(restart["idle"]["read_bytes"], 1725215232)
+        self.assertEqual(restart["audit"]["other_bytes"], 0)
+        for row in (setup, restart):
+            self.assertNotIn("timer_stop", row)
+            self.assertEqual(row["open_error"], 0)
+            self.assertEqual(row["model"], "LABM0002")
         for name, run in runs.items():
             validate(run)
             self.assertNotIn("folder", run)
