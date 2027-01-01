@@ -61,6 +61,10 @@ static A05_RESULT transfer(int write, A05_U32 lba, A05_U32 blocks)
 }
 
 #define TEST(p) do { if (!(p)) return __LINE__; } while (0)
+#ifdef A05_LAB_DMA
+#include "WindowsDmaGuest.inc"
+#endif
+
 static unsigned run(EFI_HANDLE image, EFI_BOOT_SERVICES *bs)
 {
     UINTN size = sizeof(map), key, stride;
@@ -70,6 +74,9 @@ static unsigned run(EFI_HANDLE image, EFI_BOOT_SERVICES *bs)
     TEST(probe.frequency == 13000000 && commands > 6 && !reg(0, 0xf0));
     TEST(A05Open(&probe) == A05_DEVICE && !probe.ready && reg(0, 0xe0) == commands);
     report("SYNTHETIC EFI OWNER REFUSED");
+#ifdef A05_LAB_DMA
+    TEST(!dmaPages(bs));
+#endif
     TEST(bs->GetMemoryMap(&size, (EFI_MEMORY_DESCRIPTOR *)map, &key, &stride, &version) == EFI_SUCCESS);
     TEST(bs->ExitBootServices(image, key) == EFI_SUCCESS);
     __asm__ volatile("msr daifset, #0xf\nisb" ::: "memory");
@@ -90,6 +97,9 @@ static unsigned run(EFI_HANDLE image, EFI_BOOT_SERVICES *bs)
     }
 #endif
     TEST(rc == A05_OK && owner.ready && reg(0, 0xe0) == 6 && reg(0, 0xec) == 67 * 512);
+#if defined(A05_LAB_DMA) && A05_DMA_FAULT
+    return dmaNegative();
+#endif
     TEST(transfer(0, 128, 128).bytes == sizeof(data));
     for (UINTN i = 0; i < sizeof(data); i++) TEST(data[i] == (A05_U8)(i * 13 + 17));
     TEST(transfer(0, 2048, 1).bytes == 512 && data[510] == 0x55 && data[511] == 0xaa);

@@ -1,5 +1,6 @@
 // StorPort virtual miniport. Bind only to the ACPI test endpoint in QEMU.
-// No real MSDC address, power management, interrupt or DMA programming.
+// No real MSDC address, power management or interrupts. Optional read DMA
+// is confined to the separate QEMU device with a dedicated guest buffer.
 #include <ntddk.h>
 #include <storport.h>
 #include "Msdc.h"
@@ -10,7 +11,14 @@ typedef struct {
     volatile LONG stopped;
     ULONG traceCount;
     A05_CARD card;
+#ifdef A05_LAB_DMA
+    A05_DMA_ARENA arena;
+#endif
 } ADAPTER;
+
+#ifdef A05_LAB_DMA
+#include "Cow/StorportDma.inc"
+#endif
 
 DRIVER_INITIALIZE DriverEntry;
 static VIRTUAL_HW_FIND_ADAPTER findAdapter;
@@ -51,6 +59,9 @@ static void release(PVOID extension)
 {
     ADAPTER *a = extension;
     InterlockedExchange(&a->stopped, 1);
+#ifdef A05_LAB_DMA
+    if (!a->active) freeArena(a);
+#endif
     if (a->base) {
         StorPortFreeDeviceBase(a, a->base);
         a->base = NULL;
@@ -78,6 +89,13 @@ static ULONG findAdapter(PVOID extension, PVOID context, PVOID bus, PVOID lower,
         release(a);
         return SP_RETURN_NOT_FOUND;
     }
+#ifdef A05_LAB_DMA
+    if (!mapArena(a)) {
+        trace(a, 0x01000001);
+        release(a);
+        return SP_RETURN_ERROR;
+    }
+#endif
     trace(a, 0x01000000);
     cfg->VirtualDevice = TRUE;
     cfg->NumberOfBuses = 1;

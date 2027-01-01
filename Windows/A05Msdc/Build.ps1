@@ -6,6 +6,7 @@ param(
     [string]$KitVersion = '10.0.26100.0',
     [ValidateSet('ReadOnly','Overlay')][string]$Fixture = 'ReadOnly',
     [switch]$TraceTimer,
+    [switch]$ReadDma,
     [string]$OutDir
 )
 
@@ -13,6 +14,9 @@ $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
 if ($TraceTimer -and $Fixture -ne 'Overlay') {
     throw 'Timer tracing is only available on the virtual Overlay fixture'
+}
+if ($ReadDma -and (!$TraceTimer -or $Fixture -ne 'Overlay')) {
+    throw 'Read DMA requires the separate DMA emulator, Overlay and TraceTimer'
 }
 if (!$OutDir) {
     $OutDir = Join-Path $Src "..\..\build\windows\$Fixture"
@@ -54,6 +58,7 @@ $Inf = "$Src\A05Lab.inf"
 if ($Fixture -eq 'Overlay') {
     $Flags += '/DA05_LAB_COW=1'
     if ($TraceTimer) { $Flags += '/DA05_LAB_TIMING=1' }
+    if ($ReadDma) { $Flags += '/DA05_LAB_DMA=1' }
     $Inf = "$Src\Cow\A05Lab.inf"
 }
 
@@ -77,6 +82,7 @@ try {
         $Index = [Array]::IndexOf($InfLines,'DriverVer=01/01/2026,0.2.0.0')
         if ($Index -lt 0) { throw 'Unexpected base INF' }
         $InfLines[$Index] = 'DriverVer=01/01/2026,0.2.1.0'
+        if ($ReadDma) { $InfLines[$Index] = 'DriverVer=01/01/2026,0.2.2.0' }
     }
     [IO.File]::WriteAllLines("$Pkg\A05Lab.inf", $InfLines, [Text.Encoding]::ASCII)
     Get-FileHash -LiteralPath "$Pkg\A05Lab.sys" -Algorithm SHA256

@@ -50,9 +50,12 @@ FALLBACK = "EFI/BOOT/BOOTAA64.EFI"
 BCD = "EFI/Microsoft/Boot/BCD"
 
 
-def build(folder, inc, cow):
+def build(folder, inc, cow, dma=None):
     parts = [ROOT / "tests/WindowsBoardGuest.c", SRC / "Msdc.c", SRC / "Scsi.c"]
     options = ["-DA05_LAB_COW"] if cow else []
+    if dma is not None:
+        check(cow and type(dma) is int and 0 <= dma <= 5, "Invalid virtual DMA case")
+        options += ["-DA05_LAB_TIMING", "-DA05_LAB_DMA", f"-DA05_DMA_FAULT={dma}"]
     run(
         folder,
         "clang-19",
@@ -192,11 +195,14 @@ def trees(folder, emulator, env):
     write_entry(folder / "entry.bin")
 
 
-def launch(folder, emulator, env, mode):
+def launch(folder, emulator, env, mode, dma=None):
     cow = mode in ("overlay", "marker")
     crc = mode == "postcrc"
     opts = []
     local = env.copy()
+    if dma is not None:
+        check(mode == "overlay" and type(dma) is int and 0 <= dma <= 5, "Invalid DMA mode")
+        local["A05_VIRTUAL_READDMA"] = str(dma)
     if cow:
         layer = "negative/test-cow.qcow2" if mode == "marker" else "test-cow.qcow2"
         local.update(
@@ -288,6 +294,8 @@ def launch(folder, emulator, env, mode):
         mode + " failed\n" + output[-1600:] + "\n" + log[-800:],
     )
     specific = "OVERLAY READBACK" if cow else "CRC STOP" if crc else "WRITE PROTECTED"
+    if dma:
+        specific = "DMA STOP"
     tokens = [
         "A05 LAB read-only PIO Success",
         "A05 LAB CNTFRQ 13000000 Hz",
@@ -338,7 +346,26 @@ def launch(folder, emulator, env, mode):
                 "event=03000000 cmd=6 rd=3 multi=2 bytes=34304 bad=0",
                 "event=54455354 cmd=8 rd=4 multi=3 bytes=100352 bad=0",
             ]
-    check([s[s.index("event=") :] for s in log.splitlines() if "event=" in s] == events, log)
+    if dma:
+        events = events[:2] + [
+            f"event=444d410{dma} cmd=7 rd={34304 if dma == 1 else 99840} "
+            "writes=0 wr=0 flush=0 ntfs=0 errors=0"
+        ]
+    rows = [s[s.index("event=") :] for s in log.splitlines() if "event=" in s and "READDMA " not in s]
+    check(rows == events, log)
+    counters = [s.split("READDMA ")[1] for s in log.splitlines() if "READDMA " in s]
+    check(bool(counters) == (dma is not None), log)
+    if dma is not None:
+        totals = [(0, 0, 0, 0), (0, 0, 0, 0)]
+        if dma:
+            totals.append((1, int(dma != 1), 0 if dma == 1 else 65536, 8 if dma == 5 else 9))
+        else:
+            totals += [(3, 1, 66560, 0)] * 3 + [(4, 2, 132096, 0)]
+        expected = [
+            f"{e.split()[0]} starts={a} dual={b} bytes={c} phase={d}"
+            for e, (a, b, c, d) in zip(events, totals, strict=True)
+        ]
+        check(counters == expected, log)
     print("PASS", mode, "UEFI", n, "commands", size, "B -> ExitBootServices ->", specific, flush=True)
 
 

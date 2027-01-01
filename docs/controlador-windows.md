@@ -67,6 +67,10 @@ python3 tests/run_windows_handoff.py --readonly "$ws/ro/build/qemu-system-aarch6
 
 Se verificaron 8 casos de lectura y 11 de la capa temporal. El caso positivo de escritura comprobó 132 096 bytes en cuatro transferencias y cinco vaciados. Se comparó el disco resultante con la imagen esperada y se verificó que la base permaneciera idéntica.
 
+## Lectura por DMA en el modelo virtual
+
+La variante [0.2.2.0](dma-windows.md) conserva los seis comandos de apertura en PIO y utiliza descriptores MSDC para las lecturas posteriores. Requiere otro modelo de QEMU con una identidad propia. La prueba incluye una comparación directa con el constructor de listas de EDK II, un relevo real de UEFI con un invitado sintético y cinco paradas por fallos inyectados.
+
 ## Compilación del miniport ARM64
 
 En Windows se usaron `clang-cl` y `lld-link` 22.1.4, WDK ARM64, SDK CPP y bibliotecas SDK CPP ARM64 10.0.26100.6584 con cabeceras 10.0.26100.0. Los directorios de salida deben ser nuevos. El script genera archivos sin firmar, sin instalar controladores ni cambiar certificados del equipo.

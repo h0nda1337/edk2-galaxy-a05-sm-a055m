@@ -83,6 +83,9 @@ static int headerOk(const A05_U8 *h, int backup)
 #include "Cow/Overlay.inc"
 #ifdef A05_LAB_TIMING
 #include "Cow/Timer.inc"
+#ifdef A05_LAB_DMA
+#include "Cow/ReadDma.inc"
+#endif
 #endif
 #else
 static int layoutOk(const A05_U8 *p)
@@ -137,7 +140,11 @@ enum A05_ERROR A05Read(A05_CARD *c, A05_U64 lba, A05_U32 sectors,
         lba >= A05_SECTORS || sectors > A05_SECTORS - lba ||
         bytes != sectors * A05_SECTOR_SIZE) return A05_ARGUMENT;
     if (!c->ready || c->fault) return A05_NOT_READY;
+#ifdef A05_LAB_DMA
+    if (dmaRead(c, (A05_U32)lba, sectors)) return c->fault;
+#else
     if (pull(c, 0, (A05_U32)lba, sectors, c->scratch)) return c->fault;
+#endif
     for (A05_U32 i = 0; i < bytes; ++i) data[i] = c->scratch[i];
     return A05_OK;
 }

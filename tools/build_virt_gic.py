@@ -42,9 +42,14 @@ def configure_source(source, msdc_model=False, windows_model=None):
         raise ValueError("Select only one test device")
     if msdc_model or windows_model:
         name = {None: "a05-msdc.inc", "readonly": "a05-lab-read.inc",
-                "overlay": "a05-lab-cow.inc"}[windows_model]
+                "overlay": "a05-lab-cow.inc", "dma": "a05-lab-cow.inc"}[windows_model]
         fixture = Path(__file__).resolve().parents[1] / "tests/fixtures" / name
-        (virt.parent / fixture.name).write_bytes(fixture.read_bytes())
+        data = fixture.read_bytes()
+        if windows_model == "dma":
+            helper = fixture.with_name("a05-lab-dma.inc")
+            (virt.parent / helper.name).write_bytes(helper.read_bytes())
+            data = b"#define A05_DMA_MODEL 1\n" + data
+        (virt.parent / fixture.name).write_bytes(data)
         start = "static void machvirt_init(MachineState *machine)"
         gic = "    create_gic(vms, sysmem);"
         if content.count(start) != 1 or content.count(gic) != 1:
@@ -74,7 +79,7 @@ def main():
     devices = parser.add_mutually_exclusive_group()
     devices.add_argument("--msdc-model", action="store_true",
                          help="Add a synthetic read-only MSDC0 test device to the isolated emulator")
-    devices.add_argument("--windows-model", choices=("readonly", "overlay"),
+    devices.add_argument("--windows-model", choices=("readonly", "overlay", "dma"),
                          help="Isolated, synthetic Windows handoff device on the lab bus")
     parser.add_argument("--plugins", action="store_true",
                         help="Enable optional TCG instrumentation such as tests/fixtures/a05-ivac.c")

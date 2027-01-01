@@ -81,8 +81,45 @@ def summarize_audit(a):
                 **owned_clusters(a["sourced_from_active_overlay"]))
 
 
+def validate_dma(dma, row):
+    require(isinstance(dma, dict) and set(dma) == {"starts", "dual", "bytes", "phase"}
+            and all(type(v) is int and v >= 0 for v in dma.values()) and dma["phase"] == 0,
+            "Invalid DMA counter or unfinished transaction")
+    require(6 + dma["starts"] + row["writes"] == row["commands"] and
+            67 * 512 + dma["bytes"] == row["read_bytes"],
+            "DMA counters do not cover all post-discovery reads")
+    dma_delta(dma["starts"], dma["dual"], dma["bytes"])
+
+
+def dma_delta(count, dual, n):
+    # The model uses a second BD exactly when the payload exceeds 32 KiB.
+    require(0 <= dual <= count and n % 512 == 0 and
+            (count - dual) * 512 + dual * 33280 <= n <= (count + dual) * 32768,
+            "Invalid DMA segment totals")
+
+
+def dma_summary(trace, events):
+    pattern = re.compile(r"READDMA event=([0-9a-f]{8}) starts=(\d+) dual=(\d+) bytes=(\d+) phase=(\d+)$")
+    lines = [line for line in trace.splitlines() if "READDMA" in line or "COW event=" in line]
+    require(len(lines) == 2 * len(events), "Missing DMA or COW samples")
+    prev = dict(starts=0, dual=0, bytes=0, phase=0)
+    for i, (tag, row) in enumerate(events):
+        m = pattern.search(lines[2*i])
+        require(m and int(m[1], 16) == tag and COW_EVENT.search(lines[2*i+1]),
+                "Unpaired DMA event")
+        dma = dict(zip(prev, map(int, m.groups()[1:]), strict=True))
+        if i <= 3:
+            require(not any(dma.values()), "DMA before GPT verification")
+        else:
+            validate_dma(dma, row)
+            dma_delta(*(dma[k]-prev[k] for k in ("starts", "dual", "bytes")))
+        prev = dma
+    require(prev["starts"] > 0, "Missing DMA reads")
+    return prev
+
+
 def validate(report):
-    allowed = {"model", "open_error", "open", "last_logged", "bcd_bytes", "uefi", "idle", "timer_stop", "audit"}
+    allowed = {"model", "open_error", "open", "last_logged", "bcd_bytes", "uefi", "idle", "timer_stop", "audit", "read_dma"}
     require(set(report) <= allowed and type(report["open_error"]) is int, "Unexpected fields")
     cow = report["model"] == "LABM0002"
     require(cow or report["model"] == "LABM0001", "Unknown ACPI device")
@@ -97,7 +134,7 @@ def validate(report):
     valid_counters(init, fields)
     valid_counters(last, fields)
     require(all(last[k] >= init[k] for k in fields), "Final counters went backwards")
-    require(not ({"timer_stop", "idle", "audit"} & set(report)) or cow, "Unexpected overlay details")
+    require(not ({"timer_stop", "idle", "audit", "read_dma"} & set(report)) or cow, "Unexpected overlay details")
     if report["open_error"]:
         # The failing CMD17 is counted on issue but never transferred a sector.
         require(not cow and report["open_error"] == 4 and
@@ -117,6 +154,10 @@ def validate(report):
             "Storage traffic before identity check")
     require(last["flushes"] > 0 and last["writes"] > 0 and last["ntfs_sectors"] > 0,
             "Missing Windows read/write or flush")
+    if "read_dma" in report:
+        require("timer_stop" not in report and last["read_bytes"] > 67 * 512,
+                "Missing completed DMA transfer")
+        validate_dma(report["read_dma"], last)
     if "timer_stop" in report:
         stop = report["timer_stop"]
         require("idle" not in report and stop["event"] == "042a8405" and
@@ -197,7 +238,7 @@ def snapshot_counters(raw, last):
     return result
 
 
-def collect(folder, *, expect_timeout=False):
+def collect(folder, *, expect_timeout=False, expect_dma=False):
     uart = (folder / "uart.log").read_text(errors="replace")
     trace = (folder / "error.log").read_text(errors="replace")
     require(uart.count("A05 LAB EXIT BOOT SERVICES") == 1 and
@@ -205,7 +246,12 @@ def collect(folder, *, expect_timeout=False):
             "Missing handoff or transport fault")
     model, = re.findall(r"no PCI, (LABM000[12])", uart)
     cow = model == "LABM0002"
-    check_launch(json.loads((folder / "args.json").read_text()), cow)
+    argv = json.loads((folder / "args.json").read_text())
+    check_launch(argv, cow)
+    has_dma = "READDMA" in trace
+    if expect_dma or Path(argv[0]).name == "qemu-a05-dma":
+        require(has_dma, "Missing read DMA trace")
+    require(not has_dma or (cow and not expect_timeout), "Wrong read DMA model")
     bcd, = re.findall(r"\\Boot\\BCD (\d+)", uart)
     hex_line, = re.findall(r"PIO HEX TOTAL CMD17 CMD18 BYTES REJECTS(?: NTFS-SECTORS)? ([0-9A-F ]+)", uart)
     keys = FIELDS + (("ntfs_sectors",) if cow else ())
@@ -248,6 +294,8 @@ def collect(folder, *, expect_timeout=False):
                 (cow and tag in (0x57000018, 0x57000019, 0x464c5331)), "Unexpected driver event")
     report = dict(model=model, bcd_bytes=int(bcd), uefi=ebs, open=all_events[3][1],
                   open_error=error, last_logged=all_events[-1][1])
+    if has_dma:
+        report["read_dma"] = dma_summary(trace, all_events)
     if expect_timeout:
         require(len(terminal) > 1 and not (folder / "counters.json").exists(), "Missing timer stop")
         raw = json.loads((folder / "timeout.json").read_text())
@@ -269,5 +317,8 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--expect-write-timeout", action="store_true",
                         help="Only accept the separate negative overlay run with latched A05_TIMER")
+    parser.add_argument("--expect-read-dma", action="store_true",
+                        help="Require matching DMA and overlay counters at every sample")
     args = parser.parse_args()
-    print(json.dumps(collect(args.folder, expect_timeout=args.expect_write_timeout), indent=2))
+    print(json.dumps(collect(args.folder, expect_timeout=args.expect_write_timeout,
+                             expect_dma=args.expect_read_dma), indent=2))

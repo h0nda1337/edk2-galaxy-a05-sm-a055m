@@ -8,7 +8,10 @@ typedef A05_PIO_READER A05_CARD;
 
 #define A05_LAB_BASE       0x0ba00000U
 #define A05_LAB_SIZE       0x1000U
-#ifdef A05_LAB_COW
+#ifdef A05_LAB_DMA
+#include "Cow/Dma.h"
+#define A05_LAB_TAG        0x41305744U
+#elif defined(A05_LAB_COW)
 #define A05_LAB_TAG        0x41305743U
 #else
 #define A05_LAB_TAG        0x41305752U
