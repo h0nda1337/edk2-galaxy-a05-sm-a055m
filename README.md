@@ -46,7 +46,7 @@ En [las trazas de One UI](docs/tiempos-bloque.md), cada operación de 1 MiB prod
 
 ## Resultados en el emulador
 
-**[Windows 11 ARM64 en QEMU](docs/windows-arm64.md)** llegó a la selección de país desde una partición NTFS de 24 GiB. EDK II leyó el disco por MSDC y Windows continuó por USB virtual tras salir de UEFI. Con la eMMC simulada como única interfaz se detuvo con `0x7B`. El arranque en el A05 físico sigue pendiente.
+**[Windows 11 ARM64 llegó a la selección de país solo con MSDC en QEMU](docs/controlador-windows.md).** El miniport de laboratorio continuó usando el volumen NTFS de 24 GiB después de UEFI. Hubo una pantalla azul al reiniciar y el siguiente intento llegó a la pantalla de región. Otro ensayo se detuvo por tiempo de espera. [Contadores](docs/results/qemu-windows-msdc.json) · [Control anterior por USB](docs/windows-arm64.md). El arranque en el A05 físico sigue pendiente.
 
 En [QEMU con el GIC del A05](docs/emulacion.md) se verificaron estos resultados en EL1 y EL2.
 

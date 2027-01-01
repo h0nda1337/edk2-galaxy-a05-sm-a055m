@@ -1,0 +1,241 @@
+{
+  "hardware_test": false,
+  "target": "QEMU virt AArch64, 8 Cortex-A55, 13 MHz counter, 4096 MiB, ACPI, no PCI storage or USB storage",
+  "transfers": "64 KiB maximum per command after ExitBootServices. Log samples are not throughput measurements.",
+  "unsigned_arm64_sha256": {
+    "readonly": "2538671597f824b959683b7d480bb5bbdb06a51305f39513bc78c97fc5741728",
+    "overlay": "5e5ce85cbc76627b5c3a548491ef1bcc850fef40201e1fbb4733ac6137342c2a",
+    "probe": "1d5890555ed7a6eb4ec4130511ff2620443ef71bdaa54cb8552647a41c936442"
+  },
+  "traces": {
+    "winpe_read": {
+      "model": "LABM0001",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 5244,
+        "single_reads": 25,
+        "multi_reads": 5218,
+        "read_bytes": 340982272,
+        "errors": 0
+      },
+      "open": {
+        "commands": 6,
+        "single_reads": 3,
+        "multi_reads": 2,
+        "read_bytes": 34304,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 71,
+        "single_reads": 13,
+        "multi_reads": 57,
+        "read_bytes": 1272320,
+        "errors": 0
+      }
+    },
+    "winpe_crc": {
+      "model": "LABM0001",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 5244,
+        "single_reads": 25,
+        "multi_reads": 5218,
+        "read_bytes": 340982272,
+        "errors": 0
+      },
+      "open": {
+        "commands": 3,
+        "single_reads": 3,
+        "multi_reads": 0,
+        "read_bytes": 1024,
+        "errors": 0
+      },
+      "open_error": 4,
+      "last_logged": {
+        "commands": 3,
+        "single_reads": 3,
+        "multi_reads": 0,
+        "read_bytes": 1024,
+        "errors": 0
+      }
+    },
+    "first_setup": {
+      "model": "LABM0002",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 1249,
+        "single_reads": 184,
+        "multi_reads": 1064,
+        "read_bytes": 52665344,
+        "errors": 0,
+        "ntfs_sectors": 91110
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 241036,
+        "read_bytes": 2475151872,
+        "writes": 157357,
+        "write_bytes": 1766355968,
+        "flushes": 4,
+        "ntfs_sectors": 4832606,
+        "errors": 0
+      }
+    },
+    "restart_3b": {
+      "model": "LABM0002",
+      "bcd_bytes": 24576,
+      "uefi": {
+        "commands": 1123,
+        "single_reads": 146,
+        "multi_reads": 976,
+        "read_bytes": 48448512,
+        "errors": 0,
+        "ntfs_sectors": 82746
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 32730,
+        "read_bytes": 969694208,
+        "writes": 2896,
+        "write_bytes": 43034624,
+        "flushes": 1,
+        "ntfs_sectors": 1893049,
+        "errors": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 902955008,
+        "other_bytes": 0
+      }
+    },
+    "resume_to_oobe": {
+      "model": "LABM0002",
+      "bcd_bytes": 24576,
+      "uefi": {
+        "commands": 1163,
+        "single_reads": 146,
+        "multi_reads": 1016,
+        "read_bytes": 50751488,
+        "errors": 0,
+        "ntfs_sectors": 87244
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 84937,
+        "read_bytes": 1711341056,
+        "writes": 14434,
+        "write_bytes": 222047744,
+        "flushes": 1,
+        "ntfs_sectors": 3340971,
+        "errors": 0
+      },
+      "idle": {
+        "commands": 85515,
+        "single_reads": 2875,
+        "multi_reads": 67669,
+        "read_bytes": 1712246272,
+        "errors": 0,
+        "writes": 14970,
+        "ntfs_sectors": 3342739,
+        "ntfs_requests": 70395,
+        "irq": 0
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 393216,
+        "ntfs_bytes": 1015611392,
+        "other_bytes": 0
+      }
+    },
+    "write_timeout": {
+      "model": "LABM0002",
+      "bcd_bytes": 16384,
+      "uefi": {
+        "commands": 1249,
+        "single_reads": 184,
+        "multi_reads": 1064,
+        "read_bytes": 52665344,
+        "errors": 0,
+        "ntfs_sectors": 91110
+      },
+      "open": {
+        "commands": 6,
+        "read_bytes": 34304,
+        "writes": 0,
+        "write_bytes": 0,
+        "flushes": 0,
+        "ntfs_sectors": 0,
+        "errors": 0
+      },
+      "open_error": 0,
+      "last_logged": {
+        "commands": 186591,
+        "read_bytes": 1545715200,
+        "writes": 130970,
+        "write_bytes": 1398046208,
+        "flushes": 1,
+        "ntfs_sectors": 3017974,
+        "errors": 0
+      },
+      "timer_stop": {
+        "event": "042a8405",
+        "events": 6365,
+        "block_count": 8,
+        "fifo": 0,
+        "irq": 4360,
+        "snapshot": {
+          "commands": 186591,
+          "single_reads": 1938,
+          "multi_reads": 53682,
+          "read_bytes": 1545715200,
+          "errors": 0,
+          "writes": 130970,
+          "ntfs_sectors": 3017974,
+          "ntfs_requests": 55522,
+          "irq": 4360
+        }
+      },
+      "audit": {
+        "unchanged_gpt_msr": true,
+        "ntfs_backup": true,
+        "gap_mib": 34786,
+        "esp_bytes": 327680,
+        "ntfs_bytes": 684523520,
+        "other_bytes": 0
+      }
+    }
+  }
+}

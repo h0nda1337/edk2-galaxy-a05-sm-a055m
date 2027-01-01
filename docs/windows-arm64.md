@@ -1,5 +1,7 @@
 # Primer arranque de Windows 11 ARM64 en QEMU
 
+El [ensayo posterior con un miniport ARM64](controlador-windows.md) logró llegar a la pantalla de región sin el controlador USB virtual. Esta página conserva los resultados anteriores para poder comparar.
+
 El 31 de diciembre de 2026, **Windows 11 Pro ARM64 llegó a la selección de país después de reiniciarse** con un volumen NTFS de 24 GiB. En los dos arranques, EDK II leyó el disco por el modelo MSDC. Al terminar los servicios de arranque, Windows siguió usando el mismo disco por un controlador USB xHCI de QEMU.
 
 El ensayo fue virtual. **El Galaxy A05 físico sigue sin una ruta de almacenamiento validada para Windows.** Se detuvo la prueba en la primera pregunta de configuración, sin confirmar la región. El escritorio queda pendiente.

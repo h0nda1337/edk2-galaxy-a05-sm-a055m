@@ -1,0 +1,46 @@
+; Test fixture only. ACPI\LABM0002 is emitted only by the QEMU board.
+[Version]
+Signature="$WINDOWS NT$"
+Class=SCSIAdapter
+ClassGuid={4d36e97b-e325-11ce-bfc1-08002be10318}
+Provider=%Provider%
+DriverVer=01/01/2026,0.2.0.0
+CatalogFile=A05Lab.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTarm64.10.0...26100
+
+[Models.NTarm64.10.0...26100]
+%Description%=Install,ACPI\LABM0002
+
+[DestinationDirs]
+Files=13
+
+[SourceDisksNames]
+1=%Media%,,,
+
+[SourceDisksFiles]
+A05Lab.sys=1
+
+[Install.NT]
+CopyFiles=Files
+
+[Files]
+A05Lab.sys
+
+[Install.NT.Services]
+AddService=A05Lab,0x00000002,Service
+
+[Service]
+DisplayName=%Description%
+ServiceType=1
+StartType=0
+ErrorControl=1
+ServiceBinary=%13%\A05Lab.sys
+LoadOrderGroup=SCSI Miniport
+
+[Strings]
+Provider="A05 virtual lab"
+Description="A05 MSDC disposable virtual COW controller"
+Media="A05 ARM64 test media"

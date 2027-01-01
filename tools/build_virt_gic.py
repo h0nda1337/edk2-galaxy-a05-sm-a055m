@@ -28,7 +28,7 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def configure_source(source, msdc_model=False):
+def configure_source(source, msdc_model=False, windows_model=None):
     virt = source / "hw/arm/virt.c"
     if sha256(virt) != VIRT_SHA256:
         raise ValueError("Unexpected original virt.c")
@@ -38,15 +38,29 @@ def configure_source(source, msdc_model=False):
         content, count = re.subn(pattern, rf"\g<1> 0x{address:08x}, 0x{size:08x}\g<2>", content)
         if count != 1:
             raise ValueError(f"Expected one {name} window")
-    if msdc_model:
-        fixture = Path(__file__).resolve().parents[1] / "tests/fixtures/a05-msdc.inc"
+    if msdc_model and windows_model:
+        raise ValueError("Select only one test device")
+    if msdc_model or windows_model:
+        name = {None: "a05-msdc.inc", "readonly": "a05-lab-read.inc",
+                "overlay": "a05-lab-cow.inc"}[windows_model]
+        fixture = Path(__file__).resolve().parents[1] / "tests/fixtures" / name
         (virt.parent / fixture.name).write_bytes(fixture.read_bytes())
         start = "static void machvirt_init(MachineState *machine)"
         gic = "    create_gic(vms, sysmem);"
         if content.count(start) != 1 or content.count(gic) != 1:
             raise ValueError("Unexpected QEMU virt initialization")
-        content = content.replace(start, '#include "a05-msdc.inc"\n\n' + start)
-        content = content.replace(gic, gic + "\n    a05_msdc_init(sysmem);")
+        init = "a05_lab_init" if windows_model else "a05_msdc_init"
+        content = content.replace(start, f'#include "{name}"\n\n' + start)
+        content = content.replace(gic, gic + f"\n    {init}(sysmem);")
+        if windows_model:
+            affinity = "    return arm_build_mp_affinity(idx, clustersz);"
+            if content.count(affinity) != 1:
+                raise ValueError("Unexpected virt CPU topology")
+            content = content.replace(affinity, """    /* A05 MPIDRs step by 0x100. */
+    if (vms->gic_version == VIRT_GIC_VERSION_3) {
+        clustersz = 1;
+    }
+""" + affinity)
     virt.write_text(content, encoding="utf-8")
     config = source / "configs/devices/aarch64-softmmu/a05.mak"
     config.write_text("CONFIG_ARM_VIRT=y\nCONFIG_GENERIC_LOADER=y\n", encoding="ascii")
@@ -57,8 +71,11 @@ def main():
     parser.add_argument("archive", type=Path, help=f"Official qemu-{VERSION}.tar.xz")
     parser.add_argument("--workspace", type=Path, required=True, help="New directory on a Linux filesystem")
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--msdc-model", action="store_true",
-                        help="Add a synthetic read-only MSDC0 test device to the isolated emulator")
+    devices = parser.add_mutually_exclusive_group()
+    devices.add_argument("--msdc-model", action="store_true",
+                         help="Add a synthetic read-only MSDC0 test device to the isolated emulator")
+    devices.add_argument("--windows-model", choices=("readonly", "overlay"),
+                         help="Isolated, synthetic Windows handoff device on the lab bus")
     parser.add_argument("--plugins", action="store_true",
                         help="Enable optional TCG instrumentation such as tests/fixtures/a05-ivac.c")
     args = parser.parse_args()
@@ -75,7 +92,7 @@ def main():
     subprocess.run(["tar", "--no-same-owner", "--no-same-permissions",
                     f"--exclude=qemu-{VERSION}/roms/*", "-xJf", archive, "-C", workspace],
                    check=True)
-    configure_source(source, args.msdc_model)
+    configure_source(source, args.msdc_model, args.windows_model)
     build = workspace / "build"
     build.mkdir()
     extra = ["--enable-plugins"] if args.plugins else []
